@@ -905,7 +905,7 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 | File | Columns | Used for |
 |---|---|---|
 | `players.csv` | `player_id` (a stable whole number), `player_name`, `country`, `is_overseas` (Y/N), `is_capped` (Y/N), `role` (BAT, WK, AR, PACE, SPIN), `bowling_style` (PACE or SPIN, blank if none), `batting_hand` (L or R), `current_ipl_team` (blank if none), `in_2027_pool` (Y/N), `auction_set` (a positive whole number, filled for every row), `set_code` (such as BA1 or UFA2), `base_price_lakh` (filled for every row, at least 30) | Season 1 pool (the 2027 pool plus every player in current IPL squads), lot order, `is_capped` for mega retention prices, `role` for the starting ratings, pace or spin for the simulator |
-| `teams.csv` | `franchise_id` (1 to 10), `team_name`, `short_code`, `primary_colour` and `secondary_colour` (hex, such as #1A2B3C) | The 10 franchises' names and colours, shown with the "unofficial" disclaimer |
+| `teams.csv` | `franchise_id` (1 to 10), `team_name`, `short_code`, `primary_colour` and `secondary_colour` (hex, such as #1A2B3C). Generated from the owner's official team list plus `data/input/team_colours.csv` (colours approved by the owner; see `docs/adr/0005`) | The 10 franchises' names and colours, shown with the "unofficial" disclaimer |
 | Cricsheet IPL ball-by-ball files | As downloaded from cricsheet.org (this workspace cannot reach the site) | League-wide base rates per phase only |
 | `yearly_entrants.csv` | The same columns |
 
