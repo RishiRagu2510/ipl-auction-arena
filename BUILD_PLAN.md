@@ -33,9 +33,9 @@ Phases 0 to 5 add up to roughly **17 to 22 weeks**. The README estimated 18 to 2
 **Why first:** auction and tournament numbers are balance-sensitive, and you cannot tell if they are fair until seasons have been played. It is cheaper to find out in a script than in a live room.
 
 **Build**
-- `packages/rules` (TypeScript, no dependencies): season kind and the 3-season cycle; retention checks (mega: 6 with at most 5 capped and 2 uncapped, slab prices; mini: 5 at last price); RTM cards (mini only, 5 minus retained); purse for each season; squad limits (18 to 25 players, 8 overseas); Table A and B fixtures; playoff seeding; points, wins and net run rate ordering.
-- `packages/sim-engine` v0: a seeded, ball-by-ball T20 simulation driven by player ratings. It is simple now and improved in phase 4.
-- **Real data only.** The pool comes from your real `players.csv`, and the ratings come from the real IPL ball-by-ball history (Cricsheet). Phase 0 therefore starts when those two files are in hand. While they are being prepared, the rules package and its tests can already be written. Test inputs are taken from real player records, and property tests only shuffle and combine real records; nothing is invented.
+- `shared/rules` (TypeScript, no dependencies): season kind and the 3-season cycle; retention checks (mega: 6 with at most 5 capped and 2 uncapped, slab prices; mini: 5 at last price); RTM cards (mini only, 5 minus retained); purse for each season; squad limits (18 to 25 players, 8 overseas); Table A and B fixtures; playoff seeding; points, wins and net run rate ordering.
+- `shared/sim-engine` v0: a seeded, ball-by-ball T20 simulation driven by player ratings (role starting values in phase 0) and league-wide base rates. It is simple now and improved in phase 4.
+- **Real data only.** The pool comes from your real `players.csv` and the franchises from your real `teams.csv`. Ratings start from role starting values that you approve; the real IPL ball-by-ball history (Cricsheet) is used only for league-wide base rates, never per player. Phase 0's simulation therefore starts when those files are in hand. While they are being prepared, the rules package and its tests can already be written. Test inputs are taken from real player records, and property tests only shuffle and combine real records; nothing is invented.
 - A bot that bids and retains with simple, explainable rules.
 - A command: `pnpm sim --leagues 100 --seasons 5 --seed 42`, which prints a report.
 
@@ -58,7 +58,7 @@ Phases 0 to 5 add up to roughly **17 to 22 weeks**. The README estimated 18 to 2
 
 | Step | Work | Needs from you |
 |---|---|---|
-| **1a Foundations** | Monorepo (pnpm, Turborepo), CI with the module-boundary check, `contracts`, `ui` and `sdk` packages, PostgreSQL migrations for leagues, seasons, contracts, groups, Docker for PostgreSQL and Valkey, the PWA shell, a seed from your real `players.csv` | Your real `players.csv` (a partial real file, such as only the 2027 pool, is fine; nothing invented) |
+| **1a Foundations** | Monorepo (pnpm, Turborepo; `backend/`, `frontend/`, `shared/`), CI with the module-boundary check, `contracts`, `ui` and `sdk` packages, PostgreSQL migrations for leagues, seasons, contracts, groups, Docker for PostgreSQL and Valkey, the PWA shell, a seed from your real `players.csv` and `teams.csv` | Your real `players.csv` and `teams.csv` (nothing invented) |
 | **1b Accounts and leagues** | Sign-in with Google and an email code (Better Auth), the 18+ confirmation and terms acceptance, create or join a league with room code and password, failed-attempt limits, "My leagues", the limit of 10 leagues per account | A Google sign-in client and an email provider key |
 | **1c Bid engine** | Atomic bids in Valkey scripts, the server-owned 10-second timer (reset on every bid), sets and lots, the maximum-bid rule, bots for empty franchises, reconnection, the one-live-room-at-a-time lock, the accelerated round for unsold players, emerging-player fill | Nothing |
 | **1d Auction room** | The lot screen with bid button and purses, squad boards, set breaks, the league chat with the creator's mute, retention step skipped for season 1 | Nothing |
@@ -80,6 +80,7 @@ Phases 0 to 5 add up to roughly **17 to 22 weeks**. The README estimated 18 to 2
 - **Pool:** released players, earlier unsold players who are still active, and new entrants from `yearly_entrants.csv`.
 - **Purse:** retained prices come off the purse; the purse growth setting.
 - **Developer-only "finish season" button** so seasons can advance before the tournament exists. It is removed in phase 4.
+- **Analytics consent switch and the usage-events table** (opt-in), as in ROADMAP task P2-07.
 
 **Done when:** a season 2 auction starts from the season 1 squads, enforces the cap of 5, applies and refuses RTM correctly, and deducts retained prices; a 6th retention is rejected; a league with a human who goes offline during the retention window still moves on.
 
@@ -90,7 +91,6 @@ Phases 0 to 5 add up to roughly **17 to 22 weeks**. The README estimated 18 to 2
 - **The cycle:** season 3 is mini; season 4 is mega again with up to 6 retentions (5 capped, 2 uncapped), the slab prices and **no RTM**; the cycle length is a league setting (default 3).
 - **Auction history:** squads by season, who bought whom and at what price, retention and RTM prices.
 - **Scheduled sessions and reminders:** the creator schedules a session; email reminders at 24 hours and 15 minutes, web push at 15 minutes (needs the PWA service worker).
-- **Analytics consent switch and the usage-events table** (opt-in).
 
 **Done when:** the season type follows the cycle for at least 8 created seasons; mega retention rules and slabs match the README; a scheduled session sends each reminder once and nothing to people who opted out.
 
@@ -113,7 +113,7 @@ Phases 0 to 5 add up to roughly **17 to 22 weeks**. The README estimated 18 to 2
 
 - **Arena record** on every lot screen (empty in season 1), with career, by-season and league tabs; sent with the `lot.opened` event and preloaded for the next 3 lots.
 - Stats from every finished match stored per player per season; fixed at the season rollover.
-- **Ratings update after each season** (at most 5 points, small samples barely move). **This algorithm still has to be designed** before this phase starts; plan a short design review with a simulation of 20 seasons to check that ratings do not drift toward luck.
+- **Ratings update after each season** (at most 5 points a season and 15 in total from the role starting value; small samples barely move). The design is decided (README "Ratings after each season"); before this phase, a simulation of 20 seasons checks that ratings do not drift toward luck.
 
 **Done when:** stats match the scorecards; averages show a dash when the divisor is zero; ratings change only at the rollover and never by more than 5 points.
 
@@ -142,7 +142,7 @@ Load tests and failover drills; backup and restore drill; accessibility audit; d
 | Admin page: data import | 1e |
 | Admin page: reports, bans, quick name removal | 3 |
 | Terms and privacy pages with recorded acceptance | 1b |
-| Analytics (opt-in) | 3 |
+| Analytics (opt-in) | 2 |
 | Scheduled sessions and reminders | 3 |
 | Spectators, field placement, save and continue for 3D | later 3D match center |
 
@@ -151,8 +151,9 @@ Load tests and failover drills; backup and restore drill; accessibility audit; d
 | Needed | When | Status |
 |---|---|---|
 | Node.js, pnpm, Docker, Python and `uv` on your computer (versions are listed in README section 6) | Phase 0 | **Please confirm** |
-| A place to keep the code (a Git repository) | Phase 0 | Not decided |
-| Real `players.csv` and the Cricsheet IPL ball-by-ball files (this chat cannot reach cricsheet.org, so please download and upload them) | **Before phase 0 can run** | You said you would supply the players file; the Cricsheet files are not yet uploaded |
+| A place to keep the code (a Git repository) | Phase 0 | Local repository in the project folder; remote at github.com/RishiRagu2510/Auction-Arena |
+| Real `players.csv` (every row with an auction set and base price), `teams.csv` and the Cricsheet IPL ball-by-ball files (this workspace cannot reach cricsheet.org) | **Before phase 0's simulation can run** | You will add all three to the project folder |
+| Approval of the role starting ratings | Task P0-06 | Proposed in an ADR then |
 | Real `yearly_entrants.csv` | Phase 2 | You said you would supply it |
 | Your decision on short squads (see section 15) | Phase 1c | **Open** |
 | Google sign-in client and an email provider key | Phase 1b | Not set up |
@@ -162,7 +163,7 @@ Load tests and failover drills; backup and restore drill; accessibility audit; d
 
 ## 13. How we work
 
-1. **I write the code and tests in this chat and give you a project folder after each step.** You run `pnpm test` on your computer and tell me what fails. This chat cannot host the live game or run the auction with people in it.
+1. **I write the code and tests directly in your project folder and run them myself** in a Linux shell on your computer, one task at a time, with a git commit per task. You review each task and can run `pnpm test` yourself once Node and pnpm are installed on your Mac. This chat cannot host the live game or run the auction with people in it.
 2. **Rules first, with tests.** Every rule in the README gets a test before a screen uses it. Shared code takes a seed and never uses `Math.random`.
 3. **Each phase ends with a demo and its "done when" list.** We do not start the next phase until it passes.
 4. **The README stays the source of truth.** If we change a rule, we change it there first.
@@ -175,7 +176,7 @@ Load tests and failover drills; backup and restore drill; accessibility audit; d
 |---|---|
 | Balance numbers feel wrong after players try them | Phase 0 finds most of this early; every rule is a league setting |
 | Simultaneous bids or a crashed server losing a bid | Atomic scripts, a 10,000-pair test and a kill test in phase 1 |
-| Ratings drift toward luck over many seasons | Small-sample shrinkage, 5-point cap, a 20-season simulation before phase 5 |
+| Ratings drift toward luck over many seasons | Role starting value as anchor, small-sample shrinkage, 5-point and 15-point caps, a 20-season simulation before phase 5 |
 | Live 3D match does not feel fair or lasts too long | The phase 6 test decides before the big spend |
 | Legal exposure from real names and team colours | Disclaimer plus lawyer review in phase 7; keep names in one data file that can change quickly |
 | Real data is late or incomplete | Start with the rules package and its tests, and run phase 0 on whatever real part of the pool is ready; do not fill gaps with invented players |

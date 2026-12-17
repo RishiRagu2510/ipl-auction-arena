@@ -28,7 +28,7 @@ cd data && uv sync && uv run pytest              # Python data pipeline
 ## Rules you must follow
 
 1. **Real data only.** Never invent players, teams, users, results or numbers. If a real input is missing, stop and ask the owner. Test inputs come from real records.
-2. **Ask, do not guess, on open decisions** (ROADMAP section 4). Currently open: short-squad handling (D1), the real data files (D2), confirmation of the proposed rating-update design and the rating of newcomers with no real IPL history (D3).
+2. **Ask, do not guess, on open decisions** (ROADMAP section 4). Currently open: short-squad handling (D1), the real data files (D2: `players.csv`, `teams.csv`, Cricsheet), and approval of the role starting ratings (rest of D3, proposed in P0-06).
 3. **Server is the authority.** The client never decides a bid, a ball or a result.
 4. **Money is an integer in lakh; balls are integers.** No floating point for either.
 5. **Determinism.** Shared packages (`rules`, `sim-engine`, `cricket-physics`) take a seed and never call `Math.random`.
@@ -53,4 +53,6 @@ cd data && uv sync && uv run pytest              # Python data pipeline
 - Mega every 3 seasons (setting): up to 6 retentions (5 capped at 18, 14, 11, 18, 14 Cr; 2 uncapped at 4 Cr), no RTM. Mini: keep up to 5 at last price; RTM cards = 5 minus kept.
 - 10 teams in Table A and Table B (5 each), each plays the other 4 in its table once; top 2 of each table to playoffs (seeds: table winners 1 and 2, runners-up 3 and 4; then Qualifier 1, Eliminator, Qualifier 2, Final).
 - A room code never expires and is valid every season; joining needs the password; one account can be in many leagues but live in only one room at a time.
+- Layout: `backend/`, `frontend/`, `shared/` (pure packages used by both), `data/` (Python); packages are `@arena/<folder>`.
+- Ratings: no per-player rating from real IPL history. Role starting values (owner-approved) plus a league adjustment (±5 a season, ±15 total). Cricsheet is used only for league-wide base rates.
 - Live 3D matches are a later phase, only between two human owners who both agree, full matches only.

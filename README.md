@@ -29,10 +29,10 @@ Four modules that feed each other.
 
 | # | Module | What the player gets |
 |---|---|---|
-| 1 | **Live multiplayer IPL mock auction** | Season 1 is a mega auction. Later seasons are mini auctions with retentions, and a mega auction returns every 3 seasons. 2 to 10 humans plus AI bots bid live on about 280 IPL 2027 players across 39 auction sets. Server-controlled countdown, fair handling of simultaneous bids, increment slabs, overseas cap and a "maximum bid" meter that keeps enough purse to finish a squad. |
+| 1 | **Live multiplayer IPL mock auction** | Season 1 is a mega auction. Later seasons are mini auctions with retentions, and a mega auction returns every 3 seasons. 2 to 10 humans plus AI bots bid live on the IPL 2027 auction pool plus every player in the current IPL squads (likely 500 or more), in the auction sets given in the data file. Server-controlled countdown, fair handling of simultaneous bids, increment slabs, overseas cap and a "maximum bid" meter that keeps enough purse to finish a squad. |
 | 2 | **IPL-style tournament engine** | The drafted squads play a 24-match season: 10 teams in Table A and Table B (5 each), 20 league matches and 4 playoffs (the league length can be changed by the host). Playing XI plus 5 Impact Player substitutes, Super Overs, net run rate, Orange and Purple Cap races, and an automatic season that never stalls when someone goes offline. |
 | 3 | **Live 3D cricket match center** | A 60 fps browser match played **live between two human owners**: one bats and the other bowls, ball by ball. Before each over the owners set their tactics and the bowling owner places the field; fielders then move automatically to the ball. Other league members can watch, and a match can be paused and continued in a later session. Broadcast camera, 3D stadium and pitch, animated players, aiming cone, shot-timing meter, crease slider and a live scoreboard. The server decides every ball. Fixtures against a bot franchise are simulated instead. |
-| 4 | **Player data and ratings pipeline** | Offline Python scripts that merge the 2027 player lists with ball-by-ball history and produce 0 to 99 ratings (Powerplay, middle overs, death overs, versus pace and spin) that drive the simulation. |
+| 4 | **Player data and base-rates pipeline** | Offline Python scripts that load and check the player and team files, and turn the real IPL ball-by-ball history into **league-wide base rates per phase** (never per-player ratings) so simulated scores look like real T20. Players start from owner-approved ratings for their role, which then change with each league's own results. |
 
 ### Player journey
 
@@ -71,7 +71,7 @@ A league runs season after season. Season 1 is a mega auction, and a mega auctio
 
 **The 3-season cycle** is also a game setting. The sources I found describe real mega auctions as held "every three or four years", and the last two were in 2022 and 2025, which is three years apart.
 
-Reference implementation (in `packages/rules`), tested with `tsx`:
+Reference implementation (in `shared/rules`), tested with `tsx`:
 
 ```ts
 export type SeasonKind = 'MEGA' | 'MINI';
@@ -126,7 +126,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 |---|---|
 | **RTM** | Mini auctions only (your rule). Retentions and RTM cards share the retention cap of 5, so an owner who keeps 3 players gets 2 RTM cards. When a released player is won by someone else, the franchise that released him is offered a chance to match the winning bid (the Phase 1 RTM states apply). Mega auctions have no RTM. League setting `rtm_in_mini` (default on). The official IPL does the opposite: RTM only at mega auctions. |
 | **Purse** | `seasonPurse` as above. Every season starts from a fresh purse minus retained prices. Unspent money does not carry over, and a mega season does not reset the growth. `purse_base` and `purse_growth` are league settings. |
-| **Player ratings** | Ratings start from the imported history file. After each season, the rollover recomputes every player's rating **for that league** from how he played in that league (see "Ratings after season 1"). The new ratings are frozen when the next season is created, and past seasons never change. `ratings_version` in the season's ruleset records which ratings were used. |
+| **Player ratings** | Ratings start from the owner-approved default for the player's role (no real IPL history is used per player). After each season, the rollover updates every player's rating **for that league** from how he played in that league (see "Ratings after each season"). The new ratings are frozen when the next season is created, and past seasons never change. `ratings_version` in the season's ruleset records which ratings were used. |
 | **New players each year** | A yearly import adds entrants and updates `is_capped` and `is_active` (retired players are removed from future pools). A player's capped status changes only through an import, never from play inside a league. |
 | **Who is in a mini-auction pool** | Players released by teams, players who went unsold before and are still active, and new entrants. Nobody who is currently under contract is in the pool. |
 | **Retention window** | Opens when the creator starts the next season in the live room and lasts `retention_minutes` (default 10) or until every owner has submitted. Picks stay hidden until the window closes, then all are revealed together. |
@@ -207,25 +207,28 @@ Nothing is guessed or filled in. Super Overs are not counted.
 
 ### Ratings after each season
 
-*Proposed design (you asked that ratings follow how players play in your tournament and their stats). It is not built or tested yet, and every number below is a starting value to tune in testing.*
+*Decided by the owner on 17 December 2026; this replaces the earlier design that started from each player's real IPL record. The limits below are starting values, to be tuned in the phase 5 simulation.*
+
+**No player's rating comes from his real IPL history.** Real statistics are never used per player, in the app or in the simulator. The real ball-by-ball history (Cricsheet) is used only for league-wide base rates (see below).
 
 **Two inputs decide a player's rating in a league:**
-1. **His real IPL record (the baseline).** The data pipeline turns the real ball-by-ball history into the baseline rating. A new baseline file is imported each year after the real IPL season, and a league picks it up at its next rollover.
+1. **His starting value (the anchor).** Every player starts from the default for his `role` in `players.csv` (BAT, WK, AR, PACE, SPIN): one `bat` and one `bowl` value per role, with `vs_pace` and `vs_spin` equal to `bat`. The values are proposed in an ADR in task P0-06 and are used only after the owner approves them. A player who enters the pool in a later season (from `yearly_entrants.csv`) starts the same way.
 2. **How he plays in your league (the league adjustment).** After every season, his stats in your league's matches move a small, capped adjustment up or down.
 
-**His rating in your league is the baseline plus the league adjustment**, kept between 0 and 99.
+**His rating in your league is the starting value plus the league adjustment**, kept between 0 and 99. In season 1 every adjustment is 0, so players of the same role are rated alike, and results come from squad make-up, tactics and the seeded simulation.
+
+**League-wide base rates.** The simulator needs to know how often a ball is a dot, a single, a four, a six, a wicket or an extra in the powerplay, middle and death overs. These rates are worked out from the Cricsheet IPL ball-by-ball files as totals over all matches, never per player, and they keep simulated scores in a believable T20 range.
 
 **The update, for each player at the season rollover:**
 - **Which balls count:** every ball in the league's matches and playoffs, whether the match was simulated or played live in 3D. Super Over balls are excluded.
-- **What is measured:** batting uses runs per ball and balls per dismissal; bowling uses runs conceded per ball and balls per wicket. Each is compared with the league average for that season, and the result is turned into an implied rating with the same calibration table the data pipeline uses (the rating that would give that output in the simulator).
+- **What is measured:** batting uses runs per ball and balls per dismissal; bowling uses runs conceded per ball and balls per wicket. Each is compared with the league average for that season, and the result is turned into an implied rating with the simulator's calibration table (the rating that would give that output in the simulator).
 - **How much he moves:** the weight is `balls / (balls + K)`, so a small sample barely counts. Starting values: K = 300 balls faced for batting and 240 balls bowled for bowling. A player with fewer than about 30 balls faced or 24 balls bowled does not change.
-- **Step:** `new_adjustment = old_adjustment + clamp(weight × (implied − baseline − old_adjustment), −5, +5)`. One season never moves it by more than 5 points.
-- **Total limit:** the league adjustment stays within ±15 points of the baseline (`max_league_adjustment`, a setting), so a league can reshape a player but cannot wander far from his real record.
-- **Other ratings:** the `bat` rating is updated from batting stats and `bowl` from bowling stats. `vs_pace` and `vs_spin` shift with the `bat` adjustment, so a batter keeps the shape of his profile. Splitting the update by pace and spin is a later improvement.
+- **Step:** `new_adjustment = old_adjustment + clamp(weight × (implied − start − old_adjustment), −5, +5)`. One season never moves it by more than 5 points.
+- **Total limit:** the league adjustment stays within ±15 points of the starting value (`max_league_adjustment`, a setting). Because every player of a role starts from the same value, this also means two players of the same role can differ by at most 30 points.
+- **Other ratings:** the `bat` rating is updated from batting stats and `bowl` from bowling stats. `vs_pace` and `vs_spin` shift with the `bat` adjustment. Splitting the update by pace and spin, using the league's own balls (each bowler's style is known from `players.csv`), is a later improvement.
 - **Freezing:** the new ratings are written to `league_player_ratings` and frozen when the next season is created. Past seasons never change. `ratings_version` in the season's ruleset records which ones were used.
-- **Newcomers with no real IPL history:** they have no baseline. The baseline would be the average rating for their role, which is an open decision (the number must be derived from real data, not invented). The league adjustment then works as above.
 
-**Why a baseline plus an adjustment, and not one number:** the simulator produces the results from the ratings, so ratings that follow only the league's results could drift toward luck and spread out over many seasons. Keeping the real record as an anchor and capping the adjustment limits this. The spread of ratings is monitored in a 20-season simulation before this is built, and the starting values are changed if ratings drift.
+**Why a starting value plus an adjustment, and not one number:** the simulator produces the results from the ratings, so ratings that follow only the league's results could drift toward luck and spread out over many seasons. Keeping the starting value as an anchor and capping the adjustment limits this. The spread of ratings is monitored in a 20-season simulation before this is built, and the limits are changed if ratings drift.
 
 ### Auction
 
@@ -526,11 +529,11 @@ CREATE TABLE league_player_ratings (
   bat smallint NOT NULL CHECK (bat BETWEEN 0 AND 99),
   bowl smallint NOT NULL CHECK (bowl BETWEEN 0 AND 99),
   vs_pace smallint NOT NULL CHECK (vs_pace BETWEEN 0 AND 99),
-  vs_spin smallint NOT NULL CHECK (vs_spin BETWEEN 0 AND 99),   -- the four ratings above are baseline plus league adjustment
+  vs_spin smallint NOT NULL CHECK (vs_spin BETWEEN 0 AND 99),   -- the four ratings above are the role starting value plus league adjustment
   adj_bat smallint NOT NULL DEFAULT 0 CHECK (adj_bat BETWEEN -15 AND 15),
   adj_bowl smallint NOT NULL DEFAULT 0 CHECK (adj_bowl BETWEEN -15 AND 15),
-  baseline_version text NOT NULL,                         -- which yearly import file supplied the baseline
-  source text NOT NULL CHECK (source IN ('IMPORT','ARENA_UPDATE')),
+  start_version text NOT NULL,                            -- which owner-approved role-defaults file supplied the starting value
+  source text NOT NULL CHECK (source IN ('ROLE_DEFAULT','ARENA_UPDATE')),
   PRIMARY KEY (league_id, player_id, season_no)
 );
 CREATE TABLE chat_messages (
@@ -612,7 +615,7 @@ ALTER TABLE rooms ADD COLUMN season_id uuid UNIQUE REFERENCES seasons(id);
 ALTER TABLE tournaments ADD COLUMN season_id uuid UNIQUE REFERENCES seasons(id);
 ```
 
-The final script was executed on PostgreSQL (PGlite) against stubs of `users`, `franchises`, `players`, `rooms` and `tournaments`. It runs without errors, and these checks passed: a mini season accepts 5 retentions and rejects a 6th; a player cannot have two active contracts; one owner cannot hold two franchises in a league; the league settings reject out-of-range values (two meetings per pair at most, a bid timer between 5 and 60 seconds); empty and over-300-character chat messages are rejected; a rating of 100 and a profile without an age confirmation are rejected; and deleting a league removes its contracts and its generated players. That last test found a bug (contracts blocked a league from being deleted), which is fixed in the script above. The season kind (mega or mini), the capped and uncapped limits and the rule that each table holds exactly 5 teams are checked in application code (`packages/rules`), not in SQL. **Not built:** deleting a whole league that has an auction and tournament needs a purge job. The Phase 1 bid ledger is append-only (a trigger blocks deletes), so the job must run under a privileged role that can bypass it, and it must delete `rooms` and `tournaments` for the league's seasons first.
+The final script was executed on PostgreSQL (PGlite) against stubs of `users`, `franchises`, `players`, `rooms` and `tournaments`. It runs without errors, and these checks passed: a mini season accepts 5 retentions and rejects a 6th; a player cannot have two active contracts; one owner cannot hold two franchises in a league; the league settings reject out-of-range values (two meetings per pair at most, a bid timer between 5 and 60 seconds); empty and over-300-character chat messages are rejected; a rating of 100 and a profile without an age confirmation are rejected; and deleting a league removes its contracts and its generated players. That last test found a bug (contracts blocked a league from being deleted), which is fixed in the script above. The season kind (mega or mini), the capped and uncapped limits and the rule that each table holds exactly 5 teams are checked in application code (`shared/rules`), not in SQL. **Not built:** deleting a whole league that has an auction and tournament needs a purge job. The Phase 1 bid ledger is append-only (a trigger blocks deletes), so the job must run under a privileged role that can bypass it, and it must delete `rooms` and `tournaments` for the league's seasons first.
 
 **What players can see in History:**
 
@@ -687,7 +690,7 @@ This function compiled under `tsc --strict` and passed tests for honest players 
 1. Each backend module is a package with `domain`, `application`, `infra` and a public `index.ts`. Other modules import only that file (checked in CI).
 2. One PostgreSQL schema per module. No cross-module table reads.
 3. Domain events are written to an outbox table in the same transaction as the state change.
-4. All contracts (Zod schemas, WebSocket events, OpenAPI) live in `packages/contracts`. Every WebSocket message has a version field.
+4. All contracts (Zod schemas, WebSocket events, OpenAPI) live in `shared/contracts`. Every WebSocket message has a version field.
 5. One server image runs in three roles: `http`, `ws`, `worker`.
 6. Processes are stateless. Sessions, seats and locks live in Valkey and PostgreSQL.
 7. Frontend features (`auction-ui`, `tournament-ui`, `game-3d`) export lazy routes. `game-3d` imports none of the others.
@@ -697,66 +700,67 @@ This function compiled under `tsc --strict` and passed tests for honest players 
 
 ## 5. Repository structure
 
-pnpm workspaces and Turborepo. The Python project sits beside the TypeScript workspace and is not part of the Node build.
+pnpm workspaces and Turborepo, with one workspace at the top of the project folder. The code is split into three folders by who uses it: `backend/` (server only), `frontend/` (browser only) and `shared/` (pure packages used by both). The Python project in `data/` sits beside them and is not part of the Node build. Packages are named `@arena/<folder name>`. (Owner decision, 17 December 2026; see `docs/adr/0001`.)
 
 ```text
-auction-arena/
-├─ apps/
-│  ├─ web/                      # SPA shell: routes, layout, auth screens (Vite 8)
-│  └─ server/                   # One Fastify app, started with --role=http | ws | worker
-│     └─ src/
-│        ├─ main.ts             # role switch, OpenTelemetry, graceful shutdown
-│        ├─ http/               # REST routes, OpenAPI plugin
-│        ├─ ws/                 # WebSocket gateway, seat tokens, RESUME
-│        └─ worker/             # sim-worker, timer poller, pg-boss handlers
-├─ modules/                     # Backend modules (each is a package with a public index.ts)
-│  ├─ identity/                 # accounts, sign-in, sessions, seat tokens
-│  ├─ league/                   # leagues, seasons, contracts, retentions, history, rollover
-│  ├─ auction/                  # rooms, lots, Valkey scripts, ledger
-│  ├─ tournament/               # fixtures, lineups, standings, caps
-│  ├─ match-session/            # live match actors, AI cover, live 3D match rooms
-│  └─ catalog/                  # players, ratings, rulesets, data import
-├─ packages/
-│  ├─ contracts/                # Zod schemas, WebSocket event types, generated API client
+IPL/  (the project folder)
+├─ backend/
+│  ├─ server/                   # One Fastify app, started with --role=http | ws | worker
+│  │  └─ src/
+│  │     ├─ main.ts             # role switch, OpenTelemetry, graceful shutdown
+│  │     ├─ http/               # REST routes, OpenAPI plugin
+│  │     ├─ ws/                 # WebSocket gateway, seat tokens, RESUME
+│  │     └─ worker/             # sim-worker, timer poller, pg-boss handlers
+│  └─ modules/                  # Backend modules (each is a package with a public index.ts)
+│     ├─ identity/              # accounts, sign-in, sessions, seat tokens
+│     ├─ league/                # leagues, seasons, contracts, retentions, history, rollover
+│     ├─ auction/               # rooms, lots, Valkey scripts, ledger
+│     ├─ tournament/            # fixtures, lineups, standings, caps
+│     ├─ match-session/         # live match actors, AI cover, live 3D match rooms
+│     └─ catalog/               # players, teams, ratings, rulesets, data import
+├─ frontend/
+│  ├─ web/                      # SPA shell: routes, layout, auth screens (Vite)
+│  ├─ auction-ui/               # auction console screens (exports lazy routes)
+│  ├─ tournament-ui/            # lineup builder, match center, tournament hub
+│  ├─ game-3d/                  # R3F scene, MatchRuntime, camera, animation, asset loaders
+│  ├─ ui/                       # design system: tokens, Tailwind preset, Radix wrappers
+│  └─ sdk/                      # API client, WebSocket client, ServerClock
+├─ shared/
+│  ├─ contracts/                # Zod schemas, WebSocket event types, error codes
 │  ├─ rules/                    # auction and season rules: increments, maxBid, retentions (pure)
 │  ├─ sim-engine/               # ball simulation, AI captains, NRR, fixtures (pure)
 │  ├─ cricket-physics/          # deterministic fixed-step ball flight (pure)
-│  ├─ game-3d/                  # R3F scene, MatchRuntime, camera, animation, asset loaders
-│  ├─ auction-ui/               # auction console screens (exports lazy routes)
-│  ├─ tournament-ui/            # lineup builder, match center, tournament hub
-│  ├─ ui/                       # design system: tokens, Tailwind preset, Radix wrappers
-│  ├─ sdk/                      # API client, WebSocket client, ServerClock
 │  └─ config/                   # tsconfig bases, Biome config, boundary rules
 ├─ data/                        # Python project (uv), separate from pnpm
 │  ├─ pyproject.toml
 │  ├─ src/arena_data/
-│  │  ├─ ingest/                # Cricsheet and auction-list loaders
-│  │  ├─ features/              # phase and pace/spin features
-│  │  ├─ ratings/               # shrinkage, 0-99 mapping, calibration against sim-engine
-│  │  └─ export/                # ratings-YYYY.json plus schema version
-│  ├─ notebooks/
+│  │  ├─ ingest/                # players.csv, teams.csv and Cricsheet loaders and validators
+│  │  ├─ base_rates/            # league-wide base rates per phase from Cricsheet (never per player)
+│  │  ├─ ratings/               # owner-approved role starting values, calibration against sim-engine
+│  │  └─ export/                # base-rates and role-ratings JSON files with a schema version
 │  └─ tests/
 ├─ assets/                      # Source art (not shipped): Blender files, Mixamo exports
-│  └─ pipeline/                 # glTF-Transform scripts: Meshopt, KTX2, size budgets
 ├─ infra/
 │  ├─ docker/                   # Dockerfile, Caddyfile
 │  ├─ compose/                  # single-host stack for stage 1 and local development
 │  ├─ tofu/                     # OpenTofu for DigitalOcean and Cloudflare
 │  └─ k6/                       # load tests: double-bid, 1000 bidders, failover
+├─ scripts/                     # repository tooling, such as the boundary check
 ├─ docs/
-│  ├─ adr/                      # one short decision record per choice
-│  └─ blueprints/               # the auction, tournament and tech-stack design documents
+│  └─ adr/                      # one short decision record per choice
 ├─ .github/workflows/
 ├─ package.json
 ├─ pnpm-workspace.yaml
 └─ turbo.json
 ```
 
-**Dependency directions (enforced in CI):**
+**Dependency directions (enforced in CI by `pnpm check:boundaries`):**
 
-- `apps` may import `modules` and `packages`.
-- `modules` import `packages/rules`, `packages/sim-engine`, `packages/contracts` and other modules' public `index.ts` only.
-- `game-3d` may import `cricket-physics`, `contracts`, `sdk` and `ui`, and nothing else.
+- `backend` never imports `frontend`, and `frontend` never imports `backend`.
+- `backend/server` may import `backend/modules` (public `index.ts` only) and `shared`.
+- `backend/modules` import `shared/rules`, `shared/sim-engine`, `shared/contracts` and other modules' public `index.ts` only.
+- `frontend` packages may import `shared` and other `frontend` packages. `game-3d` may import `cricket-physics`, `contracts`, `sdk` and `ui`, and nothing else.
+- `shared/contracts` may import only Zod.
 - `rules`, `sim-engine` and `cricket-physics` import nothing outside the language's standard library.
 
 ---
@@ -790,26 +794,28 @@ pnpm lint
 pnpm check:boundaries
 ```
 
-**Build the player ratings (Python):**
+**Build the league-wide base rates (Python):**
 
 ```bash
 cd data
 uv sync
-uv run python -m arena_data.ratings.build --season 2027   # writes ratings-2027.json
+uv run python -m arena_data.base_rates.build   # writes out/base-rates.json from the Cricsheet files
 cd ..
-pnpm --filter @arena/catalog import:ratings data/out/ratings-2027.json
+pnpm --filter @arena/catalog import:base-rates data/out/base-rates.json
 ```
 
 ---
 
 ## 7. How we will proceed: build plan
 
+> **Superseded for the order of work** by `BUILD_PLAN.md` and `ROADMAP.md`. This section is kept for background only.
+
 Durations assume two full-stack engineers and one part-time artist or technical artist. Steps 1 to 3 already produce a shippable product (multiplayer auction followed by a full simulated season). Step 4 can follow as a separate release.
 
 | Step | Scope | Exit criteria |
 |---|---|---|
-| **1. Foundations, accounts and league model** (about 3 to 4 weeks) | Create the monorepo and CI with the boundary check. Add `contracts`, `ui` and `sdk`. Create PostgreSQL schemas and migrations, including the league and season tables. Add Better Auth sign-in (Google and email code) with the 18+ confirmation. Build league creation, room codes with passwords, and joining several leagues. Add the installable PWA shell, a minimal admin page (admin allow-list, audit log, player data import with a preview), the terms and privacy pages with recorded acceptance, and the analytics consent switch. Stand up the Python project. Import the data files you supply (the 2027 pool and current squads, with capped status, bowling style and batting hand) and produce **ratings v0** from Cricsheet. | You can sign in, create a league and see the player catalog with ratings. CI fails when a module breaks a boundary. |
-| **2. Live auction: mega first, then mini** (about 8 to 9 weeks) | Move the `rules` package in, including season, retention and RTM-card rules. Build the Valkey scripts, gateway, rooms, seat tokens, one-live-room-at-a-time lock, reconnection and bots. Build the auction console (10-second timer), the retention screen, the RTM flow, emerging-player fill, the league chat with moderation, the admin report queue and bans, scheduled sessions with email and web-push reminders, and the usage-events table. Run the first load tests. | 10,000 pairs of bids 20 ms apart produce exactly one winner each. Killing a worker loses no accepted bid. A season 2 mini auction starts from season 1 squads, enforces the retention cap of 5, gives RTM cards for unused slots and deducts retained prices from the purse. Keyboard and screen-reader checks pass. |
+| **1. Foundations, accounts and league model** (about 3 to 4 weeks) | Create the monorepo and CI with the boundary check. Add `contracts`, `ui` and `sdk`. Create PostgreSQL schemas and migrations, including the league and season tables. Add Better Auth sign-in (Google and email code) with the 18+ confirmation. Build league creation, room codes with passwords, and joining several leagues. Add the installable PWA shell, a minimal admin page (admin allow-list, audit log, player data import with a preview), the terms and privacy pages with recorded acceptance, and the analytics consent switch. Stand up the Python project. Import the data files you supply (the 2027 pool and current squads, with capped status, bowling style and batting hand, and the teams file), compute the league-wide base rates from Cricsheet and load the owner-approved role starting ratings. | You can sign in, create a league and see the player catalog with ratings. CI fails when a module breaks a boundary. |
+| **2. Live auction: mega first, then mini** (about 8 to 9 weeks) | Move the `rules` package in, including season, retention and RTM-card rules. Build the Valkey scripts, gateway, rooms, seat tokens, one-live-room-at-a-time lock, reconnection and bots. Build the auction console (10-second timer), the retention screen, the RTM flow, short-squad handling (decision D1), the league chat with moderation, the admin report queue and bans, scheduled sessions with email and web-push reminders, and the usage-events table. Run the first load tests. | 10,000 pairs of bids 20 ms apart produce exactly one winner each. Killing a worker loses no accepted bid. A season 2 mini auction starts from season 1 squads, enforces the retention cap of 5, gives RTM cards for unused slots and deducts retained prices from the purse. Keyboard and screen-reader checks pass. |
 | **3. Tournament, season rollover and history** (about 7 to 8 weeks) | Add `sim-engine`. Build handoff, fixtures, lineups, AI cover, deadlines, match sessions, standings, caps, bracket and the tactical match center. Then awards, archiving, the season rollover (contracts, releases, rating updates, next season), the Arena stats panel and the History screens. | A full 24-match season completes with two humans offline, rolls over into season 2, and the season 1 history is still viewable afterwards. Table, net run rate and caps match the engine's own checks. Ratings update within the 5-point cap. |
 | **4. Live 3D match center** (about 13 to 16 weeks) | First a vertical slice: one stadium, one pitch, two rigged characters and one delivery with the pitch map, aiming cone and timing meter, built from free assets and played by two people in a test room. Then the server-side match room (scheduling, timing, resolution, ball path messages), full innings with the tactics and field-placement screen, fielders that move automatically to the ball, save and continue across sessions, the spectator view, camera, scoreboard HUD, AI cover for disconnects, loading and quality settings. Playtests with artificial lag of 20 to 300 ms. | Stable 60 fps on the target mid-range phone for a full over. First-load download within budget. A full 20-over match between two people completes, including a forced disconnect. A player at 150 ms round trip hits the perfect window at about the same rate as at 30 ms (within 2 percentage points in automated tests). A match saved at an over end resumes in a later session with the same score, field and lineups, and a spectator sees every ball. |
 | **5. Hardening and launch** (about 3 to 4 weeks) | Full load tests, failover drills, accessibility audit, dashboards and alerts, backup and restore drill, privacy and legal review (accounts, 18+ gate, names, data licences), chat moderation check, staged rollout. | Load targets met. Restore drill passed. No open blocker in the accessibility audit. |
@@ -820,7 +826,7 @@ Steps 1 to 3 (about 18 to 21 weeks) already produce a shippable product: sign-in
 
 - **Every decision gets a short ADR** in `docs/adr/` before large work starts.
 - **CI must pass before merge:** type check, lint, unit and property tests, the boundary check and a bundle-size budget.
-- **Contracts first.** Change `packages/contracts` before the code that uses it.
+- **Contracts first.** Change `shared/contracts` before the code that uses it.
 - **Server-authoritative always.** Clients send intentions (bid, pick bowler, use Impact Player). The server decides and broadcasts.
 - **Deterministic shared code.** `rules`, `sim-engine` and `cricket-physics` take a seed, avoid `Math.random`, and, if browsers must ever replay or predict ball paths, avoid transcendental functions (`Math.exp`, `Math.sin`, `Math.pow`) in favour of lookup tables or `+ - * /` and `Math.sqrt`.
 - **Small vertical slices.** Finish and demo one working path before widening.
@@ -838,7 +844,7 @@ Steps 1 to 3 (about 18 to 21 weeks) already produce a shippable product: sign-in
 | Retention edge cases | A missed deadline applies `retention_default`; picks stay hidden until the window closes; retained players count toward the 25 and 8-overseas limits |
 | Joining and live rooms | The room code still works in season 4; a wrong password and an unknown code give the same reply; the 6th failed try in 15 minutes is blocked; a full league refuses a join; one account joins two leagues but cannot be live in two rooms at once; the same account cannot own two franchises in one league; a new password does not remove members; a replaced room code stops working at once |
 | Stats panel | Arena career equals the sum of its seasons; average, strike rate and economy show a dash (never NaN or Infinity) when the divisor is zero; Super Overs are excluded; season 1 shows "No Arena matches yet"; every owner sees identical numbers during a lot; the next 3 lots are preloaded; stats update after each match and match the scorecards; a past season's stats never change |
-| Ratings update | Ratings change only at the rollover; a league adjustment moves by at most 5 points a season and never beyond ±15 from the baseline; players with too few balls do not change; a new yearly baseline keeps the existing adjustment; past seasons keep their ratings; the same results give the same update on every run; the 20-season simulation shows no runaway spread |
+| Ratings update | Ratings change only at the rollover; a league adjustment moves by at most 5 points a season and never beyond ±15 from the starting value; players with too few balls do not change; a newcomer starts from his role's starting value; past seasons keep their ratings; the same results give the same update on every run; the 20-season simulation shows no runaway spread |
 | 3D field, pause and spectators | An illegal field (too many outside the circle in the powerplay) is refused with the reason; a legal field changes the fielding outcome in a seeded test; a match saved at an over end resumes with the same score, lineups, field and tactics; a match cannot be saved without the other owner's acceptance; a spectator never receives a hidden pick; someone outside the league cannot join the feed |
 | Sessions and reminders | A scheduled session sends the 24-hour and 15-minute emails once each, push only to users who allowed it, nothing to users who switched it off, a cancelled session sends nothing, and no reminder contains the password |
 | Admin and bans | A non-admin gets 403 on every admin route; every admin action writes an audit row; a banned account cannot sign in and its franchise goes to a bot; a hidden player leaves future pools and shows a placeholder name; a data import shows a preview and changes nothing until confirmed |
@@ -879,9 +885,9 @@ Stage 2 figures are partly estimates and have not been load-tested. Scale up onl
 
 ## 10. Data, licensing and legal
 
-- **Ball-by-ball history:** Cricsheet. Its data is under two licences for different data, and the match data is commonly described as ODC-By, which requires attribution. Read its licensing page and credit it in the app.
-- **Stats shown while bidding:** only the league's own Arena record is shown, so no real IPL statistics are published. Cricsheet is used only to compute the starting ratings. It still needs credit, on a credits page.
-- **Bowling style (pace or spin):** not in the ball-by-ball files, so we need a separate, properly licensed source or a hand-built mapping.
+- **Ball-by-ball history:** Cricsheet. Its data is under two licences for different data, and the match data is commonly described as ODC-By, which requires attribution. Read its licensing page and credit it in the app. It is used only for league-wide base rates per phase, never for a player's rating or statistics.
+- **Stats shown while bidding:** only the league's own Arena record is shown, so no real IPL statistics are published. Cricsheet is used only to compute the league-wide base rates. It still needs credit, on a credits page.
+- **Bowling style (pace or spin):** taken from `players.csv` for every player in the game. Cricsheet's files do not have it, and because no rating comes from real history, past bowlers' styles are not needed.
 - **Kaggle IPL datasets:** each has its own licence. Check each one before use.
 - **Player names:** real names are used with an "unofficial" disclaimer (the owner's decision). Real names can still draw objections, so keep names in one data file that can be changed quickly.
 - **Team names and colours:** real team names and colours are used with an "unofficial" disclaimer, and the owner has accepted the trademark risk. **Official logos and player photographs are still not used.** Use silhouettes and original crests. If a rights holder objects, the names live in one data file and can be replaced fast.
@@ -895,11 +901,13 @@ Stage 2 figures are partly estimates and have not been load-tested. Scale up onl
 
 ### Data files the owner supplies
 
-You said you will provide this data when it is needed. It is needed at the start of Step 1.
+You said you will provide this data. `players.csv`, `teams.csv` and the Cricsheet files are needed for phase 0 (the rules lab).
 
 | File | Columns | Used for |
 |---|---|---|
-| `players.csv` | `player_name`, `country`, `is_overseas` (Y/N), `is_capped` (Y/N), `role` (BAT, WK, AR, PACE, SPIN), `bowling_style` (PACE or SPIN, blank if none), `batting_hand` (L or R), `current_ipl_team` (blank if none), `in_2027_pool` (Y/N), `auction_set` (1 to 39, or blank), `base_price_lakh` | Season 1 pool (the 2027 pool plus every player in current IPL squads), `is_capped` for mega retention prices, pace and spin splits in the ratings |
+| `players.csv` | `player_name`, `country`, `is_overseas` (Y/N), `is_capped` (Y/N), `role` (BAT, WK, AR, PACE, SPIN), `bowling_style` (PACE or SPIN, blank if none), `batting_hand` (L or R), `current_ipl_team` (blank if none), `in_2027_pool` (Y/N), `auction_set` (a positive whole number, filled for every row), `base_price_lakh` (filled for every row, at least 30) | Season 1 pool (the 2027 pool plus every player in current IPL squads), lot order, `is_capped` for mega retention prices, `role` for the starting ratings, pace or spin for the simulator |
+| `teams.csv` | `franchise_id` (1 to 10), `team_name`, `short_code`, `primary_colour` and `secondary_colour` (hex, such as #1A2B3C) | The 10 franchises' names and colours, shown with the "unofficial" disclaimer |
+| Cricsheet IPL ball-by-ball files | As downloaded from cricsheet.org (this workspace cannot reach the site) | League-wide base rates per phase only |
 | `yearly_entrants.csv` | The same columns | New players added to the pool each year, updated before each new season |
 
 ---
@@ -923,7 +931,7 @@ You said you will provide this data when it is needed. It is needed at the start
 | Hosting | **Deferred.** DigitalOcean Bangalore stays the working default. |
 | Licence | **Deferred:** you will decide later, once the app's shape is clearer. Open source or closed is undecided. |
 | Project name | **Deferred:** you will decide later. "AUCTION ARENA" is a working name and needs a trademark search before launch. |
-| Season 1 pool | **Decided:** the 2027 pool plus every player in the current IPL squads, from your data file. Size is likely 500 or more. |
+| Season 1 pool | **Decided:** the 2027 pool plus every player in the current IPL squads, from your data file. Size is likely 500 or more. Every row has an auction set and a base price. |
 | Bid timer | **Decided:** 10 seconds by default, reset on every bid, host can change it. |
 | Live play | **Decided and confirmed:** live sessions in a room, with pause and resume. Async play over days is not a goal. |
 | Short squad after the auction | **Reopened.** Real unsold players are used first. Generated "emerging players" are invented, which conflicts with your real-data-only rule. Options: (A) a reserve list of real uncapped domestic players in the data file (my suggestion), (B) allow short squads down to a minimum, (C) keep generated players clearly labelled as fictional. Waiting for your choice. |
@@ -943,7 +951,7 @@ You said you will provide this data when it is needed. It is needed at the start
 | 3D art | **Decided:** free assets (Mixamo, free stadium models). Check each licence. |
 | Module 2 name | **Decided:** "IPL-style tournament engine". |
 | Mega cycle length | 3 seasons is a game setting (`mega_every`), which matches the gap between the real mega auctions of 2022 and 2025. |
-| Player ratings across seasons | **Decided:** a rating is the real-record baseline plus a capped league adjustment, updated after each season from the league's own stats (at most 5 points a season, within ±15 of the baseline). Starting values (K = 300 and 240 balls, the ±15 limit) are to be tuned in testing. **Open:** the rating of newcomers with no real IPL history, and whether to split the update by pace and spin. |
+| Player ratings across seasons | **Decided (17 December 2026):** no rating comes from real IPL history. A rating is the owner-approved starting value for the player's role plus a capped league adjustment, updated after each season from the league's own stats (at most 5 points a season, within ±15 of the starting value). Newcomers start from their role's value. Cricsheet is used only for league-wide base rates. **Open:** the starting values themselves (proposed in an ADR in P0-06 for the owner's approval), the tuning of K and the limits, and whether to split the update by pace and spin. |
 | Purse growth | **Decided:** ₹120 Cr plus ₹5 Cr per season, no reset at mega seasons, no carry-over of unspent money. Both numbers are league settings. |
 | New players each season | **Decided:** yearly import job with `is_capped` and `is_active` flags. The data source for entrants is still to choose (see section 10). |
 | History size | Archive finished seasons to R2 and keep summaries in PostgreSQL. |
