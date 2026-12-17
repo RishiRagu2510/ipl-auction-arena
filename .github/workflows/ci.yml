@@ -30,3 +30,14 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm check:boundaries
+
+  data:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10 # Python version comes from data/.python-version
+      - run: uv sync --locked
+      - run: uv run pytest

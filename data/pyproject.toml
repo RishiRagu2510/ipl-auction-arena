@@ -1,0 +1,16 @@
+[project]
+name = "arena-data"
+version = "0.0.0"
+description = "Auction Arena data pipeline: player and team files, league-wide base rates."
+requires-python = ">=3.14"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
