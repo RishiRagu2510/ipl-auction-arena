@@ -220,6 +220,7 @@ function checkSpec(pkg, file, spec, byName) {
   }
   const bare = spec.startsWith('node:') ? spec.slice(5) : spec;
   if (spec.startsWith('node:') || BUILTINS.has(bare.split('/')[0])) {
+    if (test) return null; // tests may read real data files (docs/adr/0004)
     if (
       pkg.zone === 'backend-module' ||
       pkg.zone === 'backend-server' ||

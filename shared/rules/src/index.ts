@@ -9,3 +9,12 @@ export {
   nextBid,
   seasonPurse,
 } from './money';
+export type {
+  AddPlayerError,
+  BidCheckInput,
+  BidError,
+  SquadError,
+  SquadLimits,
+  SquadPlayer,
+} from './squad';
+export { canAddPlayer, checkBasePrice, checkBid, checkSquad, DEFAULT_SQUAD_LIMITS } from './squad';

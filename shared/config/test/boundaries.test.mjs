@@ -116,6 +116,14 @@ describe('checkBoundaries', () => {
     ]);
   });
 
+  it('lets the tests of a pure package read files, but not its source', () => {
+    const root = workspace({
+      'shared/rules/test/real-players.ts': "import { readFileSync } from 'node:fs';\n",
+      'shared/rules/src/index.ts': "import { readFileSync } from 'node:fs';\n",
+    });
+    expect(messages(root)).toEqual(['@arena/rules may not import Node built-ins (node:fs)']);
+  });
+
   it('forbids Math.random, Date.now and new Date() in pure source but not in its tests', () => {
     const root = workspace({
       'shared/rules/src/index.ts':
