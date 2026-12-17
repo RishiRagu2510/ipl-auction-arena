@@ -19,7 +19,7 @@ The README planned `apps/`, `modules/` and `packages/`. The owner chose a layout
    | Node.js | 26 (LTS, 26.15.0 today) in CI via `.nvmrc`; `engines` allows 22.12 and later | The Linux shell Claude uses on the owner's Mac cannot download Node 26 (nodejs.org is blocked there) and runs Node 22.24. Every pinned tool supports both. |
    | TypeScript | 7.0.2 | Native compiler; no problem found with the current setup |
    | Turborepo | 2.11.14 | 2.11.17 was released today and held back by pnpm's release-age check |
-   | Biome | 2.6.11 | Lints and formats code and JSON; Markdown is excluded so the design documents are never reformatted |
+   | Biome | 2.6.11 | Lints and formats code and JSON; Markdown and `data/` (owned by the Python project, with generated files) are excluded |
    | Vitest | 5.1.2 | |
    | fast-check | 4.11.0 | 5.0 (a new major) and 4.11.1 were both released today; revisit when P0-02 needs property tests |
    | @types/node | 26.6.12 | |

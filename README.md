@@ -798,7 +798,7 @@ pnpm check:boundaries
 ```bash
 cd data
 uv sync
-uv run python -m arena_data.base_rates.build   # writes out/base-rates.json from the Cricsheet files
+uv run python -m arena_data.base_rates.build raw/cricsheet_ipl out/base-rates.json out/role-evidence.json
 cd ..
 pnpm --filter @arena/catalog import:base-rates data/out/base-rates.json
 ```
@@ -906,7 +906,7 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 |---|---|---|
 | `players.csv` | `player_id` (a stable whole number), `player_name`, `country`, `is_overseas` (Y/N), `is_capped` (Y/N), `role` (BAT, WK, AR, PACE, SPIN), `bowling_style` (PACE or SPIN, blank if none), `batting_hand` (L or R), `current_ipl_team` (blank if none), `in_2027_pool` (Y/N), `auction_set` (a positive whole number, filled for every row), `set_code` (such as BA1 or UFA2), `base_price_lakh` (filled for every row, at least 30) | Season 1 pool (the 2027 pool plus every player in current IPL squads), lot order, `is_capped` for mega retention prices, `role` for the starting ratings, pace or spin for the simulator |
 | `teams.csv` | `franchise_id` (1 to 10), `team_name`, `short_code`, `primary_colour` and `secondary_colour` (hex, such as #1A2B3C). Generated from the owner's official team list plus `data/input/team_colours.csv` (colours approved by the owner; see `docs/adr/0005`) | The 10 franchises' names and colours, shown with the "unofficial" disclaimer |
-| Cricsheet IPL ball-by-ball files | As downloaded from cricsheet.org (this workspace cannot reach the site) | League-wide base rates per phase only |
+| Cricsheet IPL ball-by-ball files | `ipl_male_json.zip` as downloaded from cricsheet.org (1,243 matches, 2008 to 2026, JSON 1.3.0); kept in `data/raw/`, out of git | League-wide base rates per phase only, from the 2023 to 2026 seasons (owner decision; `docs/adr/0007`) |
 | `yearly_entrants.csv` | The same columns |
 
 `players.csv` is **generated** from the official auction list the owner supplies (`data/raw/`, kept out of git) by `uv run python -m arena_data.ingest.auction_list`; the mapping is in `docs/adr/0003`. The list of 16 December 2026 gives 295 players in 40 sets. Dates of birth, caps and other real statistics in that list are never written out.
