@@ -19,4 +19,5 @@ export {
   requirePlayer,
   TERMS_VERSION,
 } from './profile';
+export { hashSecret, verifySecret } from './secrets';
 export type { SqlClient } from './sql';

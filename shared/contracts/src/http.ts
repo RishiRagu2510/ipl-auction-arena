@@ -6,9 +6,11 @@ import { ApiError } from './errors';
 /** At least 8 characters (docs/adr/0014). Stored hashed, never logged. */
 export const RoomPassword = z.string().min(8).max(128);
 
+/** The creator picks their franchise; the other nine start as bots (owner decision, ADR 0017). */
 export const CreateLeagueRequest = z.strictObject({
   name: z.string().trim().min(1).max(60),
   password: RoomPassword,
+  franchiseId: FranchiseId,
 });
 export const CreateLeagueResponse = z.strictObject({ leagueId: Uuid, roomCode: RoomCode });
 export const JoinLeagueRequest = z.strictObject({

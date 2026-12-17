@@ -34,6 +34,9 @@ export const ERROR_CODES = [
   'LEAGUE_FULL',
   'LEAGUE_LIMIT_REACHED',
   'ALREADY_IN_LEAGUE',
+  'FRANCHISE_TAKEN',
+  /** Several franchises are free: the reply lists them and the person joins again with one. */
+  'FRANCHISE_CHOICE_NEEDED',
   'NOT_A_MEMBER',
   'NOT_CREATOR',
   'NOT_IN_ROOM',
@@ -61,5 +64,7 @@ export const ApiError = z.object({
   code: ErrorCode,
   /** Plain words for the person; never secrets or other users' data. */
   message: z.string().min(1).max(300),
+  /** With FRANCHISE_CHOICE_NEEDED: the free franchises (sent only after the password was right). */
+  freeFranchises: z.array(z.number().int().min(1).max(10)).max(10).optional(),
 });
 export type ApiError = z.infer<typeof ApiError>;

@@ -141,8 +141,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | **Table A and Table B** | The 10 franchises are split into two tables of 5 by a seeded draw when the season is created. The previous champion and runner-up are placed in different tables. The draw is stored in `season_groups` and shown in History. |
 | **Room code** | Each league has one room code, made when the league is created. It never expires and is not tied to a season, so it works in season 1 and every season after. It stops working only if the league is deleted or the creator replaces it. |
 | **Room password** | The creator sets it when creating the league. To join, a signed-in user enters the room code and the password. It is stored hashed, with the same password hashing as the sign-in library, and never in plain text or in logs. The creator can set a new password at any time (existing members are not affected). |
-| **Joining is open any time** | While the league has a vacant (bot-run) franchise, anyone with the code and password can join, between seasons or during one. They take over a bot franchise, chosen by them if several are free, and the takeover happens at a safe point: between auction lots, or between matches. A full league (10 owners) refuses new joins. |
-| **Wrong code or password** | Both give the same "invalid room code or password" reply, so nobody can learn which codes exist. Defaults: 5 failed tries per account and room code in 15 minutes, then a 15-minute lock, plus a per-IP limit. Counters are kept in Valkey. |
+| **Joining is open any time** | While the league has a vacant (bot-run) franchise, anyone with the code and password can join, between seasons or during one. They take over a bot franchise, chosen by them if several are free (a join without a choice is refused with the list of free franchises, shown only after the password is right), and the takeover happens at a safe point: between auction lots, or between matches. A full league (10 owners) refuses new joins. |
+| **Wrong code or password** | Both give the same "invalid room code or password" reply, so nobody can learn which codes exist. Defaults: 5 failed tries per account and room code in 15 minutes, then a 15-minute lock, plus a per-network limit: 50 failed tries in 15 minutes, then a 15-minute lock (many people in India share one IP address; an IPv6 network is its first 64 bits). Counters are kept in Valkey. |
 | **One live room at a time** | One account can belong to many leagues (limit 10, a setting), with at most one franchise in each (`UNIQUE (league_id, owner_user_id)`). But an account can be live in only **one room at a time**: opening a second live room is refused with a message naming the first, and a bot does not take over a live seat for someone who is busy elsewhere. Opening the same room in a second tab moves the seat to that tab. The live-seat lock is kept in Valkey. |
 | **Leagues stay separate** | Nothing is combined across leagues. Each league has its own history, stats, ratings, chat and trophies. "My leagues" is only a list with links, status and a badge when another league needs you (a session starting, a retention step opening). |
 | **Replacing the room code** | The creator can generate a new room code. The old code stops working at once, and members are not affected. Removing a member is a separate action that returns their franchise to a bot. |
@@ -167,7 +167,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 
 | Method and path | Purpose |
 |---|---|
-| `POST /leagues` | Create a league with a name and a password; returns the room code |
+| `POST /leagues` | Create a league with a name, a password and the creator's franchise (the other nine start as bots); returns the room code |
 | `POST /leagues/join` | Join with `{ roomCode, password }`; optional `franchiseId` if several are free |
 | `GET /me/leagues` | All leagues of this account, with season, status and anything waiting for the user |
 | `POST /leagues/:id/leave` | Leave a league; a bot takes the franchise |
@@ -780,8 +780,8 @@ cp .env.example .env     # DATABASE_URL, VALKEY_URL, AUTH_SECRET, GOOGLE_CLIENT_
 # 1. Install dependencies
 pnpm install
 
-# 2. Start PostgreSQL and Valkey locally (optional until Docker is installed: the default
-#    DATABASE_URL=pglite:.data/pg runs PostgreSQL inside Node)
+# 2. Start PostgreSQL and Valkey locally. Valkey is needed for the tests and the server;
+#    PostgreSQL is optional: the default DATABASE_URL=pglite:.data/pg runs it inside Node.
 docker compose -f infra/compose/dev.yml --env-file .env up -d
 
 # 3. Create the database schema and seed the 2027 player pool

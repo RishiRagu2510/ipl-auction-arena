@@ -217,15 +217,28 @@ describe('client commands', () => {
 describe('HTTP bodies for leagues (P1-04)', () => {
   it('checks league names, passwords and joins', () => {
     expect(
+      CreateLeagueRequest.safeParse({
+        name: 'Friday Night League',
+        password: 'correct horse',
+        franchiseId: 4,
+      }).success,
+    ).toBe(true);
+    // The creator must pick a franchise (ADR 0017), and only 1 to 10.
+    expect(
       CreateLeagueRequest.safeParse({ name: 'Friday Night League', password: 'correct horse' })
         .success,
-    ).toBe(true);
-    expect(CreateLeagueRequest.safeParse({ name: '', password: 'correct horse' }).success).toBe(
-      false,
-    );
-    expect(CreateLeagueRequest.safeParse({ name: 'League', password: 'short' }).success).toBe(
-      false,
-    );
+    ).toBe(false);
+    expect(
+      CreateLeagueRequest.safeParse({ name: 'League', password: 'correct horse', franchiseId: 11 })
+        .success,
+    ).toBe(false);
+    expect(
+      CreateLeagueRequest.safeParse({ name: '', password: 'correct horse', franchiseId: 1 })
+        .success,
+    ).toBe(false);
+    expect(
+      CreateLeagueRequest.safeParse({ name: 'League', password: 'short', franchiseId: 1 }).success,
+    ).toBe(false);
     expect(
       JoinLeagueRequest.safeParse({ roomCode: 'K7MP2QXA', password: 'correct horse' }).success,
     ).toBe(true);

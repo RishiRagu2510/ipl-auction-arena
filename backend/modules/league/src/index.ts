@@ -4,5 +4,21 @@ export const MIGRATIONS = {
   module: 'league',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
-export type { SqlClient } from './accounts';
 export { onAccountDeleted } from './accounts';
+export type { LeagueDb, LeagueDeps, MyLeague } from './leagues';
+export {
+  changePassword,
+  createLeague,
+  FRANCHISE_IDS,
+  joinLeague,
+  LeagueError,
+  leaveLeague,
+  MAX_LEAGUES_PER_ACCOUNT,
+  myLeagues,
+  newRoomCode,
+  removeMember,
+  rotateRoomCode,
+} from './leagues';
+export type { AttemptRule, JoinAttemptKey, JoinAttempts } from './limits';
+export { JOIN_LIMITS, networkOf } from './limits';
+export type { SqlClient } from './sql';

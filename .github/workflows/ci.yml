@@ -18,6 +18,14 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      valkey: # the league tests count failed joins in real Valkey (docs/adr/0017)
+        image: valkey/valkey:9.2.2
+        ports:
+          - 6379:6379
+        options: --health-cmd "valkey-cli ping" --health-interval 2s --health-retries 15
+    env:
+      VALKEY_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6 # version comes from "packageManager" in package.json
