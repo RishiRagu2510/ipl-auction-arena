@@ -1,29 +1,41 @@
 // The auction's worker duties (worker role): move every running auction on when its next step is
-// due (going once, going twice, close, next lot), and copy the ledger to PostgreSQL.
+// due (going once, going twice, close, next lot), give bots their turns, and copy the ledger to
+// PostgreSQL. Several workers may run all three at once.
 import { randomUUID } from 'node:crypto';
-import { type AuctionEngine, LedgerWriter } from '@arena/auction';
+import { type AuctionEngine, decideBotBid, LedgerWriter } from '@arena/auction';
+import { type RoleRatings, ratingsVersion, roleRatings } from '@arena/catalog';
 import type { Db } from '../db/client';
 import type { ValkeyClient } from '../valkey/client';
 
+export interface WorkerOptions {
+  claimIdleMs?: number;
+  tickMs?: number;
+  /** How often bot turns are looked for (they fall due after their 1 to 2 s pause). */
+  botPollMs?: number;
+}
+
 export class AuctionWorker {
   private running = true;
-  private readonly ticker: Promise<void>;
-  readonly ledger: LedgerWriter;
+  private readonly loops: Promise<void>[];
+  private roles?: RoleRatings;
 
   private constructor(
     private readonly engine: AuctionEngine,
-    ledger: LedgerWriter,
-    private readonly tickMs: number,
+    private readonly db: Db,
+    readonly ledger: LedgerWriter,
+    o: WorkerOptions,
   ) {
-    this.ledger = ledger;
-    this.ticker = this.tick();
+    this.loops = [
+      this.every(o.tickMs ?? 100, () => this.tickAll()),
+      this.every(o.botPollMs ?? 50, () => this.botTurns()),
+    ];
   }
 
   static async start(
     engine: AuctionEngine,
     valkey: ValkeyClient,
     db: Db,
-    o: { claimIdleMs?: number; tickMs?: number } = {},
+    o: WorkerOptions = {},
   ): Promise<AuctionWorker> {
     const own = valkey.duplicate();
     await own.connect();
@@ -35,23 +47,59 @@ export class AuctionWorker {
       o.claimIdleMs ?? 5000,
     );
     await ledger.start();
-    return new AuctionWorker(engine, ledger, o.tickMs ?? 100);
+    return new AuctionWorker(engine, db, ledger, o);
   }
 
-  private async tick(): Promise<void> {
+  private async every(ms: number, step: () => Promise<void>): Promise<void> {
     while (this.running) {
       try {
-        for (const leagueId of await this.engine.due(200)) await this.engine.tick(leagueId);
+        await step();
       } catch (e) {
         if (this.running) console.error(`[auction] ${(e as Error).message}`);
       }
-      await new Promise((r) => setTimeout(r, this.tickMs));
+      await new Promise((r) => setTimeout(r, ms));
     }
+  }
+
+  private async tickAll(): Promise<void> {
+    for (const leagueId of await this.engine.due(200)) await this.engine.tick(leagueId);
+  }
+
+  private async botTurns(): Promise<void> {
+    const due = await this.engine.botTurns(200);
+    if (due.length === 0) return;
+    if (!this.roles) {
+      const version = await ratingsVersion(this.db);
+      const roles = version ? await roleRatings(this.db, version) : null;
+      if (!roles) throw new Error('no approved role ratings: bots cannot value players');
+      this.roles = roles;
+    }
+    const roles = this.roles;
+    await Promise.all(
+      due.map(async (leagueId) => {
+        const state = await this.engine.botState(leagueId);
+        if (!state) return;
+        const d = decideBotBid(state, roles);
+        if (!d) return; // no bot wants to raise: the timer runs on
+        // If a person bid meanwhile this is stale and refused; their bid gave the bots a new turn.
+        await this.engine.bid(
+          leagueId,
+          {
+            franchiseId: d.franchiseId,
+            amount: d.amount,
+            seenSeq: state.lot.priceSeq,
+            commandId: randomUUID(),
+            lotId: state.lot.lotId,
+          },
+          true,
+        );
+      }),
+    );
   }
 
   async stop(): Promise<void> {
     this.running = false;
-    await this.ticker;
+    await Promise.all(this.loops);
     await this.ledger.stop();
   }
 }

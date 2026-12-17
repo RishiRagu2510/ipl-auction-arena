@@ -1,5 +1,7 @@
 // The HTTP API (README "Planned API"; ROADMAP P1-05). Bodies are checked with the Zod contracts,
 // which also produce the OpenAPI document.
+
+import type { AuctionEngine } from '@arena/auction';
 import {
   ChangePasswordRequest,
   CompleteProfileRequest,
@@ -47,6 +49,8 @@ export interface ApiDeps {
   auth: Auth;
   league: LeagueDeps;
   seats: { valkey: ValkeyClient; prefix: string };
+  /** Told when a franchise changes hands, so a running auction hands it over at the next lot. */
+  engine: AuctionEngine;
 }
 
 const errors = {
@@ -60,7 +64,10 @@ const errors = {
 const LeagueParams = z.strictObject({ id: Uuid });
 const Empty = z.null();
 
-export function apiRoutes(api: FastifyInstance, { db, auth, league, seats }: ApiDeps): void {
+export function apiRoutes(
+  api: FastifyInstance,
+  { db, auth, league, seats, engine }: ApiDeps,
+): void {
   const app = api.withTypeProvider<ZodTypeProvider>();
 
   app.get(
@@ -110,7 +117,8 @@ export function apiRoutes(api: FastifyInstance, { db, auth, league, seats }: Api
     },
     async (req, reply) => {
       const { userId } = await signedIn(auth, req);
-      await deleteAccount(db, userId);
+      for (const v of await deleteAccount(db, userId))
+        await engine.handover(v.leagueId, v.franchiseId, 'bot');
       return reply.status(204).send(null);
     },
   );
@@ -158,7 +166,9 @@ export function apiRoutes(api: FastifyInstance, { db, auth, league, seats }: Api
     },
     async (req) => {
       const userId = await player(auth, db, req);
-      return joinLeague(league, userId, req.ip, req.body);
+      const joined = await joinLeague(league, userId, req.ip, req.body);
+      await engine.handover(joined.leagueId, joined.franchiseId, 'human');
+      return joined;
     },
   );
 
@@ -191,7 +201,8 @@ export function apiRoutes(api: FastifyInstance, { db, auth, league, seats }: Api
       },
     },
     async (req, reply) => {
-      await leaveLeague(league, await player(auth, db, req), req.params.id);
+      const { franchiseId } = await leaveLeague(league, await player(auth, db, req), req.params.id);
+      await engine.handover(req.params.id, franchiseId, 'bot');
       return reply.status(204).send(null);
     },
   );
@@ -237,7 +248,13 @@ export function apiRoutes(api: FastifyInstance, { db, auth, league, seats }: Api
       },
     },
     async (req, reply) => {
-      await removeMember(league, await player(auth, db, req), req.params.id, req.params.userId);
+      const { franchiseId } = await removeMember(
+        league,
+        await player(auth, db, req),
+        req.params.id,
+        req.params.userId,
+      );
+      await engine.handover(req.params.id, franchiseId, 'bot');
       return reply.status(204).send(null);
     },
   );

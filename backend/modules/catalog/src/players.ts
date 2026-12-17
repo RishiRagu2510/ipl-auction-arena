@@ -68,3 +68,18 @@ export async function ratingsVersion(db: SqlClient): Promise<string | null> {
   );
   return rows[0]?.version ?? null;
 }
+
+export type RoleRatings = Record<
+  'BAT' | 'WK' | 'AR' | 'PACE' | 'SPIN',
+  { bat: number; bowl: number }
+>;
+
+/** The approved role starting ratings of a version (season 1: every player starts at his role's). */
+export async function roleRatings(db: SqlClient, version: string): Promise<RoleRatings | null> {
+  const { rows } = await db.query<{ role: keyof RoleRatings; bat: number; bowl: number }>(
+    'SELECT role, bat, bowl FROM catalog.role_ratings WHERE version = $1',
+    [version],
+  );
+  if (rows.length !== 5) return null;
+  return Object.fromEntries(rows.map((r) => [r.role, { bat: r.bat, bowl: r.bowl }])) as RoleRatings;
+}

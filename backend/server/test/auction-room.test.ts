@@ -24,7 +24,12 @@ beforeAll(async () => {
   };
   server = await startServer(
     { ...serverSettings(env, ['http', 'ws', 'worker']), port: 0 },
-    { env, email: { sendSignInCode: async (to, code) => void inbox.set(to, code) }, logger: false },
+    {
+      env,
+      email: { sendSignInCode: async (to, code) => void inbox.set(to, code) },
+      logger: false,
+      botThinkMs: () => 600_000, // bots stay quiet here; bots.test.ts covers them
+    },
   );
 }, 60_000);
 afterAll(async () => {

@@ -1,6 +1,7 @@
-// Starting, pausing and resuming a season's auction (P1-07; docs/adr/0020). The creator starts it
-// from the room. The lot order is drawn from a fresh seed within each auction set (owner
-// decision), written to PostgreSQL with the room, and the live state goes to Valkey.
+// Starting, pausing and resuming a season's auction (P1-07, P1-08; docs/adr/0020, 0021). The
+// creator starts it from the room. The lot order is drawn from a fresh seed within each auction set
+// (owner decision), written to PostgreSQL with the room, and the live state goes to Valkey with
+// the franchises bots run.
 import { randomInt, randomUUID } from 'node:crypto';
 import { type AuctionEngine, type AuctionSetup, createRoom, roomRecord } from '@arena/auction';
 import { auctionPool, ratingsVersion } from '@arena/catalog';
@@ -12,6 +13,8 @@ import { HttpError } from '../http/errors';
 export interface AuctionDeps {
   db: Db;
   engine: AuctionEngine;
+  /** Tests only: a faster clock than the league settings allow (5 to 60 s). */
+  timing?: { timerMs: number; gapMs: number };
 }
 
 async function creatorSettings(db: Db, leagueId: string, userId: string) {
@@ -26,6 +29,7 @@ async function setupFromDb(
   db: Db,
   leagueId: string,
   seasonId: string,
+  timing?: AuctionDeps['timing'],
 ): Promise<AuctionSetup | null> {
   const settings = await auctionSettings(db, leagueId);
   const record = await roomRecord(db, seasonId);
@@ -40,9 +44,10 @@ async function setupFromDb(
   return {
     seasonNo: settings.seasonNo,
     roomId: record.roomId,
-    timerMs: settings.bidTimerSeconds * 1000,
-    gapMs: settings.lotGapSeconds * 1000,
+    timerMs: timing?.timerMs ?? settings.bidTimerSeconds * 1000,
+    gapMs: timing?.gapMs ?? settings.lotGapSeconds * 1000,
     lotsClosed: lotsClosed === -1 ? record.lots.length : lotsClosed,
+    seed: record.seed,
     franchises: roster.franchises.map((f) => {
       const won = record.lots.filter((l) => l.status === 'SOLD' && l.franchiseId === f.franchiseId);
       const players = [...f.players.map((p) => p.playerId), ...won.map((l) => l.playerId)];
@@ -54,6 +59,8 @@ async function setupFromDb(
           won.reduce((t, l) => t + (l.price ?? 0), 0),
         squad: players.length,
         overseas: players.filter((id) => overseas.has(id)).length,
+        isBot: f.isBot,
+        players,
       };
     }),
     lots: record.lots.map((l) => {
@@ -65,7 +72,7 @@ async function setupFromDb(
 }
 
 export async function startAuction(
-  { db, engine }: AuctionDeps,
+  { db, engine, timing }: AuctionDeps,
   leagueId: string,
   userId: string,
 ): Promise<'started' | 'running'> {
@@ -73,7 +80,7 @@ export async function startAuction(
   if (s.status === 'AUCTION') {
     // Already started. If Valkey lost the live state, rebuild it from PostgreSQL.
     if (await engine.exists(leagueId)) return 'running';
-    const setup = await setupFromDb(db, leagueId, s.seasonId);
+    const setup = await setupFromDb(db, leagueId, s.seasonId, timing);
     if (!setup) throw new HttpError('NOT_FOUND');
     await engine.init(leagueId, setup);
     return 'started';
@@ -113,7 +120,7 @@ export async function startAuction(
     return true;
   });
   if (!started) return 'running';
-  const setup = await setupFromDb(db, leagueId, s.seasonId);
+  const setup = await setupFromDb(db, leagueId, s.seasonId, timing);
   if (!setup) throw new Error('auction room missing after start');
   await engine.init(leagueId, setup);
   return 'started';

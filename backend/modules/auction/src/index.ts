@@ -4,11 +4,14 @@ export const MIGRATIONS = {
   module: 'auction',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
+export { asBotPlayer, decideBotBid } from './bots';
 export type {
   AuctionSetup,
   AuctionSnapshot,
   BidCommand,
   BidResult,
+  BotState,
+  EngineOptions,
   RoomStreamKeys,
 } from './engine';
 export { AuctionEngine } from './engine';

@@ -80,6 +80,9 @@ async function auction(o: { timer?: number; gap?: number; eng?: AuctionEngine } 
     [leagueId, o.timer ?? 60, o.gap ?? 3],
   );
   expect(await startAuction({ db, engine: o.eng ?? engine }, leagueId, creator)).toBe('started');
+  // These tests check the bid arbiter alone: every franchise is run by a person (bots: bots.test.ts).
+  const p = o.eng === undefined ? prefix : `${prefix}-kill`;
+  await valkey.del(`${p}:auc:${leagueId}:bots`);
   return { leagueId, creator };
 }
 async function roomEvents(leagueId: string, ev = events) {

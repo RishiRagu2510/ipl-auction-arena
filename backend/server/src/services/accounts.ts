@@ -3,9 +3,13 @@ import { deleteIdentity } from '@arena/identity';
 import { onAccountDeleted } from '@arena/league';
 import type { Db } from '../db/client';
 
-export async function deleteAccount(db: Db, userId: string): Promise<void> {
-  await db.transaction(async (tx) => {
+/** Returns the franchises the account held, now run by bots (the auction is told by the caller). */
+export async function deleteAccount(
+  db: Db,
+  userId: string,
+): Promise<{ leagueId: string; franchiseId: number }[]> {
+  return db.transaction(async (tx) => {
     await deleteIdentity(tx, userId);
-    await onAccountDeleted(tx, userId);
+    return onAccountDeleted(tx, userId);
   });
 }

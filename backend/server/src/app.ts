@@ -51,6 +51,8 @@ export interface StartOptions {
   logStream?: { write(line: string): void };
   /** Email for sign-in codes; the development console sender by default. */
   email?: EmailSender;
+  /** Tests only: the bots' pause before a turn (random 1 to 2 s otherwise). */
+  botThinkMs?: () => number;
 }
 
 export async function startServer(
@@ -68,10 +70,12 @@ export async function startServer(
   });
   await createQueues(boss);
   const roomEvents = new RoomEvents(valkey, settings.valkeyPrefix);
-  const engine = new AuctionEngine(valkey, settings.valkeyPrefix, {
-    stream: (id) => roomEvents.stream(id),
-    seq: (id) => roomEvents.seqKey(id),
-  });
+  const engine = new AuctionEngine(
+    valkey,
+    settings.valkeyPrefix,
+    { stream: (id) => roomEvents.stream(id), seq: (id) => roomEvents.seqKey(id) },
+    o.botThinkMs ? { thinkMs: o.botThinkMs } : {},
+  );
   const needsAuth = roles.includes('http') || roles.includes('ws');
   const auth: Auth | undefined = needsAuth
     ? createAuth(authConfigFromEnv(env, db.kyselyDialect(), o.email))
@@ -146,6 +150,7 @@ export async function startServer(
           attempts: valkeyJoinAttempts(valkey, undefined, `${settings.valkeyPrefix}:join`),
         },
         seats: { valkey, prefix: settings.valkeyPrefix },
+        engine,
       }),
     );
   }

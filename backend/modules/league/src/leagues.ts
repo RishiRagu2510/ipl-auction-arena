@@ -161,13 +161,18 @@ async function requireCreator(db: SqlClient, userId: string, leagueId: string): 
  * recently active other human (until attendance records exist; ADR 0016); with no other human
  * the league keeps its creator link.
  */
-export async function vacate(db: SqlClient, leagueId: string, userId: string): Promise<void> {
+export async function vacate(
+  db: SqlClient,
+  leagueId: string,
+  userId: string,
+): Promise<{ franchiseId: number }> {
   const { rows } = await db.query<{ franchise_id: number }>(
     `UPDATE league.league_franchises SET owner_user_id = NULL, last_active_at = NULL
       WHERE league_id = $1 AND owner_user_id = $2 RETURNING franchise_id`,
     [leagueId, userId],
   );
-  if (rows.length === 0) throw new LeagueError('NOT_A_MEMBER');
+  const vacated = rows[0];
+  if (!vacated) throw new LeagueError('NOT_A_MEMBER');
   const heir = await db.query<{ owner_user_id: string }>(
     `SELECT owner_user_id FROM league.league_franchises
       WHERE league_id = $1 AND owner_user_id IS NOT NULL
@@ -182,21 +187,25 @@ export async function vacate(db: SqlClient, leagueId: string, userId: string): P
       userId,
     ]);
   }
+  return { franchiseId: vacated.franchise_id };
 }
 
-export const leaveLeague = (deps: LeagueDeps, userId: string, leagueId: string) =>
-  deps.db.transaction((tx) => vacate(tx, leagueId, userId));
+export const leaveLeague = (
+  deps: LeagueDeps,
+  userId: string,
+  leagueId: string,
+): Promise<{ franchiseId: number }> => deps.db.transaction((tx) => vacate(tx, leagueId, userId));
 
 export async function removeMember(
   deps: LeagueDeps,
   creatorId: string,
   leagueId: string,
   memberId: string,
-): Promise<void> {
-  await deps.db.transaction(async (tx) => {
+): Promise<{ franchiseId: number }> {
+  return deps.db.transaction(async (tx) => {
     await requireCreator(tx, creatorId, leagueId);
     if (memberId === creatorId) throw new LeagueError('FORBIDDEN'); // the creator leaves instead
-    await vacate(tx, leagueId, memberId);
+    return vacate(tx, leagueId, memberId);
   });
 }
 
