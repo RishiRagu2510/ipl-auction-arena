@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0: P0-01 done (17 Dec 2026). Next: P0-02 money and squad rules. (Update this line after every task.)
+Phase 0: P0-01 done; P0-02 part 1 (money arithmetic) done, squad checks and property tests wait for `players.csv` (17 Dec 2026). Next without data: P0-03 season and retention rules. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
