@@ -15,7 +15,8 @@
     "calibrate": "tsx shared/sim-engine/scripts/calibrate.ts",
     "sim": "tsx tools/rules-lab/src/cli.ts",
     "db:migrate": "tsx backend/server/src/db/cli.ts migrate",
-    "db:seed": "tsx backend/server/src/db/cli.ts seed"
+    "db:seed": "tsx backend/server/src/db/cli.ts seed",
+    "auth:check-google": "tsx backend/server/scripts/check-google.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
