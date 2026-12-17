@@ -20,7 +20,7 @@ from pathlib import Path
 
 from arena_data.ingest.cricsheet import Innings, Match, load_folder
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: adds legal_ball_outcomes and noball_bat_runs (disjoint, for the simulator)
 SEASONS = (2023, 2024, 2025, 2026)  # owner decision, 17 Dec 2026
 PHASES = (("powerplay", 1, 6), ("middle", 7, 15), ("death", 16, 20))  # overs, 1-based; owner decision
 # Dismissals credited to the bowler (Laws of Cricket); run outs and retirements are not.
@@ -62,6 +62,10 @@ def _empty_phase() -> dict:
         "penalty_runs": 0,
         "wickets_on_legal_balls": {},
         "wickets_on_extras": {},
+        # Disjoint outcomes of a fair ball, for the simulator: "wicket" (a dismissal; runs on that
+        # ball are not kept), "byes_n", "legbyes_n", else "bat_n" (runs off the bat).
+        "legal_ball_outcomes": {},
+        "noball_bat_runs": {str(r): 0 for r in range(7)},
     }
 
 
@@ -85,6 +89,7 @@ def count_phases(matches: list[Match]) -> dict[str, dict]:
                     p["noballs"] += 1
                     p["noball_runs"] += d.noballs
                     p["bat_runs_off_noballs"] += d.runs_batter
+                    p["noball_bat_runs"][str(d.runs_batter)] += 1
                 else:
                     p["legal_balls"] += 1
                     p["bat_runs_on_legal_balls"][str(d.runs_batter)] += 1
@@ -92,6 +97,17 @@ def count_phases(matches: list[Match]) -> dict[str, dict]:
                         p["byes_balls"] += 1
                     if d.legbyes:
                         p["legbyes_balls"] += 1
+                    dismissed = any(k not in NOT_DISMISSALS for k in d.wicket_kinds)
+                    key = (
+                        "wicket"
+                        if dismissed
+                        else f"byes_{d.byes}"
+                        if d.byes
+                        else f"legbyes_{d.legbyes}"
+                        if d.legbyes
+                        else f"bat_{d.runs_batter}"
+                    )
+                    p["legal_ball_outcomes"][key] = p["legal_ball_outcomes"].get(key, 0) + 1
                 if d.boundary:
                     p["boundary_fours" if d.runs_batter == 4 else "boundary_sixes"] += 1
                 p["byes_runs"] += d.byes
@@ -100,7 +116,7 @@ def count_phases(matches: list[Match]) -> dict[str, dict]:
                 for kind in d.wicket_kinds:
                     bucket[kind] = bucket.get(kind, 0) + 1
     for p in out.values():
-        for key in ("wickets_on_legal_balls", "wickets_on_extras"):
+        for key in ("wickets_on_legal_balls", "wickets_on_extras", "legal_ball_outcomes"):
             p[key] = dict(sorted(p[key].items()))
     return out
 

@@ -21,6 +21,17 @@ describe('seededRandom', () => {
     expect(xs.every((x) => Number.isInteger(x) && x >= 0 && x < 10)).toBe(true);
   });
 
+  it('matches the mulberry32 reference sequence for seed 42 (the same vector is tested in sim-engine)', () => {
+    const r = seededRandom(42);
+    expect([
+      r.nextUint32(),
+      r.nextUint32(),
+      r.nextUint32(),
+      r.nextUint32(),
+      r.nextUint32(),
+    ]).toEqual([2581720956, 1925393290, 3661312704, 2876485805, 750819978]);
+  });
+
   it('shuffles into a permutation', () => {
     fc.assert(
       fc.property(seedArb, (seed) => {

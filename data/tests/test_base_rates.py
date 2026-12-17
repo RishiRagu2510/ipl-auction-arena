@@ -23,7 +23,7 @@ def test_phases_and_seasons_are_the_owners_choice() -> None:
 
 def test_committed_base_rates_hold_whole_numbers_that_add_up() -> None:
     rates = committed(RATES)
-    assert rates["schema_version"] == 1
+    assert rates["schema_version"] == 2
     assert rates["source"]["seasons"] == [2023, 2024, 2025, 2026]
     assert rates["source"]["matches"] == 293
     for name, p in rates["counts_by_phase"].items():
@@ -33,6 +33,10 @@ def test_committed_base_rates_hold_whole_numbers_that_add_up() -> None:
         extras = p["wide_runs"] + p["noball_runs"] + p["byes_runs"] + p["legbyes_runs"] + p["penalty_runs"]
         assert bat_runs + extras == p["runs_total"], name
         assert p["deliveries"] == p["legal_balls"] + p["wides"] + p["noballs"], name
+        assert sum(p["legal_ball_outcomes"].values()) == p["legal_balls"], name
+        assert sum(p["noball_bat_runs"].values()) == p["noballs"], name
+        dismissals = sum(n for k, n in p["wickets_on_legal_balls"].items() if k != "retired hurt")
+        assert p["legal_ball_outcomes"]["wicket"] <= dismissals, name  # two run outs off one ball are possible
 
 
 def test_committed_files_match_a_fresh_build(cricsheet) -> None:

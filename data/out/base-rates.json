@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source": {
     "name": "Cricsheet",
     "url": "https://cricsheet.org/downloads/ipl_male_json.zip",
@@ -71,6 +71,31 @@
       "wickets_on_extras": {
         "run out": 1,
         "stumped": 2
+      },
+      "legal_ball_outcomes": {
+        "bat_0": 7904,
+        "bat_1": 5588,
+        "bat_2": 914,
+        "bat_3": 62,
+        "bat_4": 3797,
+        "bat_5": 8,
+        "bat_6": 1388,
+        "byes_1": 18,
+        "byes_2": 2,
+        "byes_4": 19,
+        "legbyes_1": 267,
+        "legbyes_2": 12,
+        "legbyes_4": 47,
+        "wicket": 882
+      },
+      "noball_bat_runs": {
+        "0": 51,
+        "1": 14,
+        "2": 3,
+        "3": 0,
+        "4": 16,
+        "5": 0,
+        "6": 10
       }
     },
     "middle": {
@@ -111,6 +136,31 @@
       },
       "wickets_on_extras": {
         "stumped": 10
+      },
+      "legal_ball_outcomes": {
+        "bat_0": 7584,
+        "bat_1": 14199,
+        "bat_2": 1959,
+        "bat_3": 43,
+        "bat_4": 3215,
+        "bat_5": 3,
+        "bat_6": 2121,
+        "byes_1": 35,
+        "byes_2": 3,
+        "byes_4": 16,
+        "legbyes_1": 264,
+        "legbyes_2": 18,
+        "legbyes_4": 17,
+        "wicket": 1428
+      },
+      "noball_bat_runs": {
+        "0": 33,
+        "1": 40,
+        "2": 5,
+        "3": 0,
+        "4": 13,
+        "5": 0,
+        "6": 8
       }
     },
     "death": {
@@ -153,6 +203,31 @@
       "wickets_on_extras": {
         "run out": 6,
         "stumped": 2
+      },
+      "legal_ball_outcomes": {
+        "bat_0": 3043,
+        "bat_1": 5618,
+        "bat_2": 1135,
+        "bat_3": 29,
+        "bat_4": 1883,
+        "bat_5": 2,
+        "bat_6": 1570,
+        "byes_1": 53,
+        "byes_2": 3,
+        "byes_4": 5,
+        "legbyes_1": 217,
+        "legbyes_2": 7,
+        "legbyes_4": 16,
+        "wicket": 1213
+      },
+      "noball_bat_runs": {
+        "0": 50,
+        "1": 25,
+        "2": 5,
+        "3": 1,
+        "4": 19,
+        "5": 0,
+        "6": 14
       }
     }
   },

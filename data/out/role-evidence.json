@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source": {
     "name": "Cricsheet",
     "url": "https://cricsheet.org/downloads/ipl_male_json.zip",

@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0: P0-01 to P0-05 done, P0-06 part 1 done (base rates; role values after P0-07) (17 Dec 2026). Next: P0-07 simulation engine v0. (Update this line after every task.)
+Phase 0: P0-01 to P0-05 and P0-07 done; P0-06 base rates done, role starting values and model strengths next for owner approval (17 Dec 2026). (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
