@@ -1,0 +1,65 @@
+// Turns module errors into HTTP replies with a stable code and plain words (docs/adr/0018).
+// Replies never carry secrets, SQL or other people's data.
+import type { ApiError, ErrorCode } from '@arena/contracts';
+import { IdentityError } from '@arena/identity';
+import { LeagueError } from '@arena/league';
+
+const STATUS: Partial<Record<ErrorCode, number>> = {
+  VALIDATION_FAILED: 400,
+  NOT_SIGNED_IN: 401,
+  AGE_NOT_CONFIRMED: 403,
+  TERMS_NOT_ACCEPTED: 403,
+  BANNED: 403,
+  FORBIDDEN: 403,
+  NOT_CREATOR: 403,
+  INVALID_ROOM_CODE_OR_PASSWORD: 403,
+  NOT_FOUND: 404,
+  NOT_A_MEMBER: 404,
+  ALREADY_IN_LEAGUE: 409,
+  LEAGUE_FULL: 409,
+  LEAGUE_LIMIT_REACHED: 409,
+  FRANCHISE_TAKEN: 409,
+  FRANCHISE_CHOICE_NEEDED: 409,
+  TOO_MANY_ATTEMPTS: 429,
+  RATE_LIMITED: 429,
+  INTERNAL_ERROR: 500,
+};
+
+const MESSAGES: Partial<Record<ErrorCode, string>> = {
+  VALIDATION_FAILED: 'Some of the details are missing or not in the right form.',
+  NOT_SIGNED_IN: 'Please sign in.',
+  AGE_NOT_CONFIRMED: 'Please finish signing up: confirm you are 18 or older.',
+  TERMS_NOT_ACCEPTED: 'Please accept the current terms of use.',
+  BANNED: 'This account has been banned.',
+  FORBIDDEN: 'You cannot do that.',
+  NOT_CREATOR: 'Only the league creator can do that.',
+  INVALID_ROOM_CODE_OR_PASSWORD: 'Invalid room code or password.',
+  NOT_FOUND: 'Not found.',
+  NOT_A_MEMBER: 'That person is not a member of this league.',
+  ALREADY_IN_LEAGUE: 'You already have a franchise in this league.',
+  LEAGUE_FULL: 'This league is full: every franchise has an owner.',
+  LEAGUE_LIMIT_REACHED: 'You are already in the most leagues one account can join.',
+  FRANCHISE_TAKEN: 'That franchise already has an owner. Pick a free one.',
+  FRANCHISE_CHOICE_NEEDED: 'Several franchises are free. Pick one.',
+  TOO_MANY_ATTEMPTS: 'Too many tries. Please wait 15 minutes and try again.',
+  RATE_LIMITED: 'Too many requests. Please slow down.',
+  INTERNAL_ERROR: 'Something went wrong on our side. Please try again.',
+};
+
+export class HttpError extends Error {
+  constructor(public readonly code: ErrorCode) {
+    super(code);
+  }
+}
+
+/** The reply for a known error, or undefined for anything else (a 500). */
+export function toReply(e: unknown): { status: number; body: { error: ApiError } } | undefined {
+  if (!(e instanceof LeagueError || e instanceof IdentityError || e instanceof HttpError))
+    return undefined;
+  const error: ApiError = { code: e.code, message: MESSAGES[e.code] ?? 'Something went wrong.' };
+  if (e instanceof LeagueError && e.freeFranchises) error.freeFranchises = e.freeFranchises;
+  return { status: STATUS[e.code] ?? 400, body: { error } };
+}
+
+export const replyFor = (code: ErrorCode) =>
+  toReply(new HttpError(code)) as NonNullable<ReturnType<typeof toReply>>;

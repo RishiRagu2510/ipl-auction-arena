@@ -103,7 +103,7 @@ export async function joinLeague(
   deps: LeagueDeps,
   userId: string,
   ip: string,
-  req: { roomCode: string; password: string; franchiseId?: number },
+  req: { roomCode: string; password: string; franchiseId?: number | undefined },
 ): Promise<{ leagueId: string; franchiseId: number }> {
   const key = { userId, roomCode: normaliseCode(req.roomCode), ip };
   if (await deps.attempts.isBlocked(key)) throw new LeagueError('TOO_MANY_ATTEMPTS');

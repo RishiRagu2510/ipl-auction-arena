@@ -1,0 +1,221 @@
+// The HTTP API (README "Planned API"; ROADMAP P1-05). Bodies are checked with the Zod contracts,
+// which also produce the OpenAPI document.
+import {
+  ChangePasswordRequest,
+  CompleteProfileRequest,
+  CreateLeagueRequest,
+  CreateLeagueResponse,
+  ErrorResponse,
+  JoinLeagueRequest,
+  JoinLeagueResponse,
+  MeResponse,
+  MyLeaguesResponse,
+  RotateRoomCodeResponse,
+  Uuid,
+} from '@arena/contracts';
+import {
+  type Auth,
+  accountState,
+  completeProfile,
+  displayName,
+  TERMS_VERSION,
+} from '@arena/identity';
+import {
+  changePassword,
+  createLeague,
+  joinLeague,
+  type LeagueDeps,
+  leaveLeague,
+  myLeagues,
+  removeMember,
+  rotateRoomCode,
+} from '@arena/league';
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import type { Db } from '../db/client';
+import { deleteAccount } from '../services/accounts';
+import { player, signedIn } from './auth';
+import { HttpError } from './errors';
+
+export interface ApiDeps {
+  db: Db;
+  auth: Auth;
+  league: LeagueDeps;
+}
+
+const errors = {
+  400: ErrorResponse,
+  401: ErrorResponse,
+  403: ErrorResponse,
+  404: ErrorResponse,
+  409: ErrorResponse,
+  429: ErrorResponse,
+};
+const LeagueParams = z.strictObject({ id: Uuid });
+const Empty = z.null();
+
+export function apiRoutes(api: FastifyInstance, { db, auth, league }: ApiDeps): void {
+  const app = api.withTypeProvider<ZodTypeProvider>();
+
+  app.get(
+    '/me',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'The signed-in person',
+        response: { 200: MeResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const { userId, email } = await signedIn(auth, req);
+      const state = await accountState(db, userId);
+      if (state === 'BANNED') throw new HttpError('BANNED');
+      if (state !== 'READY' && state !== 'NEEDS_PROFILE') throw new HttpError('NOT_SIGNED_IN');
+      const name = state === 'READY' ? await displayName(db, userId) : null;
+      return { userId, email, displayName: name, state, termsVersion: TERMS_VERSION };
+    },
+  );
+
+  app.put(
+    '/me/profile',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Finish signing up: name, 18+ box, terms',
+        body: CompleteProfileRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { userId } = await signedIn(auth, req);
+      await completeProfile(db, userId, req.body);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.delete(
+    '/me',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Delete my account (league history stays, as "Former owner")',
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { userId } = await signedIn(auth, req);
+      await deleteAccount(db, userId);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.get(
+    '/me/leagues',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'My leagues',
+        response: { 200: MyLeaguesResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      return { leagues: (await myLeagues(league, userId)) as MyLeaguesResponse['leagues'] };
+    },
+  );
+
+  app.post(
+    '/leagues',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Create a league; returns the room code',
+        body: CreateLeagueRequest,
+        response: { 201: CreateLeagueResponse, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      return reply.status(201).send(await createLeague(league, userId, req.body));
+    },
+  );
+
+  app.post(
+    '/leagues/join',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Join with room code and password',
+        body: JoinLeagueRequest,
+        response: { 200: JoinLeagueResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      return joinLeague(league, userId, req.ip, req.body);
+    },
+  );
+
+  app.post(
+    '/leagues/:id/leave',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Leave; a bot takes the franchise',
+        params: LeagueParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await leaveLeague(league, await player(auth, db, req), req.params.id);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.put(
+    '/leagues/:id/password',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Creator: set a new password',
+        params: LeagueParams,
+        body: ChangePasswordRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await changePassword(league, await player(auth, db, req), req.params.id, req.body.password);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.post(
+    '/leagues/:id/room-code/rotate',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Creator: replace the room code',
+        params: LeagueParams,
+        response: { 200: RotateRoomCodeResponse, ...errors },
+      },
+    },
+    async (req) => rotateRoomCode(league, await player(auth, db, req), req.params.id),
+  );
+
+  app.delete(
+    '/leagues/:id/members/:userId',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Creator: remove a member; a bot takes the franchise',
+        params: z.strictObject({ id: Uuid, userId: Uuid }),
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await removeMember(league, await player(auth, db, req), req.params.id, req.params.userId);
+      return reply.status(204).send(null);
+    },
+  );
+}

@@ -1,0 +1,74 @@
+// Background jobs on pg-boss, in the jobs schema (README "Jobs and deadlines"; docs/adr/0018).
+// A job is written in the same transaction as the state change that needs it (enqueue), so a
+// rolled-back change leaves no job and a committed one never loses its job.
+import { PgBoss, type QueueOptions, type SendOptions, type WorkHandler } from 'pg-boss';
+
+export const JOBS_SCHEMA = 'jobs';
+
+/** The queues this app uses and their settings. */
+export const QUEUES = {
+  /** Removes expired sign-in sessions and codes. Runs every hour. */
+  'identity.cleanup': { retryLimit: 3, retryDelay: 60, expireInSeconds: 300, heartbeatSeconds: 30 },
+} as const satisfies Record<string, QueueOptions>;
+export type QueueName = keyof typeof QUEUES;
+
+export type Handlers = Partial<Record<string, WorkHandler<object>>>;
+
+export interface BossOptions {
+  connectionString: string;
+  application?: string | undefined;
+  /**
+   * How often this instance looks for lost jobs (heartbeat stopped, time ran out). pg-boss's default
+   * is 60 s; 10 s means a crashed worker's job is retried about 10 s after its heartbeat lapses.
+   */
+  superviseIntervalSeconds?: number | undefined;
+}
+
+export async function openBoss(o: BossOptions): Promise<PgBoss> {
+  const boss = new PgBoss({
+    connectionString: o.connectionString,
+    schema: JOBS_SCHEMA,
+    application_name: o.application ?? 'arena',
+    superviseIntervalSeconds: o.superviseIntervalSeconds ?? 10,
+    monitorIntervalSeconds: o.superviseIntervalSeconds ?? 10,
+  });
+  boss.on('error', (e) => console.error(`[jobs] ${e.message}`));
+  await boss.start();
+  return boss;
+}
+
+export async function createQueues(
+  boss: PgBoss,
+  queues: Record<string, QueueOptions> = QUEUES,
+): Promise<void> {
+  for (const [name, options] of Object.entries(queues)) {
+    if (await boss.getQueue(name)) await boss.updateQueue(name, options);
+    else await boss.createQueue(name, options);
+  }
+}
+
+/** The SQL runner of a transaction (the server's Db inside db.transaction). */
+export interface TxSql {
+  query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
+
+/** Writes a job inside the caller's transaction. */
+export function enqueue(
+  boss: PgBoss,
+  tx: TxSql,
+  name: string,
+  data: object,
+  options: Omit<SendOptions, 'db'> = {},
+) {
+  return boss.send(name, data, {
+    ...options,
+    db: { executeSql: (text, values) => tx.query(text, values) },
+  });
+}
+
+/** Starts workers for every handler; each job runs one at a time per worker. */
+export async function startWorkers(boss: PgBoss, handlers: Handlers): Promise<void> {
+  for (const [name, handler] of Object.entries(handlers)) {
+    if (handler) await boss.work(name, { pollingIntervalSeconds: 1 }, handler);
+  }
+}

@@ -1,8 +1,11 @@
-// pnpm db:migrate | pnpm db:seed. DATABASE_URL defaults to pglite:.data/pg (git-ignored).
+// pnpm db:migrate | pnpm db:seed. DATABASE_URL comes from the environment or the repo-root .env;
+// without it, pglite:.data/pg (git-ignored).
 import { seedCatalog } from '@arena/catalog';
+import { loadDotEnv } from '../config/env';
 import { openDb } from './client';
 import { migrate } from './migrate';
 
+loadDotEnv();
 const url = process.env.DATABASE_URL ?? 'pglite:.data/pg';
 const db = await openDb(url);
 try {

@@ -55,6 +55,8 @@ export const ERROR_CODES = [
   'UNSUPPORTED_PROTOCOL_VERSION',
   'VALIDATION_FAILED',
   'NOT_FOUND',
+  /** A fault on the server's side; the reply says nothing more. */
+  'INTERNAL_ERROR',
 ] as const;
 
 export const ErrorCode = z.enum(ERROR_CODES);

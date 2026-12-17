@@ -19,12 +19,22 @@ jobs:
   check:
     runs-on: ubuntu-latest
     services:
+      postgres: # the server's tests run several processes on one database (docs/adr/0018)
+        image: postgres:18
+        env:
+          POSTGRES_USER: arena
+          POSTGRES_PASSWORD: arena # CI only; the database is thrown away with the job
+          POSTGRES_DB: arena
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U arena -d arena" --health-interval 2s --health-retries 30
       valkey: # the league tests count failed joins in real Valkey (docs/adr/0017)
         image: valkey/valkey:9.2.2
         ports:
           - 6379:6379
         options: --health-cmd "valkey-cli ping" --health-interval 2s --health-retries 15
     env:
+      DATABASE_URL: postgres://arena:arena@127.0.0.1:5432/arena
       VALKEY_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v7

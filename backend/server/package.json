@@ -2,24 +2,36 @@
   "name": "@arena/server",
   "version": "0.0.0",
   "private": true,
-  "description": "The game server: one app started as http, ws or worker (P1-05). For now: the database client, migrations and seed (P1-02).",
+  "description": "The game server: one Fastify app started as http, ws, worker or all of them (P1-05).",
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "start": "tsx src/main.ts"
   },
   "dependencies": {
     "@arena/auction": "workspace:*",
     "@arena/catalog": "workspace:*",
+    "@arena/contracts": "workspace:*",
     "@arena/identity": "workspace:*",
     "@arena/league": "workspace:*",
     "@arena/tournament": "workspace:*",
     "@electric-sql/pglite": "0.6.3",
+    "@fastify/swagger": "9.10.0",
+    "@fastify/swagger-ui": "6.1.5",
+    "@fastify/websocket": "11.3.8",
+    "fastify": "5.12.9",
+    "fastify-type-provider-zod": "7.0.0",
     "iovalkey": "0.4.0",
     "kysely": "0.29.9",
-    "pg": "8.23.1"
+    "openapi-types": "12.1.3",
+    "pg": "8.23.1",
+    "pg-boss": "12.42.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/pg": "8.23.1"
+    "@types/pg": "8.23.1",
+    "@types/ws": "8.18.2",
+    "ws": "8.23.2"
   }
 }

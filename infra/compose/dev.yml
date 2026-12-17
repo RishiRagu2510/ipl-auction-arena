@@ -1,7 +1,7 @@
 # Local PostgreSQL and Valkey for development (README section 6). Needs Docker Desktop.
 # Start: docker compose -f infra/compose/dev.yml --env-file .env up -d
-# Then set DATABASE_URL=postgres://arena:<POSTGRES_PASSWORD>@localhost:5432/arena in .env.
-# Until Docker is installed, the default DATABASE_URL=pglite:.data/pg needs nothing (docs/adr/0015).
+# .env sets POSTGRES_PASSWORD and DATABASE_URL=postgres://arena:<POSTGRES_PASSWORD>@localhost:5432/arena.
+# The server and its tests need both services (docs/adr/0018); PGlite remains for quick module tests.
 services:
   postgres:
     image: postgres:18

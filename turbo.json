@@ -7,7 +7,8 @@
     },
     "test": {
       "dependsOn": ["^test"],
-      "outputs": []
+      "outputs": [],
+      "passThroughEnv": ["DATABASE_URL", "VALKEY_URL"]
     }
   }
 }

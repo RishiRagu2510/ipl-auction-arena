@@ -780,15 +780,16 @@ cp .env.example .env     # DATABASE_URL, VALKEY_URL, AUTH_SECRET, GOOGLE_CLIENT_
 # 1. Install dependencies
 pnpm install
 
-# 2. Start PostgreSQL and Valkey locally. Valkey is needed for the tests and the server;
-#    PostgreSQL is optional: the default DATABASE_URL=pglite:.data/pg runs it inside Node.
+# 2. Start PostgreSQL and Valkey locally (Docker Desktop); the server and its tests need both
 docker compose -f infra/compose/dev.yml --env-file .env up -d
 
 # 3. Create the database schema and seed the 2027 player pool
 pnpm db:migrate
 pnpm db:seed
 
-# 4. Run the web app and the server (HTTP, WebSocket and worker roles)
+# 4. Run the server with all three roles (HTTP, WebSocket, worker) on http://localhost:3000;
+#    API docs at /docs. Sign-in codes print in this terminal until an email provider is set.
+#    One role alone: pnpm server --role=http (or ws, worker). The web app comes in P1-11.
 pnpm dev
 
 # 5. Run all tests and checks

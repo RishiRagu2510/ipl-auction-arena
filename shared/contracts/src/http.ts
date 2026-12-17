@@ -39,6 +39,17 @@ export const ChangePasswordRequest = z.strictObject({ password: RoomPassword });
 export const RotateRoomCodeResponse = z.strictObject({ roomCode: RoomCode });
 export const ErrorResponse = z.strictObject({ error: ApiError });
 
+/** The signed-in person (P1-05): what the app needs to decide which screen to show. */
+export const MeResponse = z.strictObject({
+  userId: Uuid,
+  email: z.string().nullable(),
+  displayName: z.string().nullable(),
+  /** NEEDS_PROFILE: sign-up is not finished (name, 18+ box, terms). */
+  state: z.enum(['NEEDS_PROFILE', 'READY']),
+  /** The terms version the profile form must send. */
+  termsVersion: z.string(),
+});
+
 /** Completing sign-up (P1-03): the 18+ box and the terms version shown to the person. */
 export const CompleteProfileRequest = z.strictObject({
   displayName: z.string().trim().min(1).max(60),
@@ -52,4 +63,7 @@ export type JoinLeagueRequest = z.infer<typeof JoinLeagueRequest>;
 export type JoinLeagueResponse = z.infer<typeof JoinLeagueResponse>;
 export type MyLeaguesResponse = z.infer<typeof MyLeaguesResponse>;
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
+export type RotateRoomCodeResponse = z.infer<typeof RotateRoomCodeResponse>;
+export type MeResponse = z.infer<typeof MeResponse>;
 export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;

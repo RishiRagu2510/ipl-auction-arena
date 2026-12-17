@@ -1,0 +1,160 @@
+// One Fastify app for every role (README "One image, three process roles"; ROADMAP P1-05;
+// docs/adr/0018). Each process runs one or more roles: http (API and sign-in), ws (WebSocket
+// gateway), worker (background jobs).
+import { type Auth, createAuth, type EmailSender } from '@arena/identity';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import type { PgBoss } from 'pg-boss';
+import { authConfigFromEnv } from './config/auth';
+import type { ServerSettings } from './config/env';
+import { type Db, openDb } from './db/client';
+import { mountAuth } from './http/auth';
+import { replyFor, toReply } from './http/errors';
+import { apiRoutes } from './http/routes';
+import { appHandlers } from './jobs/handlers';
+import { createQueues, type Handlers, openBoss, startWorkers } from './jobs/queues';
+import { openValkey, type ValkeyClient } from './valkey/client';
+import { valkeyJoinAttempts } from './valkey/join-attempts';
+import { mountGateway } from './ws/gateway';
+
+export interface Running {
+  app: FastifyInstance;
+  url: string;
+  db: Db;
+  valkey: ValkeyClient;
+  boss: PgBoss;
+  /** Graceful stop: no new requests, finish running ones and running jobs, then close connections. */
+  stop(): Promise<void>;
+}
+
+export interface StartOptions {
+  env?: Record<string, string | undefined>;
+  /** Job handlers for the worker role; the app's own by default. */
+  handlers?: (db: Db) => Handlers;
+  superviseIntervalSeconds?: number | undefined;
+  logger?: boolean;
+  /** Where log lines go (tests read them); standard output by default. */
+  logStream?: { write(line: string): void };
+  /** Email for sign-in codes; the development console sender by default. */
+  email?: EmailSender;
+}
+
+export async function startServer(
+  settings: ServerSettings,
+  o: StartOptions = {},
+): Promise<Running> {
+  const env = o.env ?? process.env;
+  const { roles } = settings;
+  const db = await openDb(settings.databaseUrl);
+  const valkey = await openValkey(settings.valkeyUrl);
+  const boss = await openBoss({
+    connectionString: settings.databaseUrl,
+    application: `arena-${roles.join('-')}`,
+    superviseIntervalSeconds: o.superviseIntervalSeconds,
+  });
+  await createQueues(boss);
+  const needsAuth = roles.includes('http') || roles.includes('ws');
+  const auth: Auth | undefined = needsAuth
+    ? createAuth(authConfigFromEnv(env, db.kyselyDialect(), o.email))
+    : undefined;
+
+  const app = Fastify({
+    trustProxy: settings.trustProxy,
+    logger:
+      o.logger === false
+        ? false
+        : {
+            level: env.LOG_LEVEL ?? 'info',
+            redact: [
+              'req.headers.cookie',
+              'req.headers.authorization',
+              'res.headers["set-cookie"]',
+            ],
+            ...(o.logStream ? { stream: o.logStream } : {}),
+          },
+  });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.setErrorHandler((e, req, reply) => {
+    if (hasZodFastifySchemaValidationErrors(e)) {
+      const r = replyFor('VALIDATION_FAILED');
+      return reply.status(r.status).send(r.body);
+    }
+    const known = toReply(e);
+    if (known) return reply.status(known.status).send(known.body);
+    req.log.error(e);
+    return reply
+      .status(500)
+      .send({ error: { code: 'NOT_FOUND', message: 'Something went wrong on our side.' } });
+  });
+
+  let stopping = false;
+  app.get('/healthz', { schema: { hide: true } }, async () => ({ status: 'ok', roles }));
+  app.get('/readyz', { schema: { hide: true } }, async (_req, reply) => {
+    const checks: Record<string, boolean> = { accepting: !stopping };
+    checks.database = await db.query('SELECT 1').then(
+      () => true,
+      () => false,
+    );
+    checks.valkey = await valkey.ping().then(
+      (p) => p === 'PONG',
+      () => false,
+    );
+    const ok = Object.values(checks).every(Boolean);
+    return reply.status(ok ? 200 : 503).send({ status: ok ? 'ready' : 'not ready', roles, checks });
+  });
+
+  if (roles.includes('http') && auth) {
+    await app.register(swagger, {
+      openapi: {
+        info: {
+          title: 'Auction Arena API',
+          version: '0.1.0',
+          description: 'Unofficial fan game. All routes need sign-in.',
+        },
+      },
+      transform: jsonSchemaTransform,
+    });
+    await app.register(swaggerUi, { routePrefix: '/docs' });
+    app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
+    mountAuth(app, auth, env.AUTH_URL as string);
+    await app.register(async (api) =>
+      apiRoutes(api, {
+        db,
+        auth,
+        league: {
+          db,
+          attempts: valkeyJoinAttempts(valkey, undefined, `${settings.valkeyPrefix}:join`),
+        },
+      }),
+    );
+  }
+  if (roles.includes('ws') && auth) await mountGateway(app, auth);
+  if (roles.includes('worker')) {
+    await startWorkers(boss, (o.handlers ?? appHandlers)(db));
+    await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
+  }
+
+  const url = await app.listen({ host: settings.host, port: settings.port });
+  return {
+    app,
+    url,
+    db,
+    valkey,
+    boss,
+    async stop() {
+      stopping = true;
+      await app.close(); // waits for running requests; closes WebSockets
+      await boss.stop({ graceful: true, timeout: 30_000 }); // lets running jobs finish
+      valkey.disconnect();
+      await db.close();
+    },
+  };
+}
