@@ -8,5 +8,10 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@arena/contracts": "workspace:*",
+    "@arena/rules": "workspace:*",
+    "iovalkey": "0.4.0"
   }
 }

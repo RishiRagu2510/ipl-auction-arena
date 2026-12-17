@@ -207,7 +207,17 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
-  backend/modules/auction: {}
+  backend/modules/auction:
+    dependencies:
+      '@arena/contracts':
+        specifier: workspace:*
+        version: link:../../../shared/contracts
+      '@arena/rules':
+        specifier: workspace:*
+        version: link:../../../shared/rules
+      iovalkey:
+        specifier: 0.4.0
+        version: 0.4.0
 
   backend/modules/catalog:
     dependencies:
@@ -255,6 +265,9 @@ importers:
       '@arena/league':
         specifier: workspace:*
         version: link:../modules/league
+      '@arena/rules':
+        specifier: workspace:*
+        version: link:../../shared/rules
       '@arena/tournament':
         specifier: workspace:*
         version: link:../modules/tournament

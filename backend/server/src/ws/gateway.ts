@@ -3,6 +3,7 @@
 // new room event in order. One live room per account: a second tab on the same room takes the
 // seat, another room is refused, naming the first.
 import { randomUUID } from 'node:crypto';
+import type { AuctionEngine } from '@arena/auction';
 import { ClientCommand, type ErrorCode, PROTOCOL_VERSION } from '@arena/contracts';
 import type { Auth } from '@arena/identity';
 import { leagueName, memberFranchise, touchMember } from '@arena/league';
@@ -10,7 +11,8 @@ import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/client';
 import { toHeaders } from '../http/auth';
-import { replyFor } from '../http/errors';
+import { HttpError, replyFor } from '../http/errors';
+import { pauseAuction, resumeAuction, startAuction } from '../services/auction';
 import { roomState } from '../services/room-state';
 import type { ValkeyClient } from '../valkey/client';
 import { LiveLock } from './live-lock';
@@ -28,6 +30,7 @@ export interface GatewayDeps {
   prefix: string;
   /** How long a live seat outlives a crashed process (refreshed every third of it). */
   liveSeatTtlMs: number;
+  engine: AuctionEngine;
 }
 
 export interface Gateway {
@@ -78,7 +81,8 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
   app.get('/ws', { websocket: true, schema: { hide: true } }, (socket, req) => {
     const connId = randomUUID();
     let lastSeq = 0; // the last room event sent on this connection
-    let room: { leagueId: string; userId: string; stop: () => void } | null = null;
+    let room: { leagueId: string; userId: string; franchiseId: number; stop: () => void } | null =
+      null;
     let queue: Promise<unknown> = Promise.resolve();
 
     const sendRaw = (json: string) => socket.readyState === socket.OPEN && socket.send(json);
@@ -99,7 +103,8 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
     const enter = async (userId: string, seatToken: string, resumeFrom: number | undefined) => {
       const seat = await readSeatToken(valkey, prefix, seatToken);
       if (!seat || seat.userId !== userId) return fail('NOT_IN_ROOM');
-      if ((await memberFranchise(db, seat.leagueId, userId)) === null) return fail('NOT_A_MEMBER');
+      const franchiseId = await memberFranchise(db, seat.leagueId, userId);
+      if (franchiseId === null) return fail('NOT_A_MEMBER');
       if (room && room.leagueId !== seat.leagueId) await leave();
       const taken = await lock.take(userId, seat.leagueId, connId);
       if (taken.kind === 'busy') {
@@ -125,7 +130,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
       const stop = await hub.listen(seat.leagueId, (seq, json) =>
         ready ? deliver(seq, json) : held.push({ seq, json }),
       );
-      room = { leagueId: seat.leagueId, userId, stop };
+      room = { leagueId: seat.leagueId, userId, franchiseId, stop };
       seated.set(connId, {
         userId,
         kick: () => {
@@ -140,7 +145,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
         for (const e of missed) deliver(e.seq, e.json);
       } else {
         const head = await events.head(seat.leagueId);
-        const state = await roomState(db, seat.leagueId);
+        const state = await roomState(db, seat.leagueId, deps.engine);
         lastSeq = head;
         send('room.state', state as object);
       }
@@ -181,7 +186,31 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           return enter(s.user.id, c.payload.seatToken, c.payload.lastSeq);
         if (c.type === 'room.leave') return leave();
         if (!room) return fail('NOT_IN_ROOM');
-        return fail('FORBIDDEN'); // bids, retention and chat arrive with their tasks (P1-07 onwards)
+        const auction = { db, engine: deps.engine };
+        try {
+          if (c.type === 'bid') {
+            const r = await deps.engine.bid(room.leagueId, {
+              franchiseId: room.franchiseId,
+              amount: c.payload.amount,
+              seenSeq: c.payload.seenSeq,
+              commandId: c.commandId,
+              lotId: c.payload.lotId,
+            });
+            // An accepted bid reaches everyone (this client too) as bid.placed on the room stream.
+            if (r.kind === 'rejected')
+              send('bid.rejected', { commandId: c.commandId, code: r.code, current: r.current });
+            return;
+          }
+          if (c.type === 'auction.start')
+            return void (await startAuction(auction, room.leagueId, room.userId));
+          if (c.type === 'auction.pause') return pauseAuction(auction, room.leagueId, room.userId);
+          if (c.type === 'auction.resume')
+            return resumeAuction(auction, room.leagueId, room.userId);
+        } catch (e) {
+          if (e instanceof HttpError) return fail(e.code);
+          throw e;
+        }
+        return fail('FORBIDDEN'); // retention, RTM and chat arrive with their tasks
       });
       queue.catch((e) => req.log.error(e));
     });

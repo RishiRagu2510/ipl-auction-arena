@@ -23,4 +23,6 @@ export type { AttemptRule, JoinAttemptKey, JoinAttempts } from './limits';
 export { JOIN_LIMITS, networkOf } from './limits';
 export type { RoomRoster } from './room';
 export { leagueName, memberFranchise, roomRoster, touchMember } from './room';
+export type { AuctionSettings } from './seasons';
+export { auctionSettings, startSeasonAuction } from './seasons';
 export type { SqlClient } from './sql';

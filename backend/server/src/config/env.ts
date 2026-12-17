@@ -35,6 +35,8 @@ export interface ServerSettings {
   trustProxy: boolean;
   /** How long a live seat outlives a crashed ws process (docs/adr/0019). */
   liveSeatTtlMs: number;
+  /** A ledger entry a worker took but never finished is taken over after this long. */
+  ledgerClaimIdleMs: number;
 }
 
 const port = (v: string | undefined, fallback: number) => {
@@ -73,5 +75,6 @@ export function serverSettings(
         : port(env.WORKER_PORT, 3002),
     trustProxy: env.TRUST_PROXY === 'true',
     liveSeatTtlMs: seconds(env.LIVE_SEAT_TTL_SECONDS, 30) * 1000,
+    ledgerClaimIdleMs: seconds(env.LEDGER_CLAIM_IDLE_SECONDS, 5) * 1000,
   };
 }

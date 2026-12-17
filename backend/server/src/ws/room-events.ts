@@ -26,7 +26,7 @@ export class RoomEvents {
   stream(leagueId: string) {
     return `${this.prefix}:room:${leagueId}:events`;
   }
-  private seqKey(leagueId: string) {
+  seqKey(leagueId: string) {
     return `${this.prefix}:room:${leagueId}:seq`;
   }
 

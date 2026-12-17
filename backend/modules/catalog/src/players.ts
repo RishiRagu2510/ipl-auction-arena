@@ -10,3 +10,61 @@ export async function overseasPlayerIds(db: SqlClient, playerIds: number[]): Pro
   );
   return new Set(rows.map((r) => Number(r.id)));
 }
+
+export interface PoolEntry {
+  playerId: number;
+  auctionSet: number;
+  summary: {
+    playerId: number;
+    name: string;
+    role: 'BAT' | 'WK' | 'AR' | 'PACE' | 'SPIN';
+    country: string;
+    isOverseas: boolean;
+    isCapped: boolean;
+    basePrice: number;
+    auctionSet: number;
+    setCode: string;
+  };
+}
+
+/** The players this auction offers: in the 2027 pool, active and not hidden (README "Data files"). */
+export async function auctionPool(db: SqlClient): Promise<PoolEntry[]> {
+  const { rows } = await db.query<{
+    id: string;
+    name: string;
+    display_name_override: string | null;
+    role: PoolEntry['summary']['role'];
+    country: string;
+    is_overseas: boolean;
+    is_capped: boolean;
+    base_price_lakh: number;
+    auction_set: number;
+    set_code: string;
+  }>(
+    `SELECT id, name, display_name_override, role, country, is_overseas, is_capped, base_price_lakh, auction_set, set_code
+       FROM catalog.players WHERE in_2027_pool AND is_active AND NOT hidden ORDER BY id`,
+  );
+  return rows.map((r) => ({
+    playerId: Number(r.id),
+    auctionSet: r.auction_set,
+    summary: {
+      playerId: Number(r.id),
+      name: r.display_name_override ?? r.name,
+      role: r.role,
+      country: r.country,
+      isOverseas: r.is_overseas,
+      isCapped: r.is_capped,
+      basePrice: r.base_price_lakh,
+      auctionSet: r.auction_set,
+      setCode: r.set_code,
+    },
+  }));
+}
+
+/** The approved ratings version seasons freeze into their rules. */
+export async function ratingsVersion(db: SqlClient): Promise<string | null> {
+  const { rows } = await db.query<{ version: string }>(
+    'SELECT version FROM catalog.rating_models ORDER BY version DESC LIMIT 1',
+  );
+  return rows[0]?.version ?? null;
+}

@@ -4,3 +4,15 @@ export const MIGRATIONS = {
   module: 'auction',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
+export type {
+  AuctionSetup,
+  AuctionSnapshot,
+  BidCommand,
+  BidResult,
+  RoomStreamKeys,
+} from './engine';
+export { AuctionEngine } from './engine';
+export { LEDGER_GROUP, LedgerWriter, writeEntry } from './ledger';
+export type { LotRow, RoomRecord } from './rooms';
+export { createRoom, roomRecord } from './rooms';
+export type { SqlClient } from './sql';

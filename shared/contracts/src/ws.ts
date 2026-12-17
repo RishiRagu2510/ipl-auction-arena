@@ -100,7 +100,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
   ),
   event('rtm.decided', z.strictObject({ lotId: LotId, used: z.boolean() })),
   event('auction.paused', z.strictObject({})),
-  event('auction.resumed', z.strictObject({})),
+  // deadline: the open lot's new deadline, or null between lots.
+  event('auction.resumed', z.strictObject({ deadline: EpochMs.nullable() })),
   event('auction.finished', z.strictObject({ seasonNo: SeasonNo })),
   event(
     'retention.opened',
@@ -179,6 +180,10 @@ export const ClientCommand = z.discriminatedUnion('type', [
     }),
   ),
   command('room.leave', z.strictObject({})),
+  // League creator only (README "Live sessions"): start the season's auction, pause, resume.
+  command('auction.start', z.strictObject({})),
+  command('auction.pause', z.strictObject({})),
+  command('auction.resume', z.strictObject({})),
 ]);
 export type ClientCommand = z.infer<typeof ClientCommand>;
 export const CLIENT_COMMAND_TYPES = ClientCommand.options.map((o) => o.shape.type.value);

@@ -19,6 +19,10 @@ services:
       retries: 10
   valkey:
     image: valkey/valkey:9.2.2
+    # The live auction is in Valkey: keep it across restarts (append-only file; docs/adr/0020).
+    command: ["valkey-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - arena-valkey:/data
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
@@ -26,4 +30,5 @@ services:
       interval: 5s
       retries: 10
 volumes:
+  arena-valkey:
   arena-pg:

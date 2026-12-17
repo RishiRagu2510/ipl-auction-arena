@@ -2,17 +2,35 @@
 // Built from the league roster and the catalog's overseas flags; the live lot comes with the
 // auction engine (P1-07). Purse here is the season purse less the prices of players under
 // contract; the auction's purse ledger (P1-10) will own this figure.
+import type { AuctionEngine } from '@arena/auction';
 import { overseasPlayerIds } from '@arena/catalog';
 import { roomRoster } from '@arena/league';
 import type { Db } from '../db/client';
 
-export async function roomState(db: Db, leagueId: string) {
+export async function roomState(db: Db, leagueId: string, engine?: AuctionEngine) {
   const roster = await roomRoster(db, leagueId);
   if (!roster) return null;
   const overseas = await overseasPlayerIds(
     db,
     roster.franchises.flatMap((f) => f.players.map((p) => p.playerId)),
   );
+  const live = engine ? await engine.snapshot(leagueId) : null;
+  if (live) {
+    // During the auction Valkey has the live purses, squads and lot.
+    return {
+      leagueId,
+      seasonNo: roster.seasonNo,
+      phase: roster.phase as 'AUCTION',
+      franchises: live.franchises.map((f) => ({
+        franchiseId: f.franchiseId,
+        purse: f.purse,
+        squadSize: f.squad,
+        overseas: f.overseas,
+        isBot: roster.franchises.find((r) => r.franchiseId === f.franchiseId)?.isBot ?? true,
+      })),
+      lot: live.lot,
+    };
+  }
   return {
     leagueId,
     seasonNo: roster.seasonNo,

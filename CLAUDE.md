@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-06 done (17 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). Next: P1-07 auction engine. P1-09 needs D1. (Update this line after every task.)
+Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-07 done (17 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). Next: P1-08 bots. P1-09 needs D1. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 

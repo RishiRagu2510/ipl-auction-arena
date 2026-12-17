@@ -1,6 +1,7 @@
 // One Fastify app for every role (README "One image, three process roles"; ROADMAP P1-05;
 // docs/adr/0018). Each process runs one or more roles: http (API and sign-in), ws (WebSocket
 // gateway), worker (background jobs).
+import { AuctionEngine } from '@arena/auction';
 import { type Auth, createAuth, type EmailSender } from '@arena/identity';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -12,6 +13,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import type { PgBoss } from 'pg-boss';
+import { AuctionWorker } from './auction/worker';
 import { authConfigFromEnv } from './config/auth';
 import type { ServerSettings } from './config/env';
 import { type Db, openDb } from './db/client';
@@ -33,6 +35,8 @@ export interface Running {
   boss: PgBoss;
   /** Publishes room events (the auction, retention and chat will use it). */
   roomEvents: RoomEvents;
+  engine: AuctionEngine;
+  auctionWorker?: AuctionWorker;
   /** Graceful stop: no new requests, finish running ones and running jobs, then close connections. */
   stop(): Promise<void>;
 }
@@ -63,6 +67,11 @@ export async function startServer(
     superviseIntervalSeconds: o.superviseIntervalSeconds,
   });
   await createQueues(boss);
+  const roomEvents = new RoomEvents(valkey, settings.valkeyPrefix);
+  const engine = new AuctionEngine(valkey, settings.valkeyPrefix, {
+    stream: (id) => roomEvents.stream(id),
+    seq: (id) => roomEvents.seqKey(id),
+  });
   const needsAuth = roles.includes('http') || roles.includes('ws');
   const auth: Auth | undefined = needsAuth
     ? createAuth(authConfigFromEnv(env, db.kyselyDialect(), o.email))
@@ -148,9 +157,14 @@ export async function startServer(
       valkey,
       prefix: settings.valkeyPrefix,
       liveSeatTtlMs: settings.liveSeatTtlMs,
+      engine,
     });
   }
+  let auctionWorker: AuctionWorker | undefined;
   if (roles.includes('worker')) {
+    auctionWorker = await AuctionWorker.start(engine, valkey, db, {
+      claimIdleMs: settings.ledgerClaimIdleMs,
+    });
     await startWorkers(boss, (o.handlers ?? appHandlers)(db));
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
   }
@@ -162,11 +176,14 @@ export async function startServer(
     db,
     valkey,
     boss,
-    roomEvents: gateway?.events ?? new RoomEvents(valkey, settings.valkeyPrefix),
+    roomEvents,
+    engine,
+    ...(auctionWorker ? { auctionWorker } : {}),
     async stop() {
       stopping = true;
       await app.close(); // waits for running requests; closes WebSockets
       await gateway?.close(); // releases live seats of the closed sockets
+      await auctionWorker?.stop();
       await boss.stop({ graceful: true, timeout: 30_000 }); // lets running jobs finish
       valkey.disconnect();
       await db.close();

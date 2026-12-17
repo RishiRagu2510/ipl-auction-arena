@@ -127,7 +127,7 @@ describe('server events (versioned, with a sequence number)', () => {
     'rtm.offered': { lotId: LOT, playerId: CONWAY.playerId, price: 220, deadline: 1797600030000 },
     'rtm.decided': { lotId: LOT, used: false },
     'auction.paused': {},
-    'auction.resumed': {},
+    'auction.resumed': { deadline: 1797600010000 },
     'auction.finished': { seasonNo: 1 },
     'retention.opened': { seasonNo: 2, deadline: 1797600600000, maxRetentions: 5 },
     'retention.submitted': { count: 3 },
@@ -207,6 +207,9 @@ describe('client commands', () => {
     ping: { clientTime: 1797599999990 },
     'room.enter': { seatToken: 'x'.repeat(43), lastSeq: 41 },
     'room.leave': {},
+    'auction.start': {},
+    'auction.pause': {},
+    'auction.resume': {},
   };
 
   it('has an example for every command type, and every example is valid', () => {
