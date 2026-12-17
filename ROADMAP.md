@@ -82,7 +82,7 @@ Purpose: find out if the rules produce a fair, playable game before building any
 - [x] **P0-07 Simulation engine v0.** Seeded ball-by-ball T20 simulation from ratings: 20 overs, powerplay, 4 overs per bowler, no consecutive overs, wides, no balls with free hit, byes, leg byes, wickets, innings result. Impact Player and Super Over may be stubbed here and are required in P4-02. *Done when:* same seed, same scorecard; average first-innings scores over many matches are in a believable T20 range when compared with the base rates and match totals from P0-06.
 - [x] **P0-08 Bot policy.** Explainable bidding and retention rules for bots (value from rating and role, squad needs, overseas and purse limits). *Done when:* bots never produce an illegal bid or retention in property tests.
 - [x] **P0-09 `pnpm sim` command.** `pnpm sim --leagues 100 --seasons 5 --seed 42` runs mega auction, season, retentions, mini auctions and prints a report on: purse use, price levels, retention behaviour, RTM card use, strength spread, title distribution, tie rate on points at the playoff cut line, how often net run rate decides it, and score realism. *Done when:* the run has no rule violations and identical output for the same seed.
-- [ ] **P0-10 Review with the owner.** Walk through the report. Record any rule change in `README.md` and an ADR before phase 1.
+- [x] **P0-10 Review with the owner.** Walk through the report. Record any rule change in `README.md` and an ADR before phase 1.
 
 ### Phase 1: Auction, season 1 (mega)
 
@@ -161,7 +161,7 @@ Server match room with scheduled releases and timestamped inputs; tactics and fi
 
 | Gate | Pass conditions |
 |---|---|
-| **G0** | P0 tasks ticked; 100 leagues times 5 seasons with no rule violation; identical output for the same seed; the report reviewed with the owner; rule changes recorded in the README |
+| **G0** | P0 tasks ticked; 100 leagues times 5 seasons with no rule violation; identical output for the same seed; the report reviewed with the owner; rule changes recorded in the README **Passed 17 Dec 2026** (owner) |
 | **G1** | P1 tasks ticked; the 10,000-pair bid test and the kill test pass; keyboard-only auction passes; a 10-franchise auction ends with legal squads |
 | **G2** | A season 2 mini auction runs from season 1 squads; retention, RTM and purse rules verified by tests and by hand |
 | **G3** | 8 seasons created with the right kinds; scheduled reminders verified; admin tools verified |
@@ -197,4 +197,4 @@ Server match room with scheduled releases and timestamped inputs; tactics and fi
 | 2026-12-17 | P0-06 | Done. Owner approved the role values and model strengths as proposed. The engine default is now the approved model; the preview page rates players by role; 4 new tests lock the values and check the top order outscores the tail. Known gap recorded: first innings all out 14.6% v 7.7% real (no game situation in v0) | Open `frontend/sim-lab/dist/sim-lab.html` |
 | 2026-12-17 | P0-08 | Done. Bot bidding, right-to-match and retention rules in `@arena/rules`, each decision with a reason; base price as the season-1 preference signal (owner decision); settings chosen and listed in ADR 0011. 13 tests: 20 whole mega auctions of the real pool among 10 bots, every bid legal and every squad legal. Found: bots leave ₹30–98 Cr unspent, to tune at P0-09 | Read `docs/adr/0011` and `shared/rules/src/bots.ts` |
 | 2026-12-17 | P0-09 | Done. `pnpm sim --leagues 100 --seasons 5 --seed 42`: 0 rule violations, identical output for the same seed, 4.3 s. Findings for P0-10: bots spend 18–42% of the purse; RTM cards never used (bots keep 5); mega retention costs ₹79 Cr; NRR decides 50% of playoff cut lines; first innings all out 14% v 7.7% real | Read `docs/reports/phase0-sim-seed42.md` |
-| 2026-12-17 | P0-10 | Review with the owner: bots spend 85–95% (budget-share valuation, need premium 0 after tuning 36 settings), bots keep only good value (RTM cards now used), 4 matches kept as default, all-outs to P4-02. Re-run: 0 violations, 87–88% spent, top prices ₹15–17 Cr. Waiting for the owner to close G0 | Read `docs/reports/phase0-sim-seed42-after-review.md` and `docs/adr/0013` |
+| 2026-12-17 | P0-10 | Review with the owner: bots spend 85–95% (budget-share valuation, need premium 0 after tuning 36 settings), bots keep only good value (RTM cards now used), 4 matches kept as default, all-outs to P4-02. Re-run: 0 violations, 87–88% spent, top prices ₹15–17 Cr. **Owner closed phase 0 (G0 passed)** | Read `docs/reports/phase0-sim-seed42-after-review.md` and `docs/adr/0013` |
