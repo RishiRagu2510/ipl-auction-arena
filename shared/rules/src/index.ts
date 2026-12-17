@@ -9,6 +9,8 @@ export {
   nextBid,
   seasonPurse,
 } from './money';
+export type { SeededRandom } from './random';
+export { seededRandom } from './random';
 export type { RetentionError, RetentionPick, RetentionRules, SeasonKind } from './season';
 export {
   checkRetentions,
@@ -29,3 +31,21 @@ export type {
   SquadPlayer,
 } from './squad';
 export { canAddPlayer, checkBasePrice, checkBid, checkSquad, DEFAULT_SQUAD_LIMITS } from './squad';
+export type {
+  Innings,
+  MatchResult,
+  PlayoffSeeds,
+  PlayoffStage,
+  PlayoffWinners,
+  StandingRow,
+} from './standings';
+export {
+  compareRows,
+  formatNrr,
+  netRunRate,
+  nextPlayoffs,
+  playoffSeeds,
+  standings,
+} from './standings';
+export type { Fixture, TableName, Tables } from './tournament';
+export { drawTables, tableFixtures, tournamentFixtures } from './tournament';
