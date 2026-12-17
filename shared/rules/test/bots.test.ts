@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  autoTopRetentions,
   type BotPlayer,
   botAppetitePct,
   botBid,
@@ -166,12 +167,18 @@ function botAuction(lots: readonly BotPlayer[], seed: number, purse: number) {
     ids.map((id) => [id, { purse, squad: [] as BotPlayer[], appetite: botAppetitePct(seed, id) }]),
   );
   const unsold: BotPlayer[] = [];
+  // As in a real auction run (tools/rules-lab): bots value players against the pool's average base
+  // price, and a different bot is asked first on each lot.
+  const poolAverageBase = Math.round(lots.reduce((t, p) => t + p.basePrice, 0) / lots.length);
+  let lotNo = 0;
   const sell = (lot: BotPlayer) => {
     let price: number | null = null;
     let leader: number | null = null;
+    const start = lotNo++ % ids.length;
+    const order = [...ids.slice(start), ...ids.slice(0, start)];
     for (let raised = true; raised; ) {
       raised = false;
-      for (const id of ids) {
+      for (const id of order) {
         if (id === leader) continue;
         const s = state.get(id) as { purse: number; squad: BotPlayer[]; appetite: number };
         const d = botBid({
@@ -181,6 +188,7 @@ function botAuction(lots: readonly BotPlayer[], seed: number, purse: number) {
           currentPrice: price,
           appetitePct: s.appetite,
           roles: ROLES,
+          poolAverageBase,
         });
         if (d.bid === null) continue;
         // Every bid a bot makes must be legal.
@@ -220,7 +228,7 @@ describe('bots in a whole mega auction of the real 2027 pool (P0-08 "done when")
   });
 });
 
-describe('botRetentions (README AUTO_TOP)', () => {
+describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadline)', () => {
   const rule = (purse: number) => ({
     miniMaxRetentions: 5,
     hasPriorSquads: true,
@@ -242,7 +250,7 @@ describe('botRetentions (README AUTO_TOP)', () => {
             ),
             lastPrice: p.basePrice,
           }));
-          const picks = botRetentions(kind, players, rule(seasonPurse(2)), ROLES);
+          const picks = autoTopRetentions(kind, players, rule(seasonPurse(2)), ROLES);
           expect(
             checkRetentions(
               kind,
@@ -275,7 +283,7 @@ describe('botRetentions (README AUTO_TOP)', () => {
       { ...pace, lastPrice: 30 }, // 55 bowl: average for a pace bowler
       { ...bat, bat: bat.bat + 4, lastPrice: 30 }, // 57 bat: 4 above a batter's start
     ];
-    const picks = botRetentions(
+    const picks = autoTopRetentions(
       'MINI',
       squad,
       { ...rule(seasonPurse(2)), miniMaxRetentions: 1 },
@@ -288,7 +296,7 @@ describe('botRetentions (README AUTO_TOP)', () => {
     const squad = POOL.filter((p) => p.role === 'BAT' && !p.isOverseas)
       .slice(0, 7)
       .map((p, i) => ({ ...p, bat: p.bat + i, lastPrice: p.basePrice }));
-    const picks = botRetentions('MINI', squad, rule(seasonPurse(2)), ROLES);
+    const picks = autoTopRetentions('MINI', squad, rule(seasonPurse(2)), ROLES);
     expect(picks.map((p) => p.bat)).toEqual(
       [...squad]
         .map((p) => p.bat)
@@ -300,8 +308,100 @@ describe('botRetentions (README AUTO_TOP)', () => {
   it('keeps nobody in season 1', () => {
     const squad = POOL.slice(0, 18).map((p) => ({ ...p, lastPrice: p.basePrice }));
     expect(
-      botRetentions('MEGA', squad, { ...rule(seasonPurse(1)), hasPriorSquads: false }, ROLES),
+      autoTopRetentions('MEGA', squad, { ...rule(seasonPurse(1)), hasPriorSquads: false }, ROLES),
     ).toEqual([]);
+  });
+});
+
+describe('botRetentions (owner review: bots keep only good value)', () => {
+  const rule = (purse: number) => ({
+    miniMaxRetentions: 5,
+    hasPriorSquads: true,
+    rtmInMini: true,
+    purse,
+  });
+  const AVG = Math.round(POOL.reduce((t, p) => t + p.basePrice, 0) / POOL.length);
+  const ctx = { appetitePct: 100, poolAverageBase: AVG };
+
+  it('keeps nobody whose retention price is more than he is worth, so the bot earns RTM cards', () => {
+    // Contract prices are game output: here every player was bought for ₹30 Cr.
+    const squad = POOL.slice(0, 20).map((p) => ({ ...p, lastPrice: 3000 }));
+    expect(botRetentions('MINI', squad, rule(seasonPurse(2)), ROLES, ctx)).toEqual([]);
+  });
+
+  it('keeps good value: a ₹2 Cr-base player bought at his base price', () => {
+    const star = POOL.find((p) => p.basePrice === 200 && !p.isOverseas) as BotPlayer;
+    const squad = [{ ...star, lastPrice: 200 }];
+    expect(
+      botRetentions('MINI', squad, rule(seasonPurse(2)), ROLES, ctx).map((p) => p.playerId),
+    ).toEqual([star.playerId]);
+  });
+
+  it('never keeps more than AUTO_TOP would, and always keeps a legal set', () => {
+    fc.assert(
+      fc.property(
+        fc.shuffledSubarray([...POOL], { minLength: 18, maxLength: 25 }),
+        fc.array(fc.integer({ min: 0, max: 40 }), { minLength: 25, maxLength: 25 }),
+        fc.constantFrom<'MINI' | 'MEGA'>('MINI', 'MEGA'),
+        (squad, steps, kind) => {
+          // Last prices: what an auction could have charged (base price plus some raises).
+          const players = squad.map((p, i) => {
+            let price = p.basePrice;
+            for (let k = 0; k < (steps[i] ?? 0); k++) price = nextBid(price);
+            return { ...p, lastPrice: price };
+          });
+          const picks = botRetentions(kind, players, rule(seasonPurse(2)), ROLES, ctx);
+          const auto = autoTopRetentions(kind, players, rule(seasonPurse(2)), ROLES);
+          expect(picks.length).toBeLessThanOrEqual(auto.length);
+          const check = checkRetentions(
+            kind,
+            picks.map((x) => ({
+              playerId: x.playerId,
+              capped: x.isCapped,
+              lastPrice: x.lastPrice,
+            })),
+            rule(seasonPurse(2)),
+          );
+          expect(check.errors).toEqual([]);
+        },
+      ),
+    );
+  });
+});
+
+describe('budget-share valuation (owner review, P0-10)', () => {
+  const AVG = Math.round(POOL.reduce((t, p) => t + p.basePrice, 0) / POOL.length);
+  const top = (lot: BotPlayer, purse = 12000) => {
+    let price: number | null = null;
+    for (;;) {
+      const d = botBid({
+        purse,
+        squad: [],
+        lot,
+        currentPrice: price,
+        appetitePct: 100,
+        roles: ROLES,
+        poolAverageBase: AVG,
+      });
+      if (d.bid === null) return price ?? 0;
+      price = d.bid;
+    }
+  };
+
+  it('values a player by his share of the budget, scaled by base price against the pool', () => {
+    const star = POOL.find((p) => p.basePrice === 200) as BotPlayer;
+    const cheap = POOL.find((p) => p.basePrice === 30 && p.role === star.role) as BotPlayer;
+    expect(top(star)).toBeGreaterThan(top(cheap));
+    expect(top(star)).toBeGreaterThan(200 * 3); // well above his base price with a full purse
+  });
+
+  it('never goes above the cap on one player or above maxBid', () => {
+    const star = POOL.find((p) => p.basePrice === 200) as BotPlayer;
+    const perSlot = Math.floor((12000 - 30 * 17) / 20);
+    expect(top(star)).toBeLessThanOrEqual(
+      Math.floor((perSlot * DEFAULT_BOT_SETTINGS.budgetFactorPct) / 100),
+    );
+    expect(top(star, 1000)).toBeLessThanOrEqual(1000 - 30 * 17);
   });
 });
 

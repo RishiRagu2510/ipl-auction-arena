@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "tune": "tsx scripts/tune.ts"
   },
   "dependencies": {
     "@arena/rules": "workspace:*",

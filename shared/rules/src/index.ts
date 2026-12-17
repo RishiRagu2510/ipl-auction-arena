@@ -11,6 +11,7 @@ export type {
   RoleRatings,
 } from './bots';
 export {
+  autoTopRetentions,
   botAppetitePct,
   botBid,
   botRetentions,

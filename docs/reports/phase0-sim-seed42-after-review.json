@@ -1,0 +1,171 @@
+{
+  "leagues": 100,
+  "seasons": 5,
+  "seed": 42,
+  "bySeason": [
+    {
+      "seasonNo": 1,
+      "kind": "MEGA",
+      "availablePurseLakh": 12000,
+      "spentShare": 0.8674437500000001,
+      "franchisesSpending90": 0.429,
+      "unspentLakh": 1590.675,
+      "sold": 210.47,
+      "unsold": 84.53,
+      "topPriceLakh": 1708.5,
+      "medianPriceLakh": 280,
+      "retainedPerFranchise": 0,
+      "keptShare": 0,
+      "rtmCardsPerFranchise": 0,
+      "rtmOffered": 0,
+      "rtmUsed": 0,
+      "squadSize": 21.047,
+      "smallestSquad": 19,
+      "firstInningsRuns": 185.40916666666666,
+      "firstInningsAllOut": 0.14
+    },
+    {
+      "seasonNo": 2,
+      "kind": "MINI",
+      "availablePurseLakh": 7610.055,
+      "spentShare": 0.8779404759880027,
+      "franchisesSpending90": 0.509,
+      "unspentLakh": 927.55,
+      "sold": 160.53,
+      "unsold": 84.52,
+      "topPriceLakh": 1534.1,
+      "medianPriceLakh": 340,
+      "retainedPerFranchise": 4.995,
+      "keptShare": 0.38262777150385885,
+      "rtmCardsPerFranchise": 0.005,
+      "rtmOffered": 0.36,
+      "rtmUsed": 0.03,
+      "squadSize": 21.048,
+      "smallestSquad": 19,
+      "firstInningsRuns": 184.93041666666667,
+      "firstInningsAllOut": 0.14041666666666666
+    },
+    {
+      "seasonNo": 3,
+      "kind": "MINI",
+      "availablePurseLakh": 7920.07,
+      "spentShare": 0.8841716343092666,
+      "franchisesSpending90": 0.527,
+      "unspentLakh": 918.355,
+      "sold": 160.46,
+      "unsold": 84.74,
+      "topPriceLakh": 1566.15,
+      "medianPriceLakh": 360,
+      "retainedPerFranchise": 4.98,
+      "keptShare": 0.39162724895242124,
+      "rtmCardsPerFranchise": 0.02,
+      "rtmOffered": 1.51,
+      "rtmUsed": 0.11,
+      "squadSize": 21.026,
+      "smallestSquad": 19,
+      "firstInningsRuns": 185.32666666666665,
+      "firstInningsAllOut": 0.14083333333333334
+    },
+    {
+      "seasonNo": 4,
+      "kind": "MEGA",
+      "availablePurseLakh": 9933,
+      "spentShare": 0.868874778187548,
+      "franchisesSpending90": 0.484,
+      "unspentLakh": 1267.61,
+      "sold": 182.72,
+      "unsold": 84.45,
+      "topPriceLakh": 1668.25,
+      "medianPriceLakh": 340,
+      "retainedPerFranchise": 2.783,
+      "keptShare": 0.2812701927744261,
+      "rtmCardsPerFranchise": 0,
+      "rtmOffered": 0,
+      "rtmUsed": 0,
+      "squadSize": 21.055,
+      "smallestSquad": 18,
+      "firstInningsRuns": 184.29458333333332,
+      "firstInningsAllOut": 0.155
+    },
+    {
+      "seasonNo": 5,
+      "kind": "MINI",
+      "availablePurseLakh": 9223.79,
+      "spentShare": 0.8790985307535324,
+      "franchisesSpending90": 0.536,
+      "unspentLakh": 1102.755,
+      "sold": 164.5,
+      "unsold": 84.69,
+      "topPriceLakh": 1661.05,
+      "medianPriceLakh": 380,
+      "retainedPerFranchise": 4.581,
+      "keptShare": 0.36853761478795816,
+      "rtmCardsPerFranchise": 0.419,
+      "rtmOffered": 21.62,
+      "rtmUsed": 2.48,
+      "squadSize": 21.031,
+      "smallestSquad": 19,
+      "firstInningsRuns": 185.51916666666668,
+      "firstInningsAllOut": 0.13958333333333334
+    }
+  ],
+  "cutLine": {
+    "POINTS": 502,
+    "WINS": 0,
+    "NRR": 498,
+    "WICKETS_PER_BALL": 0,
+    "LOTS": 0
+  },
+  "titles": [
+    {
+      "code": "CSK",
+      "titles": 43
+    },
+    {
+      "code": "DC",
+      "titles": 53
+    },
+    {
+      "code": "GT",
+      "titles": 53
+    },
+    {
+      "code": "KKR",
+      "titles": 52
+    },
+    {
+      "code": "LSG",
+      "titles": 44
+    },
+    {
+      "code": "MI",
+      "titles": 48
+    },
+    {
+      "code": "PBKS",
+      "titles": 54
+    },
+    {
+      "code": "RR",
+      "titles": 45
+    },
+    {
+      "code": "RCB",
+      "titles": 53
+    },
+    {
+      "code": "SRH",
+      "titles": 55
+    }
+  ],
+  "mostTitlesInOneLeague": 3,
+  "leaguesWithRepeatChampion": 73,
+  "championWonItsTable": 0.766,
+  "realFirstInnings": {
+    "runs": 189.66901408450704,
+    "allOut": 0.07746478873239436
+  },
+  "violations": 0,
+  "firstViolations": [],
+  "ratingsNote": "Ratings stay at the approved role starting values in every season: the ratings update is phase 5. Until then, strength differences between franchises come only from squad make-up."
+}

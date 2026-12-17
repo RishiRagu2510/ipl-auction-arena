@@ -2,6 +2,7 @@
 // Table A/B league stage, playoffs. Every step is checked against the rules; a break is recorded
 // as a violation, never corrected.
 import {
+  type BotSettings,
   botAppetitePct,
   botRetentions,
   checkRetentions,
@@ -80,7 +81,16 @@ const toTableResult = (m: MatchResult, home: number, away: number): TableResult 
   return { home, away, homeBatting: inn(home), awayBatting: inn(away), winner };
 };
 
-export function runLeague(data: LabData, seed: number, seasons: number): SeasonRecord[] {
+export function runLeague(
+  data: LabData,
+  seed: number,
+  seasons: number,
+  settings?: BotSettings,
+): SeasonRecord[] {
+  // Retention values use the whole pool's average base price (the auction pool is not known yet).
+  const allAverageBase = Math.round(
+    data.players.reduce((s, p) => s + p.basePrice, 0) / data.players.length,
+  );
   const ids = data.teams.map((t) => t.franchiseId);
   const franchises: Franchise[] = ids.map((id) => ({
     id,
@@ -108,7 +118,11 @@ export function runLeague(data: LabData, seed: number, seasons: number): SeasonR
         ...c.player,
         lastPrice: c.price,
       }));
-      const picks = botRetentions(kind, candidates, rules, data.roles);
+      const picks = botRetentions(kind, candidates, rules, data.roles, {
+        appetitePct: f.appetite,
+        poolAverageBase: allAverageBase,
+        ...(settings ? { settings } : {}),
+      });
       const check = checkRetentions(
         kind,
         picks.map((p) => ({ playerId: p.playerId, capped: p.isCapped, lastPrice: p.lastPrice })),
@@ -145,6 +159,7 @@ export function runLeague(data: LabData, seed: number, seasons: number): SeasonR
       roles: data.roles,
       releasedBy,
       rtm: kind === 'MINI',
+      ...(settings ? { settings } : {}),
     });
 
     // Check every squad and the one-contract-per-player rule.

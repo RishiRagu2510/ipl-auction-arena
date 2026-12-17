@@ -2,7 +2,7 @@
 // order is a seeded shuffle. Bots are asked in turn, starting from a different bot each lot,
 // until nobody raises. A released player won by another franchise may be matched with a right-
 // to-match card (mini auctions). Unsold players get one accelerated round.
-import { botBid, botUsesRtm, type RoleRatings, seededRandom } from '@arena/rules';
+import { type BotSettings, botBid, botUsesRtm, type RoleRatings, seededRandom } from '@arena/rules';
 import type { LabPlayer } from './data';
 
 export type ContractSource = 'AUCTION' | 'ACCELERATED' | 'RTM' | 'RETAINED';
@@ -36,16 +36,29 @@ export function lotOrder(pool: readonly LabPlayer[], seed: number): LabPlayer[] 
 export function runAuction(
   pool: readonly LabPlayer[],
   franchises: Franchise[],
-  opts: { seed: number; roles: RoleRatings; releasedBy: ReadonlyMap<number, number>; rtm: boolean },
+  opts: {
+    seed: number;
+    roles: RoleRatings;
+    releasedBy: ReadonlyMap<number, number>;
+    rtm: boolean;
+    settings?: BotSettings;
+  },
 ): AuctionResult {
   const result: AuctionResult = { sales: [], unsold: [], rtmOffered: 0, rtmUsed: 0 };
   const byId = new Map(franchises.map((f) => [f.id, f]));
+  // Bots value players against this pool's average base price (owner review, P0-10).
+  const poolAverageBase = Math.max(
+    1,
+    Math.round(pool.reduce((s, p) => s + p.basePrice, 0) / Math.max(1, pool.length)),
+  );
   const view = (f: Franchise, lot: LabPlayer) => ({
     purse: f.purse,
     squad: f.squad.map((c) => c.player),
     lot,
     appetitePct: f.appetite,
     roles: opts.roles,
+    poolAverageBase,
+    ...(opts.settings ? { settings: opts.settings } : {}),
   });
   let lotNo = 0;
   const sell = (lot: LabPlayer, source: ContractSource): boolean => {

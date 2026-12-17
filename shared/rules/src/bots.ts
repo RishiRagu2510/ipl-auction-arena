@@ -41,7 +41,7 @@ export interface BotSettings {
 export const DEFAULT_BOT_SETTINGS: BotSettings = Object.freeze({
   targets: { BAT: 5, WK: 2, AR: 5, PACE: 5, SPIN: 3 },
   roleCaps: { BAT: 7, WK: 3, AR: 7, PACE: 7, SPIN: 5 },
-  needPremiumPct: 100,
+  needPremiumPct: 0, // tuned with the owner at P0-10 (docs/adr/0013)
   ratingPct: 3,
   budgetFactorPct: 300,
   appetiteMinPct: 80,
@@ -67,6 +67,12 @@ export interface BotView {
   appetitePct: number;
   roles: RoleRatings;
   settings?: BotSettings;
+  /**
+   * Average base price of this auction's pool, in lakh. When given, a player is worth his share of
+   * the bot's budget per remaining slot in proportion to his base price against this average
+   * (owner review, P0-10). Without it, a bot values a player from his base price alone.
+   */
+  poolAverageBase?: number;
 }
 
 /** The rating that matters for a role: batting for BAT and WK, bowling for PACE and SPIN, both for AR. */
@@ -107,18 +113,23 @@ export function botValue(v: BotView): { value: number; reason: BidReason } {
   }
   const start = roleRating({ role: lot.role, ...v.roles[lot.role] });
   const ratingFactor = Math.max(0, 100 + s.ratingPct * (roleRating(lot) - start));
-  let value = Math.floor(
-    (lot.basePrice * (100 + s.needPremiumPct * need) * ratingFactor * v.appetitePct) / 1_000_000,
-  );
-  // Spread the purse: one player costs at most budgetFactorPct of the average budget per remaining slot.
+  // Budget per remaining target slot, after the ₹30L reserve for the slots still needed to reach 18.
   const slotsLeft = Math.max(1, total(s.targets) - squad.length);
-  const spendable =
+  const spendable = Math.max(
+    0,
     v.purse -
-    AUCTION_DEFAULTS.minBasePrice * Math.max(0, AUCTION_DEFAULTS.minSquad - (squad.length + 1));
-  value = Math.min(
-    value,
-    Math.floor((Math.max(0, spendable) * s.budgetFactorPct) / (100 * slotsLeft)),
+      AUCTION_DEFAULTS.minBasePrice * Math.max(0, AUCTION_DEFAULTS.minSquad - (squad.length + 1)),
   );
+  const perSlot = Math.floor(spendable / slotsLeft);
+  // A fair price: his share of the budget per slot, scaled by his base price against the pool.
+  const fair = v.poolAverageBase
+    ? Math.floor((perSlot * lot.basePrice) / v.poolAverageBase)
+    : lot.basePrice;
+  let value = Math.floor(
+    (fair * (100 + s.needPremiumPct * (need - 1)) * ratingFactor * v.appetitePct) / 1_000_000,
+  );
+  // One player costs at most budgetFactorPct of the budget per slot.
+  value = Math.min(value, Math.floor((perSlot * s.budgetFactorPct) / 100));
   return { value: Math.max(value, lot.basePrice), reason: 'NEEDS_ROLE' };
 }
 
@@ -155,17 +166,59 @@ export interface RetainCandidate extends BotPlayer {
 }
 
 /**
- * README AUTO_TOP: keep the best players, up to the cap, within the purse and the mega
- * capped/uncapped limits. "Best" is measured against each player's own role (docs/adr/0011): how
- * far his rating is above his role's starting value (his league form), then the price paid for
- * him, then the lower player id. Comparing raw ratings across roles would always favour pace
- * bowlers (55) over batters (53) only because their scales start differently.
+ * README AUTO_TOP, for an owner who misses the retention deadline: keep the best players, up to
+ * the cap, within the purse and the mega capped/uncapped limits. "Best" is measured against each
+ * player's own role (docs/adr/0011): his rating minus his role's starting value (league form), then
+ * the price paid for him, then the lower player id. Raw ratings across roles would always favour
+ * pace bowlers (55) over batters (53) only because their scales start differently.
+ */
+export function autoTopRetentions(
+  kind: SeasonKind,
+  squad: readonly RetainCandidate[],
+  rules: RetentionRules,
+  roles: RoleRatings,
+): RetainCandidate[] {
+  return pickRetentions(kind, squad, rules, roles, () => true);
+}
+
+/**
+ * Bots (owner review, P0-10): walk the AUTO_TOP order but keep a player only if his fair price
+ * to the bot (his value with no need premium) is at least his retention price: his last price in a
+ * mini auction; the next slab, or ₹4 Cr uncapped, in a mega auction. A player bought at a premium
+ * is released, so bots sometimes keep fewer, earn RTM cards and save purse.
  */
 export function botRetentions(
   kind: SeasonKind,
   squad: readonly RetainCandidate[],
   rules: RetentionRules,
   roles: RoleRatings,
+  ctx: { appetitePct: number; poolAverageBase: number; settings?: BotSettings },
+): RetainCandidate[] {
+  return pickRetentions(kind, squad, rules, roles, (p, picks, cost, price) => {
+    const view: BotView = {
+      purse: rules.purse - cost,
+      squad: picks,
+      lot: p,
+      appetitePct: ctx.appetitePct,
+      roles,
+      poolAverageBase: ctx.poolAverageBase,
+      settings: { ...(ctx.settings ?? DEFAULT_BOT_SETTINGS), needPremiumPct: 0 },
+    };
+    return botValue(view).value >= price;
+  });
+}
+
+function pickRetentions(
+  kind: SeasonKind,
+  squad: readonly RetainCandidate[],
+  rules: RetentionRules,
+  roles: RoleRatings,
+  worthIt: (
+    p: RetainCandidate,
+    picks: RetainCandidate[],
+    costSoFar: number,
+    price: number,
+  ) => boolean,
 ): RetainCandidate[] {
   if (!rules.hasPriorSquads) return [];
   const form = (p: RetainCandidate) =>
@@ -174,14 +227,18 @@ export function botRetentions(
     (a, b) => form(b) - form(a) || b.lastPrice - a.lastPrice || a.playerId - b.playerId,
   );
   const picks: RetainCandidate[] = [];
+  let cost = 0;
   for (const p of order) {
     const next = [...picks, p];
-    const { errors } = checkRetentions(
+    const result = checkRetentions(
       kind,
       next.map((x) => ({ playerId: x.playerId, capped: x.isCapped, lastPrice: x.lastPrice })),
       rules,
     );
-    if (errors.length === 0) picks.push(p);
+    if (result.errors.length > 0) continue;
+    if (!worthIt(p, picks, cost, result.cost - cost)) continue;
+    picks.push(p);
+    cost = result.cost;
   }
   return picks;
 }
