@@ -1,0 +1,6 @@
+# Three code folders by who uses the code (README section 5, docs/adr/0001).
+packages:
+  - "shared/*"
+  - "backend/server"
+  - "backend/modules/*"
+  - "frontend/*"

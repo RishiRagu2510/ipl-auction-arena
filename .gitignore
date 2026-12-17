@@ -1,6 +1,11 @@
 node_modules/
 dist/
 target/
+.turbo/
 .env
+.env.*
+!.env.example
 .DS_Store
 *.tsbuildinfo
+__pycache__/
+.venv/

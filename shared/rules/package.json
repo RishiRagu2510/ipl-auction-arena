@@ -1,0 +1,14 @@
+{
+  "name": "@arena/rules",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Auction and season rules: increments, maxBid, purses, retentions, RTM cards, squad limits, fixtures and playoff seeding. Pure and deterministic.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  }
+}

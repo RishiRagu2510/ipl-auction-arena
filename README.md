@@ -730,7 +730,7 @@ IPL/  (the project folder)
 │  ├─ rules/                    # auction and season rules: increments, maxBid, retentions (pure)
 │  ├─ sim-engine/               # ball simulation, AI captains, NRR, fixtures (pure)
 │  ├─ cricket-physics/          # deterministic fixed-step ball flight (pure)
-│  └─ config/                   # tsconfig bases, Biome config, boundary rules
+│  └─ config/                   # tsconfig bases, boundary rules and the boundary check
 ├─ data/                        # Python project (uv), separate from pnpm
 │  ├─ pyproject.toml
 │  ├─ src/arena_data/
@@ -745,7 +745,6 @@ IPL/  (the project folder)
 │  ├─ compose/                  # single-host stack for stage 1 and local development
 │  ├─ tofu/                     # OpenTofu for DigitalOcean and Cloudflare
 │  └─ k6/                       # load tests: double-bid, 1000 bidders, failover
-├─ scripts/                     # repository tooling, such as the boundary check
 ├─ docs/
 │  └─ adr/                      # one short decision record per choice
 ├─ .github/workflows/

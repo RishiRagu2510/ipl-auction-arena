@@ -1,0 +1,14 @@
+{
+  "name": "@arena/sim-engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Seeded ball-by-ball T20 match simulation. Pure and deterministic.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  }
+}

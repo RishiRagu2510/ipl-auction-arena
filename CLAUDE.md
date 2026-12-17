@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0, task P0-01 not started. (Update this line after every task.)
+Phase 0: P0-01 done (17 Dec 2026). Next: P0-02 money and squad rules. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
@@ -20,7 +20,7 @@ pnpm install
 docker compose -f infra/compose/dev.yml up -d   # PostgreSQL and Valkey
 pnpm db:migrate && pnpm db:seed
 pnpm dev
-pnpm test && pnpm lint && pnpm check:boundaries
+pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries
 pnpm sim --leagues 100 --seasons 5 --seed 42     # the rules lab (phase 0)
 cd data && uv sync && uv run pytest              # Python data pipeline
 ```

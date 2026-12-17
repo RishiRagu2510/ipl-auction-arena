@@ -9,7 +9,7 @@ This file is the task list. It tells you **what to build, in what order, and how
 1. Read `CLAUDE.md`, then `README.md`, then this file. If they disagree, **`README.md` wins** for rules and design; this file wins for order of work.
 2. Work on **one task at a time**, in ID order, unless a task is marked blocked. Do not start a phase before the previous gate (section 6) has passed.
 3. Before each task: restate the goal in two lines, list the files you will touch, write the tests first when the task is rules or logic.
-4. After each task: run `pnpm lint`, `pnpm test`, `pnpm check:boundaries` (and the Python tests for `data/`). Tick the box here, add one line to the progress log (section 8), and stop to show the owner what changed.
+4. After each task: run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm check:boundaries` (and the Python tests for `data/`). Tick the box here, add one line to the progress log (section 8), and stop to show the owner what changed.
 5. If a task needs an **open decision** (section 4) that has not been answered, **stop and ask**. Never invent the answer, and never invent data.
 6. Anything not specified here or in the README: choose the simplest option, record it as a short decision record in `docs/adr/`, and tell the owner.
 
@@ -73,7 +73,7 @@ This file is the task list. It tells you **what to build, in what order, and how
 
 Purpose: find out if the rules produce a fair, playable game before building any UI.
 
-- [ ] **P0-01 Workspace skeleton.** pnpm workspace, Turborepo, Biome, Vitest, fast-check; empty `shared/rules`, `shared/sim-engine`, `shared/config`; CI workflow running lint, test and the boundary check. *Done when:* `pnpm test`, `pnpm lint` and `pnpm check:boundaries` pass on the empty skeleton, and a deliberately illegal import makes CI fail.
+- [x] **P0-01 Workspace skeleton.** pnpm workspace, Turborepo, Biome, Vitest, fast-check; empty `shared/rules`, `shared/sim-engine`, `shared/config`; CI workflow running lint, test and the boundary check. *Done when:* `pnpm test`, `pnpm lint` and `pnpm check:boundaries` pass on the empty skeleton, and a deliberately illegal import makes CI fail.
 - [ ] **P0-02 Money and squad rules.** Bid increments (below ₹1 Cr: 5L; 1 to 2 Cr: 10L; 2 to 5 Cr: 20L; ₹5 Cr and above: 25L), `maxBid` (purse minus ₹30L for each slot still needed to reach 18), `seasonPurse(seasonNo, base=12000, growth=500)`, squad checks (18 to 25 players, at most 8 overseas, minimum base price ₹30L). *Done when:* property tests show a franchise that always bids within `maxBid` can always still complete 18 players.
 - [ ] **P0-03 Season and retention rules.** `seasonKind(seasonNo, megaEvery=3)`; `checkRetentions` for MEGA (max 6; 5 capped at 18, 14, 11, 18, 14 Cr in order; 2 uncapped at 4 Cr; none in season 1) and MINI (max `miniMaxRetentions`=5 at last price); purse check; `rtmCards` (MINI only, `miniMaxRetentions` minus retained, when `rtmInMini`). *Done when:* the README's examples pass (keep 3, get 2 cards; a 6th mini retention is rejected; mega cost uses the slab order).
 - [ ] **P0-04 Tournament rules.** Table A/B fixtures (5 teams per table, circle method, 5 rounds, one rest per round, 2 home and 2 away per team, at most one match per team per matchday); table order (points, wins, net run rate, wickets per fair ball, seeded draw); net run rate with all-out counted as 20 overs; playoff seeding (table winners seeds 1 and 2, runners-up 3 and 4, each pair ordered by the table order across tables); Qualifier 1, Eliminator, Qualifier 2, Final. *Done when:* property tests over many seeds show every pair in a table meets once, 4 matches per team, 20 league matches, and no same-table pair in Qualifier 1 or the Eliminator.
@@ -182,4 +182,5 @@ Server match room with scheduled releases and timestamped inputs; tactics and fi
 
 | Date | Task | Result | Notes for the owner |
 |---|---|---|---|
-| | | | |
+| 2026-12-17 | Docs | Owner decisions recorded: `backend/` `frontend/` `shared/` layout; no per-player ratings from real history (role starting values plus league adjustment; Cricsheet only for league-wide base rates); `teams.csv` added; D2 and D3 updated | Read README sections 2 ("Ratings after each season"), 5 and 10 |
+| 2026-12-17 | P0-01 | Done. pnpm 12.29 workspace, Turborepo, Biome, Vitest, TypeScript 7; empty `@arena/rules` and `@arena/sim-engine`; `@arena/config` with TypeScript bases and the boundary check (17 tests, including a determinism guard); CI workflow. Lint, typecheck, tests and boundary check pass; an illegal import and a `Math.random` call both fail the check | Run `pnpm install`, then `pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries`. See `docs/adr/0001` |
