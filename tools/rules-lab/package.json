@@ -1,0 +1,15 @@
+{
+  "name": "@arena/rules-lab",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Phase 0 rules lab: runs bot leagues season after season and reports on the rules (ROADMAP P0-09). Developer tool, not part of the game.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@arena/rules": "workspace:*",
+    "@arena/sim-engine": "workspace:*"
+  }
+}

@@ -4,3 +4,4 @@ packages:
   - "backend/server"
   - "backend/modules/*"
   - "frontend/*"
+  - "tools/*"

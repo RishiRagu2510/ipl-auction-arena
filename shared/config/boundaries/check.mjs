@@ -17,7 +17,7 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage']);
 const BUILTINS = new Set(builtinModules);
 
 /**
- * @typedef {'shared' | 'frontend' | 'backend-module' | 'backend-server'} Zone
+ * @typedef {'shared' | 'frontend' | 'backend-module' | 'backend-server' | 'tools'} Zone
  * @typedef {{ name: string, dir: string, zone: Zone }} Pkg
  * @typedef {{ file: string, line: number, spec: string, message: string }} Violation
  */
@@ -30,6 +30,7 @@ export function findPackages(root) {
     ['frontend', 'frontend', true],
     ['backend/modules', 'backend-module', true],
     ['backend/server', 'backend-server', false],
+    ['tools', 'tools', true],
   ];
   /** @type {Pkg[]} */
   const pkgs = [];
@@ -187,6 +188,13 @@ const packageNameOf = (spec) => {
 /** Can package `from` import internal package `to`? Returns a reason when it cannot. */
 export function internalRule(from, to) {
   if (from.name === to.name) return null;
+  if (to.zone === 'tools' && from.zone !== 'tools') return 'nothing may import a tool';
+  if (from.zone === 'tools') {
+    // Developer tools (docs/adr/0012): shared packages only, never the game's frontend or backend.
+    return to.zone === 'shared' || to.zone === 'tools'
+      ? null
+      : 'a tool may not import frontend or backend';
+  }
   if (PURE.includes(from.name)) return `${from.name} is pure and may not import other packages`;
   if (from.name === '@arena/contracts') return '@arena/contracts may import only zod';
   if (from.name === '@arena/config')
@@ -229,6 +237,7 @@ function checkSpec(pkg, file, spec, byName) {
     if (
       pkg.zone === 'backend-module' ||
       pkg.zone === 'backend-server' ||
+      pkg.zone === 'tools' ||
       pkg.name === '@arena/config'
     )
       return null;

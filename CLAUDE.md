@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0: P0-01 to P0-08 done (17 Dec 2026). Next: P0-09 `pnpm sim` command and report. (Update this line after every task.)
+Phase 0: P0-01 to P0-09 done (17 Dec 2026). Next: P0-10 review of `docs/reports/phase0-sim-seed42.md` with the owner. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 

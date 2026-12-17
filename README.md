@@ -741,6 +741,8 @@ IPL/  (the project folder)
 │  │  └─ export/                # base-rates and role-ratings JSON files with a schema version
 │  └─ tests/
 ├─ assets/                      # Source art (not shipped): Blender files, Mixamo exports
+├─ tools/
+│  └─ rules-lab/                # developer tool: pnpm sim, the phase 0 rules lab (docs/adr/0012)
 ├─ infra/
 │  ├─ docker/                   # Dockerfile, Caddyfile
 │  ├─ compose/                  # single-host stack for stage 1 and local development

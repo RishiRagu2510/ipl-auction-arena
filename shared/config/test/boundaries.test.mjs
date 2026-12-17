@@ -28,6 +28,7 @@ function workspace(files) {
     '@arena/auction': 'backend/modules/auction',
     '@arena/league': 'backend/modules/league',
     '@arena/server': 'backend/server',
+    '@arena/rules-lab': 'tools/rules-lab',
   };
   for (const [name, dir] of Object.entries(pkgDirs)) {
     mkdirSync(path.join(root, dir, 'src'), { recursive: true });
@@ -122,6 +123,25 @@ describe('checkBoundaries', () => {
       'shared/rules/src/index.ts': "import { readFileSync } from 'node:fs';\n",
     });
     expect(messages(root)).toEqual(['@arena/rules may not import Node built-ins (node:fs)']);
+  });
+
+  it('lets a tool use shared packages, Node and libraries, but not the frontend or backend', () => {
+    const root = workspace({
+      'tools/rules-lab/src/cli.ts':
+        "import '@arena/rules';\nimport '@arena/sim-engine';\nimport 'node:fs';\nimport 'tsx';\nimport '@arena/web';\nimport '@arena/auction';\n",
+    });
+    expect(messages(root)).toEqual([
+      'a tool may not import frontend or backend',
+      'a tool may not import frontend or backend',
+    ]);
+  });
+
+  it('lets nothing import a tool', () => {
+    const root = workspace({
+      'frontend/web/src/main.ts': "import '@arena/rules-lab';\n",
+      'backend/server/src/main.ts': "import '@arena/rules-lab';\n",
+    });
+    expect(messages(root)).toEqual(['nothing may import a tool', 'nothing may import a tool']);
   });
 
   it('lets the build scripts of a package use Node and build tools, but not its source', () => {

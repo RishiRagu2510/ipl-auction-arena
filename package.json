@@ -12,7 +12,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "check:boundaries": "node shared/config/boundaries/cli.mjs",
-    "calibrate": "tsx shared/sim-engine/scripts/calibrate.ts"
+    "calibrate": "tsx shared/sim-engine/scripts/calibrate.ts",
+    "sim": "tsx tools/rules-lab/src/cli.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

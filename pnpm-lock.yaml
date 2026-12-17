@@ -223,6 +223,15 @@ importers:
 
   shared/sim-engine: {}
 
+  tools/rules-lab:
+    dependencies:
+      '@arena/rules':
+        specifier: workspace:*
+        version: link:../../shared/rules
+      '@arena/sim-engine':
+        specifier: workspace:*
+        version: link:../../shared/sim-engine
+
 packages:
 
   '@biomejs/biome@2.6.11':
