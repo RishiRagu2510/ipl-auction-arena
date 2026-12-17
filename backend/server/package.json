@@ -1,0 +1,23 @@
+{
+  "name": "@arena/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The game server: one app started as http, ws or worker (P1-05). For now: the database client, migrations and seed (P1-02).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@arena/auction": "workspace:*",
+    "@arena/catalog": "workspace:*",
+    "@arena/identity": "workspace:*",
+    "@arena/league": "workspace:*",
+    "@arena/tournament": "workspace:*",
+    "@electric-sql/pglite": "0.6.3",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

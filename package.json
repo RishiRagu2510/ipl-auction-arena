@@ -13,7 +13,9 @@
     "test": "turbo run test",
     "check:boundaries": "node shared/config/boundaries/cli.mjs",
     "calibrate": "tsx shared/sim-engine/scripts/calibrate.ts",
-    "sim": "tsx tools/rules-lab/src/cli.ts"
+    "sim": "tsx tools/rules-lab/src/cli.ts",
+    "db:migrate": "tsx backend/server/src/db/cli.ts migrate",
+    "db:seed": "tsx backend/server/src/db/cli.ts seed"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

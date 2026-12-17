@@ -12,3 +12,6 @@ __pycache__/
 
 # Owner-supplied original files (personal data, real statistics): never committed
 data/raw/
+
+# Local PGlite database (pnpm db:migrate)
+.data/

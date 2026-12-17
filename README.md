@@ -780,8 +780,9 @@ cp .env.example .env     # DATABASE_URL, VALKEY_URL, AUTH_SECRET, GOOGLE_CLIENT_
 # 1. Install dependencies
 pnpm install
 
-# 2. Start PostgreSQL and Valkey locally
-docker compose -f infra/compose/dev.yml up -d
+# 2. Start PostgreSQL and Valkey locally (optional until Docker is installed: the default
+#    DATABASE_URL=pglite:.data/pg runs PostgreSQL inside Node)
+docker compose -f infra/compose/dev.yml --env-file .env up -d
 
 # 3. Create the database schema and seed the 2027 player pool
 pnpm db:migrate
