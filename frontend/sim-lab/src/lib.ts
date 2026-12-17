@@ -60,8 +60,7 @@ export const XI_SHAPE: ReadonlyArray<[PoolPlayer['role'], number]> = [
   ['SPIN', 2],
 ];
 const MAX_OVERSEAS = 4;
-/** Every player plays at league average until the role starting values are approved (P0-06). */
-export const PREVIEW_RATING = 50;
+export type RoleRatings = Record<PoolPlayer['role'], { bat: number; bowl: number }>;
 
 export interface PreviewXI {
   sheet: TeamSheet;
@@ -91,15 +90,16 @@ export function drawXIs(
   homeId: number,
   awayId: number,
   seed: number,
+  ratings: RoleRatings,
 ): [PreviewXI, PreviewXI] {
   const shuffled = seededRandom(seed).shuffle([...pool].sort((a, b) => a.playerId - b.playerId));
   const taken = new Set<number>();
   const make = (franchiseId: number): PreviewXI => {
     const players = pickXI(shuffled, taken);
+    // Each player starts from his role's approved rating (docs/adr/0010).
     const battingOrder: Player[] = players.map((p) => ({
       playerId: p.playerId,
-      bat: PREVIEW_RATING,
-      bowl: PREVIEW_RATING,
+      ...ratings[p.role],
     }));
     const bowlers = players
       .filter((p) => p.role === 'AR' || p.role === 'PACE' || p.role === 'SPIN')

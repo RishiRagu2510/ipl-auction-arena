@@ -1,6 +1,6 @@
 // Fits the role starting values and the rating model to the real role evidence (P0-06, part 2;
-// docs/adr/0010). Writes data/out/role-ratings-v1.json with status PROPOSED: nothing uses it
-// until the owner approves it. Run: pnpm calibrate
+// docs/adr/0010). Writes data/out/role-ratings-candidate.json with status PROPOSED; the approved
+// values are in role-ratings-v1.json and change only with the owner's approval. Run: pnpm calibrate
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
   adjustedWeight,
@@ -274,13 +274,13 @@ const check = {
 const out = {
   schema_version: 1,
   status: 'PROPOSED',
-  note: 'Fitted to data/out/role-evidence.json (Cricsheet 2023-2026). Not used until the owner approves (docs/adr/0010).',
+  note: 'Candidate fitted to data/out/role-evidence.json. Not used: the approved values are in role-ratings-v1.json (docs/adr/0010).',
   model: model(best),
   roles,
   fit,
   check,
 };
-writeFileSync(file('out/role-ratings-v1.json'), `${JSON.stringify(out, null, 2)}\n`);
+writeFileSync(file('out/role-ratings-candidate.json'), `${JSON.stringify(out, null, 2)}\n`);
 console.log(JSON.stringify({ model: out.model, roles, lossBest: Number(bestLoss.toFixed(5)) }));
 console.table(fit);
 console.log(JSON.stringify(check, null, 1));

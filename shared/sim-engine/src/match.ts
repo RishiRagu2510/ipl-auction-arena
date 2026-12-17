@@ -1,7 +1,7 @@
 // Seeded ball-by-ball T20 simulation, v0 (ROADMAP P0-07; docs/adr/0008).
 // 20 overs, powerplay 1-6, at most 4 overs per bowler, no bowler twice in a row, wides, no balls
 // with a free hit, byes and leg byes. Impact Player and the Super Over are stubs until P4-02.
-import { adjustedWeight, NEUTRAL_MODEL, type RatingModel } from './model';
+import { APPROVED_MODEL, adjustedWeight, type RatingModel } from './model';
 import { type SeededRandom, seededRandom } from './random';
 import { type BaseRates, type PhaseTable, phaseOfOver, phaseTables, type Weighted } from './rates';
 
@@ -326,7 +326,7 @@ export function simulateMatch({
   home,
   away,
   rates,
-  model = NEUTRAL_MODEL,
+  model = APPROVED_MODEL,
 }: MatchInput): MatchResult {
   checkSheet(home);
   checkSheet(away);

@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0: P0-01 to P0-05 and P0-07 done; P0-06 base rates done, role starting values and model strengths next for owner approval (17 Dec 2026). (Update this line after every task.)
+Phase 0: P0-01 to P0-07 done (17 Dec 2026). Next: P0-08 bot policy. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
@@ -28,7 +28,7 @@ cd data && uv sync && uv run pytest              # Python data pipeline
 ## Rules you must follow
 
 1. **Real data only.** Never invent players, teams, users, results or numbers. If a real input is missing, stop and ask the owner. Test inputs come from real records.
-2. **Ask, do not guess, on open decisions** (ROADMAP section 4). Currently open: short-squad handling (D1), the real data files (D2: `players.csv`, `teams.csv`, Cricsheet), and approval of the role starting ratings (rest of D3, proposed in P0-06).
+2. **Ask, do not guess, on open decisions** (ROADMAP section 4). Currently open: short-squad handling (D1) and current-squad players for the pool (rest of D2). D3 is closed (role values approved, ADR 0010).
 3. **Server is the authority.** The client never decides a bid, a ball or a result.
 4. **Money is an integer in lakh; balls are integers.** No floating point for either.
 5. **Determinism.** Shared packages (`rules`, `sim-engine`, `cricket-physics`) take a seed and never call `Math.random`.

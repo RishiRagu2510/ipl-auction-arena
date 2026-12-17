@@ -1,6 +1,6 @@
 # ADR 0010: Role starting values and rating-model strengths
 
-- Status: **proposed**, awaiting the owner's approval. `data/out/role-ratings-v1.json` has `status: PROPOSED`, and nothing uses it yet.
+- Status: **accepted**. The owner approved the values as proposed on 17 December 2026. `data/out/role-ratings-v1.json` has `status: APPROVED`. `pnpm calibrate` now writes `role-ratings-candidate.json` and never changes the approved file.
 - Date: 17 December 2026
 - Task: P0-06 (part 2)
 
@@ -36,8 +36,12 @@ Fit, actual v fitted (runs per 100 fair balls; balls per dismissal or per wicket
 
 Full-match check, 3,000 matches between XIs of 4 BAT, WK, 2 AR, 2 PACE and 2 SPIN: first innings 184.8 runs v 189.7 real (−2.6%), 6.31 wickets v 6.32. The shortfall comes from the XI, not the model: specialists bowl 16 of the 20 overs here, while in real IPL all-rounders and part-timers bowl about a third.
 
-## Consequences if approved
+## Consequences (now in effect)
 
 - 50 means league average per ball. Specialist batters sit just above it (53), and specialist bowlers are 55 with the ball.
 - With the ±15 league adjustment, a tail-ender (34) can grow to at most 49 with the bat, and a batter to at most 68.
 - The default `RatingModel` becomes {boundary 27, dot 0, wicket 10}. Seeding and the preview page use these role values.
+
+## Known gap found after approval
+
+With these values in the preview page (1,000 matches, XIs from the 2027 pool), first innings are all out 14.6% of the time against 7.7% in real IPL, and second innings 11.4% against 15.1%. Runs, wickets and every phase's run rate stay within 4%. The v0 engine has no game situation: a side does not protect its wickets once the tail is in, and a chasing side takes no extra risk. Both belong to the full engine (P4-02) and the phase 0 report (P0-09). They are not fixed by changing the approved values.

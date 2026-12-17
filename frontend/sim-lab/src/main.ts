@@ -14,6 +14,7 @@ import {
   type PreviewXI,
   parsePlayers,
   parseTeams,
+  type RoleRatings,
   realSummary,
   summarize,
   type Team,
@@ -23,6 +24,7 @@ interface EmbeddedData {
   players: string;
   teams: string;
   rates: BaseRates;
+  roles: RoleRatings;
   builtAt: string;
 }
 
@@ -38,7 +40,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const app = document.getElementById('app') as HTMLElement;
 
 const state = { home: 1, away: 6, xiSeed: 1, matchSeed: 2027 };
-let xis: [PreviewXI, PreviewXI] = drawXIs(POOL, state.home, state.away, state.xiSeed);
+let xis: [PreviewXI, PreviewXI] = drawXIs(POOL, state.home, state.away, state.xiSeed, data.roles);
 
 function dismissal(line: InningsResult['batting'][number]): string {
   if (!line.out) return 'not out';
@@ -155,7 +157,7 @@ function xiList(xi: PreviewXI): string {
   return `<div><div class="inn-head" style="--team:${t.primary}"><b>${esc(t.name)}</b><span></span></div><div class="xi">${xi.players
     .map(
       (p) =>
-        `<div><span class="role">${p.role}</span>${esc(p.name)}${p.isOverseas ? ` <span class="role">(${esc(p.country)})</span>` : ''}</div>`,
+        `<div><span class="role">${p.role}</span>${esc(p.name)} <span class="role">${data.roles[p.role].bat}/${data.roles[p.role].bowl}</span>${p.isOverseas ? ` <span class="role">(${esc(p.country)})</span>` : ''}</div>`,
     )
     .join('')}</div></div>`;
 }
@@ -213,7 +215,7 @@ function readControls(): boolean {
     return false;
   }
   if (home !== state.home || away !== state.away || xiSeed !== state.xiSeed)
-    xis = drawXIs(POOL, home, away, xiSeed);
+    xis = drawXIs(POOL, home, away, xiSeed, data.roles);
   Object.assign(state, { home, away, xiSeed, matchSeed });
   return true;
 }

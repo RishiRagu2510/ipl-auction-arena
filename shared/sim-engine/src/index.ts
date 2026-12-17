@@ -14,7 +14,7 @@ export type {
 } from './match';
 export { simulateMatch } from './match';
 export type { RatingModel } from './model';
-export { adjustedWeight, NEUTRAL_MODEL } from './model';
+export { APPROVED_MODEL, adjustedWeight, NEUTRAL_MODEL } from './model';
 export type { SeededRandom } from './random';
 export { seededRandom } from './random';
 export type { BaseRates, PhaseCounts, PhaseName, PhaseTable } from './rates';

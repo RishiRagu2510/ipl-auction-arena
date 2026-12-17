@@ -21,6 +21,7 @@ const data = {
   players: readFileSync(root('data/input/players.csv'), 'utf8'),
   teams: readFileSync(root('data/input/teams.csv'), 'utf8'),
   rates: JSON.parse(readFileSync(root('data/out/base-rates.json'), 'utf8')),
+  roles: JSON.parse(readFileSync(root('data/out/role-ratings-v1.json'), 'utf8')).roles,
   builtAt: new Date().toISOString(),
 };
 const safeJson = JSON.stringify(data).replace(/</g, '\\u003c');

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "status": "PROPOSED",
-  "note": "Fitted to data/out/role-evidence.json (Cricsheet 2023-2026). Not used until the owner approves (docs/adr/0010).",
+  "status": "APPROVED",
+  "note": "Fitted to data/out/role-evidence.json (Cricsheet 2023-2026) and approved by the owner on 17 Dec 2026 (docs/adr/0010). Rerunning pnpm calibrate writes role-ratings-candidate.json and never changes this file.",
   "model": {
     "boundary": 27,
     "dot": 0,
@@ -109,5 +109,6 @@
         "ballsPerOut": 12.2
       }
     }
-  }
+  },
+  "approved_on": "2026-12-17"
 }

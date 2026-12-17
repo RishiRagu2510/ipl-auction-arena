@@ -11,11 +11,14 @@ export interface RatingModel {
   dot: number;
 }
 
-/**
- * Every factor 0: every player plays at league average. The real values are set with the role
- * starting ratings and approved by the owner (P0-06, after this task); until then this is the default.
- */
+/** Every factor 0: every player plays at league average whatever the ratings. */
 export const NEUTRAL_MODEL: RatingModel = Object.freeze({ boundary: 0, wicket: 0, dot: 0 });
+
+/**
+ * The approved model (owner, 17 Dec 2026; docs/adr/0010): fitted with the role starting values to
+ * the real 2023-2026 evidence. Kept equal to data/out/role-ratings-v1.json by a test.
+ */
+export const APPROVED_MODEL: RatingModel = Object.freeze({ boundary: 27, wicket: 10, dot: 0 });
 
 const MIN_FACTOR = 100; // a weight never falls below 10% of its base
 

@@ -212,7 +212,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 **No player's rating comes from his real IPL history.** Real statistics are never used per player, in the app or in the simulator. The real ball-by-ball history (Cricsheet) is used only for league-wide base rates (see below).
 
 **Two inputs decide a player's rating in a league:**
-1. **His starting value (the anchor).** Every player starts from the default for his `role` in `players.csv` (BAT, WK, AR, PACE, SPIN): one `bat` and one `bowl` value per role, with `vs_pace` and `vs_spin` equal to `bat`. The values are proposed in an ADR in task P0-06 and are used only after the owner approves them. A player who enters the pool in a later season (from `yearly_entrants.csv`) starts the same way.
+1. **His starting value (the anchor).** Every player starts from the default for his `role` in `players.csv` (BAT, WK, AR, PACE, SPIN): one `bat` and one `bowl` value per role, with `vs_pace` and `vs_spin` equal to `bat`. **Approved 17 December 2026** (`docs/adr/0010`, `data/out/role-ratings-v1.json`): BAT and WK 53 bat / 13 bowl, AR 51 / 40, PACE and SPIN 34 / 55. Approved model strengths, in parts per thousand per point of edge: boundary 27, wicket 10, dot 0. A player who enters the pool in a later season (from `yearly_entrants.csv`) starts the same way.
 2. **How he plays in your league (the league adjustment).** After every season, his stats in your league's matches move a small, capped adjustment up or down.
 
 **His rating in your league is the starting value plus the league adjustment**, kept between 0 and 99. In season 1 every adjustment is 0, so players of the same role are rated alike, and results come from squad make-up, tactics and the seeded simulation.
