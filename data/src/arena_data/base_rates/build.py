@@ -20,6 +20,7 @@ from pathlib import Path
 
 from arena_data.ingest.cricsheet import Innings, Match, load_folder
 
+EVIDENCE_SCHEMA_VERSION = 2  # 2: per phase, fair balls only (docs/adr/0010)
 SCHEMA_VERSION = 2  # 2: adds legal_ball_outcomes and noball_bat_runs (disjoint, for the simulator)
 SEASONS = (2023, 2024, 2025, 2026)  # owner decision, 17 Dec 2026
 PHASES = (("powerplay", 1, 6), ("middle", 7, 15), ("death", 16, 20))  # overs, 1-based; owner decision
@@ -138,45 +139,42 @@ def innings_totals(matches: list[Match]) -> dict[str, dict]:
 
 
 def role_evidence(matches: list[Match]) -> dict:
-    bat = {g: {"innings": 0, "balls_faced": 0, "runs": 0, "dismissals": 0} for g, _, _ in POSITION_GROUPS}
-    bowl = {g: {"spells": 0, "legal_balls": 0, "runs_conceded": 0, "wickets": 0} for g, _, _ in OVERS_GROUPS}
+    """Group totals for calibrating the role starting values (docs/adr/0010), per phase.
+
+    Batting by batting position group: fair balls faced, runs off the bat on fair balls and
+    dismissals on fair balls (retired hurt is not a dismissal). Bowling by overs bowled in the
+    match: fair balls bowled, runs off the bat on fair balls and wickets credited to the bowler on
+    fair balls. Byes, leg byes, wides and no balls are left out: ratings do not change them.
+    Group totals only; no player appears.
+    """
+    phases = [name for name, _, _ in PHASES]
+    bat = {g: {ph: {"balls": 0, "runs": 0, "dismissals": 0} for ph in phases} for g, _, _ in POSITION_GROUPS}
+    bowl = {g: {ph: {"balls": 0, "runs": 0, "wickets": 0} for ph in phases} for g, _, _ in OVERS_GROUPS}
     group = lambda groups, n: next((g for g, lo, hi in groups if lo <= n <= hi), None)  # noqa: E731
     for m in matches:
         for inn in main_innings(m):
-            stats = defaultdict(lambda: [0, 0, 0])  # balls faced, runs, dismissals
-            spells = defaultdict(lambda: [0, 0, 0, set()])  # legal balls, runs conceded, wickets, overs
+            position = {name: pos for pos, name in enumerate(inn.batting_order, start=1)}
+            overs_by = defaultdict(set)
             for d in inn.deliveries:
-                if not d.wides:
-                    stats[d.batter][0] += 1
-                stats[d.batter][1] += d.runs_batter
-                for kind, out in zip(d.wicket_kinds, d.players_out, strict=True):
-                    if kind not in NOT_DISMISSALS:
-                        stats[out][2] += 1
-                    if kind in BOWLER_WICKETS:
-                        spells[d.bowler][2] += 1
-                s = spells[d.bowler]
-                s[0] += d.legal
-                s[1] += d.runs_batter + d.wides + d.noballs  # byes and leg byes are not charged to the bowler
-                s[3].add(d.over)
-            for pos, name in enumerate(inn.batting_order, start=1):
-                g = group(POSITION_GROUPS, pos)
-                if g is None:
+                overs_by[d.bowler].add(d.over)
+            for d in inn.deliveries:
+                if not d.legal:
                     continue
-                b, r, out = stats[name]
-                row = bat[g]
-                row["innings"] += 1
-                row["balls_faced"] += b
-                row["runs"] += r
-                row["dismissals"] += out
-            for balls, runs, wickets, overs in spells.values():
-                g = group(OVERS_GROUPS, len(overs))
-                if g is None:
-                    continue
-                row = bowl[g]
-                row["spells"] += 1
-                row["legal_balls"] += balls
-                row["runs_conceded"] += runs
-                row["wickets"] += wickets
+                ph = phase_of(d.over)
+                g = group(POSITION_GROUPS, position[d.batter])
+                if g is not None:
+                    row = bat[g][ph]
+                    row["balls"] += 1
+                    row["runs"] += d.runs_batter
+                    row["dismissals"] += sum(
+                        1 for k, out in zip(d.wicket_kinds, d.players_out, strict=True) if out == d.batter and k not in NOT_DISMISSALS
+                    )
+                gb = group(OVERS_GROUPS, len(overs_by[d.bowler]))
+                if gb is not None:
+                    row = bowl[gb][ph]
+                    row["balls"] += 1
+                    row["runs"] += d.runs_batter
+                    row["wickets"] += sum(1 for k in d.wicket_kinds if k in BOWLER_WICKETS)
     return {"batting_by_position": bat, "bowling_by_overs_bowled": bowl}
 
 
@@ -197,7 +195,7 @@ def build(folder: Path, zip_path: Path | None = None) -> tuple[dict, dict]:
         "counts_by_phase": count_phases(used),
         "innings_totals": innings_totals(used),
     }
-    evidence = {"schema_version": SCHEMA_VERSION, "source": source, **role_evidence(used)}
+    evidence = {"schema_version": EVIDENCE_SCHEMA_VERSION, "source": source, **role_evidence(used)}
     return rates, evidence
 
 
@@ -217,16 +215,20 @@ def report(rates: dict, evidence: dict) -> str:
         lines.append(
             f"  {name}: {t['innings']} innings, average {t['runs'] / t['innings']:.1f} runs, {t['all_out']} all out"
         )
-    lines.append("Role evidence, batting by position: innings, runs per 100 balls, balls per dismissal")
-    for g, r in evidence["batting_by_position"].items():
-        sr = 100 * r["runs"] / r["balls_faced"] if r["balls_faced"] else 0
-        bpd = r["balls_faced"] / r["dismissals"] if r["dismissals"] else 0
-        lines.append(f"  {g:5} {r['innings']:5}  {sr:6.1f}  {bpd:5.1f}")
-    lines.append("Role evidence, bowling by overs bowled in the match: spells, runs per over, balls per wicket")
-    for g, r in evidence["bowling_by_overs_bowled"].items():
-        rpo = 6 * r["runs_conceded"] / r["legal_balls"] if r["legal_balls"] else 0
-        bpw = r["legal_balls"] / r["wickets"] if r["wickets"] else 0
-        lines.append(f"  {g:7} {r['spells']:5}  {rpo:5.2f}  {bpw:5.1f}")
+    lines.append("Role evidence (fair balls only): batting by position, runs per 100 balls, balls per dismissal")
+    for g, by_phase in evidence["batting_by_position"].items():
+        b = sum(r["balls"] for r in by_phase.values())
+        r_ = sum(r["runs"] for r in by_phase.values())
+        d = sum(r["dismissals"] for r in by_phase.values())
+        mix = " ".join(f"{ph} {100 * r['balls'] / b:4.1f}%" for ph, r in by_phase.items())
+        lines.append(f"  {g:5} {b:6} balls  {100 * r_ / b:6.1f}  {b / d:5.1f}   ({mix})")
+    lines.append("Role evidence (fair balls only): bowling by overs bowled, bat runs per over, balls per wicket")
+    for g, by_phase in evidence["bowling_by_overs_bowled"].items():
+        b = sum(r["balls"] for r in by_phase.values())
+        r_ = sum(r["runs"] for r in by_phase.values())
+        w = sum(r["wickets"] for r in by_phase.values())
+        mix = " ".join(f"{ph} {100 * r['balls'] / b:4.1f}%" for ph, r in by_phase.items())
+        lines.append(f"  {g:7} {b:6} balls  {6 * r_ / b:5.2f}  {b / w:5.1f}   ({mix})")
     return "\n".join(lines)
 
 

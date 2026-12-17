@@ -11,7 +11,8 @@
     "format": "biome check --write .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "check:boundaries": "node shared/config/boundaries/cli.mjs"
+    "check:boundaries": "node shared/config/boundaries/cli.mjs",
+    "calibrate": "tsx shared/sim-engine/scripts/calibrate.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
@@ -19,6 +20,7 @@
     "fast-check": "4.11.0",
     "turbo": "2.11.14",
     "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "tsx": "4.23.16"
   }
 }

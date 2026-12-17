@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "status": "PROPOSED",
+  "note": "Fitted to data/out/role-evidence.json (Cricsheet 2023-2026). Not used until the owner approves (docs/adr/0010).",
+  "model": {
+    "boundary": 27,
+    "dot": 0,
+    "wicket": 10
+  },
+  "roles": {
+    "BAT": {
+      "bat": 53,
+      "bowl": 13
+    },
+    "WK": {
+      "bat": 53,
+      "bowl": 13
+    },
+    "AR": {
+      "bat": 51,
+      "bowl": 40
+    },
+    "PACE": {
+      "bat": 34,
+      "bowl": 55
+    },
+    "SPIN": {
+      "bat": 34,
+      "bowl": 55
+    }
+  },
+  "fit": [
+    {
+      "what": "batting",
+      "group": "BAT_WK",
+      "balls": 52312,
+      "actualPer100": 152.7,
+      "fittedPer100": 153.5,
+      "actualBallsPerOut": 21.4,
+      "fittedBallsPerOut": 21.4
+    },
+    {
+      "what": "batting",
+      "group": "AR",
+      "balls": 9784,
+      "actualPer100": 149.7,
+      "fittedPer100": 157.5,
+      "actualBallsPerOut": 16.6,
+      "fittedBallsPerOut": 15.8
+    },
+    {
+      "what": "batting",
+      "group": "BOWLER",
+      "balls": 4511,
+      "actualPer100": 121.5,
+      "fittedPer100": 126.4,
+      "actualBallsPerOut": 11.3,
+      "fittedBallsPerOut": 10.8
+    },
+    {
+      "what": "bowling",
+      "group": "BAT_WK",
+      "balls": 1834,
+      "actualPer100": 194.9,
+      "fittedPer100": 203.7,
+      "actualBallsPerOut": 39.9,
+      "fittedBallsPerOut": 39.5
+    },
+    {
+      "what": "bowling",
+      "group": "AR",
+      "balls": 19201,
+      "actualPer100": 165.5,
+      "fittedPer100": 166.1,
+      "actualBallsPerOut": 24.8,
+      "fittedBallsPerOut": 24.6
+    },
+    {
+      "what": "bowling",
+      "group": "BOWLER",
+      "balls": 45572,
+      "actualPer100": 141.9,
+      "fittedPer100": 141.1,
+      "actualBallsPerOut": 18.1,
+      "fittedBallsPerOut": 18.1
+    }
+  ],
+  "check": {
+    "matches": 3000,
+    "firstInningsRuns": [
+      184.8,
+      189.7
+    ],
+    "firstInningsWickets": [
+      6.31,
+      6.32
+    ],
+    "battingByPosition": {
+      "1-5": {
+        "per100": 146.5,
+        "ballsPerOut": 20.6
+      },
+      "6-7": {
+        "per100": 158,
+        "ballsPerOut": 17.1
+      },
+      "8-11": {
+        "per100": 136.4,
+        "ballsPerOut": 12.2
+      }
+    }
+  }
+}
