@@ -137,7 +137,17 @@ export const ServerEvent = z.discriminatedUnion('type', [
     }),
   ),
   event('chat.deleted', z.strictObject({ messageId: z.int().positive() })),
-  event('error', z.strictObject({ code: ErrorCode, message: z.string().min(1).max(300) })),
+  // The seat moved to a newer tab or device; this connection closes next (README "One live room").
+  event('seat.moved', z.strictObject({})),
+  // liveLeague: with ALREADY_LIVE_ELSEWHERE, the room the account is live in (its own league only).
+  event(
+    'error',
+    z.strictObject({
+      code: ErrorCode,
+      message: z.string().min(1).max(300),
+      liveLeague: z.strictObject({ leagueId: Uuid, name: z.string().min(1).max(60) }).optional(),
+    }),
+  ),
   event('pong', z.strictObject({ clientTime: EpochMs, serverTime: EpochMs })),
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;
@@ -159,7 +169,16 @@ export const ClientCommand = z.discriminatedUnion('type', [
   ),
   command('chat.send', z.strictObject({ body: z.string().min(1).max(300) })),
   command('ping', z.strictObject({ clientTime: EpochMs })),
-  command('resume', z.strictObject({ lastSeq: z.int().nonnegative() })),
+  // Enter a league's room with a seat token from POST /leagues/:id/seat. lastSeq: the last room
+  // event this client saw, to RESUME after a drop; without it the server sends room.state.
+  command(
+    'room.enter',
+    z.strictObject({
+      seatToken: z.string().min(32).max(128),
+      lastSeq: z.int().nonnegative().optional(),
+    }),
+  ),
+  command('room.leave', z.strictObject({})),
 ]);
 export type ClientCommand = z.infer<typeof ClientCommand>;
 export const CLIENT_COMMAND_TYPES = ClientCommand.options.map((o) => o.shape.type.value);

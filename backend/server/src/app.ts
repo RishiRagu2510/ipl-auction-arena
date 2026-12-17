@@ -22,7 +22,8 @@ import { appHandlers } from './jobs/handlers';
 import { createQueues, type Handlers, openBoss, startWorkers } from './jobs/queues';
 import { openValkey, type ValkeyClient } from './valkey/client';
 import { valkeyJoinAttempts } from './valkey/join-attempts';
-import { mountGateway } from './ws/gateway';
+import { type Gateway, mountGateway } from './ws/gateway';
+import { RoomEvents } from './ws/room-events';
 
 export interface Running {
   app: FastifyInstance;
@@ -30,6 +31,8 @@ export interface Running {
   db: Db;
   valkey: ValkeyClient;
   boss: PgBoss;
+  /** Publishes room events (the auction, retention and chat will use it). */
+  roomEvents: RoomEvents;
   /** Graceful stop: no new requests, finish running ones and running jobs, then close connections. */
   stop(): Promise<void>;
 }
@@ -133,10 +136,20 @@ export async function startServer(
           db,
           attempts: valkeyJoinAttempts(valkey, undefined, `${settings.valkeyPrefix}:join`),
         },
+        seats: { valkey, prefix: settings.valkeyPrefix },
       }),
     );
   }
-  if (roles.includes('ws') && auth) await mountGateway(app, auth);
+  let gateway: Gateway | undefined;
+  if (roles.includes('ws') && auth) {
+    gateway = await mountGateway(app, {
+      db,
+      auth,
+      valkey,
+      prefix: settings.valkeyPrefix,
+      liveSeatTtlMs: settings.liveSeatTtlMs,
+    });
+  }
   if (roles.includes('worker')) {
     await startWorkers(boss, (o.handlers ?? appHandlers)(db));
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
@@ -149,9 +162,11 @@ export async function startServer(
     db,
     valkey,
     boss,
+    roomEvents: gateway?.events ?? new RoomEvents(valkey, settings.valkeyPrefix),
     async stop() {
       stopping = true;
       await app.close(); // waits for running requests; closes WebSockets
+      await gateway?.close(); // releases live seats of the closed sockets
       await boss.stop({ graceful: true, timeout: 30_000 }); // lets running jobs finish
       valkey.disconnect();
       await db.close();

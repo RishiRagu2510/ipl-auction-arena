@@ -38,6 +38,11 @@ export const MyLeaguesResponse = z.strictObject({
 export const ChangePasswordRequest = z.strictObject({ password: RoomPassword });
 export const RotateRoomCodeResponse = z.strictObject({ roomCode: RoomCode });
 export const ErrorResponse = z.strictObject({ error: ApiError });
+/** A seat token for one league's live room (P1-06): one per room per user, short-lived. */
+export const SeatResponse = z.strictObject({
+  seatToken: z.string().min(32).max(128),
+  expiresAt: z.int().positive(),
+});
 
 /** The signed-in person (P1-05): what the app needs to decide which screen to show. */
 export const MeResponse = z.strictObject({
@@ -66,4 +71,5 @@ export type ErrorResponse = z.infer<typeof ErrorResponse>;
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
 export type RotateRoomCodeResponse = z.infer<typeof RotateRoomCodeResponse>;
 export type MeResponse = z.infer<typeof MeResponse>;
+export type SeatResponse = z.infer<typeof SeatResponse>;
 export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;

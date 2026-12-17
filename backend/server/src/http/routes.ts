@@ -11,6 +11,7 @@ import {
   MeResponse,
   MyLeaguesResponse,
   RotateRoomCodeResponse,
+  SeatResponse,
   Uuid,
 } from '@arena/contracts';
 import {
@@ -26,6 +27,7 @@ import {
   joinLeague,
   type LeagueDeps,
   leaveLeague,
+  memberFranchise,
   myLeagues,
   removeMember,
   rotateRoomCode,
@@ -35,6 +37,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
+import type { ValkeyClient } from '../valkey/client';
+import { issueSeatToken } from '../ws/seats';
 import { player, signedIn } from './auth';
 import { HttpError } from './errors';
 
@@ -42,6 +46,7 @@ export interface ApiDeps {
   db: Db;
   auth: Auth;
   league: LeagueDeps;
+  seats: { valkey: ValkeyClient; prefix: string };
 }
 
 const errors = {
@@ -55,7 +60,7 @@ const errors = {
 const LeagueParams = z.strictObject({ id: Uuid });
 const Empty = z.null();
 
-export function apiRoutes(api: FastifyInstance, { db, auth, league }: ApiDeps): void {
+export function apiRoutes(api: FastifyInstance, { db, auth, league, seats }: ApiDeps): void {
   const app = api.withTypeProvider<ZodTypeProvider>();
 
   app.get(
@@ -154,6 +159,24 @@ export function apiRoutes(api: FastifyInstance, { db, auth, league }: ApiDeps): 
     async (req) => {
       const userId = await player(auth, db, req);
       return joinLeague(league, userId, req.ip, req.body);
+    },
+  );
+
+  app.post(
+    '/leagues/:id/seat',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: "A seat token to enter this league's live room (members only)",
+        params: LeagueParams,
+        response: { 200: SeatResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      if ((await memberFranchise(db, req.params.id, userId)) === null)
+        throw new HttpError('NOT_A_MEMBER');
+      return issueSeatToken(seats.valkey, seats.prefix, { userId, leagueId: req.params.id });
     },
   );
 

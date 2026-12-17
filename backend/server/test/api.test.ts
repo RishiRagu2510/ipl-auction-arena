@@ -271,6 +271,7 @@ describe('API documentation', () => {
       '/leagues/{id}/members/{userId}',
       '/leagues/{id}/password',
       '/leagues/{id}/room-code/rotate',
+      '/leagues/{id}/seat',
       '/me',
       '/me/leagues',
       '/me/profile',

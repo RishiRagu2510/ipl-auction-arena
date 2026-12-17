@@ -143,6 +143,7 @@ describe('server events (versioned, with a sequence number)', () => {
       sentAt: 1797600000000,
     },
     'chat.deleted': { messageId: 1 },
+    'seat.moved': {},
     error: { code: 'NOT_SIGNED_IN', message: 'Sign in first.' },
     pong: { clientTime: 1797599999990, serverTime: 1797600000000 },
   };
@@ -172,6 +173,23 @@ describe('server events (versioned, with a sequence number)', () => {
     ).toBe(false);
   });
 
+  it('names the live room in ALREADY_LIVE_ELSEWHERE, and nothing else in other errors', () => {
+    const live = { leagueId: '0b7f5a52-3c1e-4d8a-9f60-2a4b6c8d0e1f', name: 'Friday League' };
+    expect(
+      ServerEvent.safeParse(
+        ev('error', {
+          code: 'ALREADY_LIVE_ELSEWHERE',
+          message: 'You are live in "Friday League".',
+          liveLeague: live,
+        }),
+      ).success,
+    ).toBe(true);
+    expect(
+      ServerEvent.safeParse(ev('error', { code: 'NOT_IN_ROOM', message: 'x', password: 'secret' }))
+        .success,
+    ).toBe(false);
+  });
+
   it('never reveals retention picks before the window closes: submitted carries a count only', () => {
     expect(
       ServerEvent.safeParse(ev('retention.submitted', { count: 3, picks: [CONWAY.playerId] }))
@@ -187,7 +205,8 @@ describe('client commands', () => {
     'retention.submit': { seasonNo: 2, playerIds: [CONWAY.playerId] },
     'chat.send': { body: 'Well bid' },
     ping: { clientTime: 1797599999990 },
-    resume: { lastSeq: 41 },
+    'room.enter': { seatToken: 'x'.repeat(43), lastSeq: 41 },
+    'room.leave': {},
   };
 
   it('has an example for every command type, and every example is valid', () => {

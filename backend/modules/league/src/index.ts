@@ -21,4 +21,6 @@ export {
 } from './leagues';
 export type { AttemptRule, JoinAttemptKey, JoinAttempts } from './limits';
 export { JOIN_LIMITS, networkOf } from './limits';
+export type { RoomRoster } from './room';
+export { leagueName, memberFranchise, roomRoster, touchMember } from './room';
 export type { SqlClient } from './sql';

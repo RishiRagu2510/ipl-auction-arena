@@ -33,11 +33,19 @@ export interface ServerSettings {
   port: number;
   /** Behind Caddy in production: take the client address from X-Forwarded-For. */
   trustProxy: boolean;
+  /** How long a live seat outlives a crashed ws process (docs/adr/0019). */
+  liveSeatTtlMs: number;
 }
 
 const port = (v: string | undefined, fallback: number) => {
   const n = v === undefined || v === '' ? fallback : Number(v);
   if (!Number.isInteger(n) || n < 0 || n > 65535) throw new Error(`not a port: ${v}`);
+  return n;
+};
+
+const seconds = (v: string | undefined, fallback: number) => {
+  const n = v === undefined || v === '' ? fallback : Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > 3600) throw new Error(`not a number of seconds: ${v}`);
   return n;
 };
 
@@ -64,5 +72,6 @@ export function serverSettings(
         ? port(env.WS_PORT, 3001)
         : port(env.WORKER_PORT, 3002),
     trustProxy: env.TRUST_PROXY === 'true',
+    liveSeatTtlMs: seconds(env.LIVE_SEAT_TTL_SECONDS, 30) * 1000,
   };
 }

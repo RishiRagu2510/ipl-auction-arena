@@ -171,6 +171,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `POST /leagues/join` | Join with `{ roomCode, password }`; optional `franchiseId` if several are free |
 | `GET /me/leagues` | All leagues of this account, with season, status and anything waiting for the user |
 | `POST /leagues/:id/leave` | Leave a league; a bot takes the franchise |
+| `POST /leagues/:id/seat` | Members: a short-lived seat token to enter the league's live room over the WebSocket (`room.enter`, with the last event seen to resume after a drop) |
 | `PUT /leagues/:id/password`, `POST /leagues/:id/room-code/rotate` | Creator only: set a new password; replace the room code |
 | `DELETE /leagues/:id/members/:userId` | Creator only: remove a member |
 | `POST /leagues/:id/sessions`, `GET /leagues/:id/sessions`, `DELETE /leagues/:id/sessions/:sessionId` | Creator: schedule or cancel a session; members: list the upcoming ones |
@@ -287,7 +288,7 @@ One language (TypeScript) covers the browser, the server, the simulation and the
 | Cache, locks, streams | Valkey 9.2 (BSD licence) | Atomic Lua scripts decide each bid |
 | Jobs and deadlines | pg-boss | Jobs are written in the same transaction as the state change |
 | Event bus | Outbox table relayed to Valkey Streams; NATS JetStream later | No new infrastructure at launch |
-| Auth | Better Auth with **sign-in required**: Google and email one-time code. Seat tokens are issued to the signed-in user, one per room, so one account can sit in several rooms at once. | Self-hosted, no per-user fee, and history needs real accounts |
+| Auth | Better Auth with **sign-in required**: Google and email one-time code. Seat tokens are issued to the signed-in user, one per room, and say which room a connection may enter; an account is still live in only one room at a time. | Self-hosted, no per-user fee, and history needs real accounts |
 | Email | A transactional email service for sign-in codes | Needed from day one now that guest play is removed |
 | Data pipeline | Python 3.14, uv, Polars, DuckDB, Pydantic, scikit-learn | Fast, reproducible |
 | Monorepo | pnpm workspaces and Turborepo | Cached builds |
