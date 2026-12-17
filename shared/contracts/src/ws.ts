@@ -1,0 +1,165 @@
+// The room WebSocket protocol, version 1 (README section 4, ROADMAP section 3). Every message
+// carries the protocol version. Server events carry a sequence number so a client can RESUME after
+// a disconnect; client commands carry an id so a repeated command gets the first answer.
+import { z } from 'zod';
+import {
+  ContractSource,
+  EpochMs,
+  FranchiseId,
+  Lakh,
+  PlayerId,
+  PlayerSummary,
+  SeasonNo,
+  SeasonPhase,
+  Uuid,
+} from './common';
+import { ErrorCode } from './errors';
+
+export const PROTOCOL_VERSION = 1;
+
+const event = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
+  z.strictObject({
+    v: z.literal(PROTOCOL_VERSION),
+    seq: z.int().nonnegative(),
+    at: EpochMs,
+    type: z.literal(type),
+    payload,
+  });
+const command = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
+  z.strictObject({
+    v: z.literal(PROTOCOL_VERSION),
+    commandId: Uuid,
+    type: z.literal(type),
+    payload,
+  });
+
+const LotId = Uuid;
+const FranchiseState = z.strictObject({
+  franchiseId: FranchiseId,
+  purse: Lakh,
+  squadSize: z.int().min(0).max(25),
+  overseas: z.int().min(0).max(8),
+  isBot: z.boolean(),
+});
+
+export const ServerEvent = z.discriminatedUnion('type', [
+  event(
+    'room.state',
+    z.strictObject({
+      leagueId: Uuid,
+      seasonNo: SeasonNo,
+      phase: SeasonPhase,
+      franchises: z.array(FranchiseState).max(10),
+      lot: z
+        .strictObject({
+          lotId: LotId,
+          player: PlayerSummary,
+          current: z.strictObject({ franchiseId: FranchiseId, amount: Lakh }).nullable(),
+          deadline: EpochMs,
+        })
+        .nullable(),
+    }),
+  ),
+  // arenaRecord: the player's record in this league; null until P5-02 fills it (empty in season 1).
+  event(
+    'lot.opened',
+    z.strictObject({
+      lotId: LotId,
+      player: PlayerSummary,
+      deadline: EpochMs,
+      arenaRecord: z.null(),
+    }),
+  ),
+  event(
+    'bid.placed',
+    z.strictObject({ lotId: LotId, franchiseId: FranchiseId, amount: Lakh, deadline: EpochMs }),
+  ),
+  event(
+    'bid.rejected',
+    z.strictObject({
+      commandId: Uuid,
+      code: ErrorCode,
+      current: z.strictObject({ amount: Lakh.nullable(), seq: z.int().nonnegative() }),
+    }),
+  ),
+  event('lot.going', z.strictObject({ lotId: LotId, stage: z.enum(['ONCE', 'TWICE']) })),
+  event(
+    'lot.sold',
+    z.strictObject({
+      lotId: LotId,
+      playerId: PlayerId,
+      franchiseId: FranchiseId,
+      price: Lakh,
+      source: ContractSource,
+    }),
+  ),
+  event('lot.unsold', z.strictObject({ lotId: LotId, playerId: PlayerId })),
+  event(
+    'rtm.offered',
+    z.strictObject({ lotId: LotId, playerId: PlayerId, price: Lakh, deadline: EpochMs }),
+  ),
+  event('rtm.decided', z.strictObject({ lotId: LotId, used: z.boolean() })),
+  event('auction.paused', z.strictObject({})),
+  event('auction.resumed', z.strictObject({})),
+  event('auction.finished', z.strictObject({ seasonNo: SeasonNo })),
+  event(
+    'retention.opened',
+    z.strictObject({
+      seasonNo: SeasonNo,
+      deadline: EpochMs,
+      maxRetentions: z.int().min(0).max(25),
+    }),
+  ),
+  // Count only: picks stay hidden until the window closes (README).
+  event('retention.submitted', z.strictObject({ count: z.int().min(0).max(10) })),
+  event('retention.closed', z.strictObject({})),
+  event(
+    'retention.revealed',
+    z.strictObject({
+      picks: z.array(
+        z.strictObject({
+          franchiseId: FranchiseId,
+          players: z.array(z.strictObject({ playerId: PlayerId, price: Lakh })).max(25),
+        }),
+      ),
+      rtmCards: z.array(
+        z.strictObject({ franchiseId: FranchiseId, cards: z.int().min(0).max(25) }),
+      ),
+    }),
+  ),
+  event(
+    'chat.message',
+    z.strictObject({
+      messageId: z.int().positive(),
+      userName: z.string().min(1).max(60),
+      body: z.string().min(1).max(300),
+      sentAt: EpochMs,
+    }),
+  ),
+  event('chat.deleted', z.strictObject({ messageId: z.int().positive() })),
+  event('error', z.strictObject({ code: ErrorCode, message: z.string().min(1).max(300) })),
+  event('pong', z.strictObject({ clientTime: EpochMs, serverTime: EpochMs })),
+]);
+export type ServerEvent = z.infer<typeof ServerEvent>;
+export const SERVER_EVENT_TYPES = ServerEvent.options.map((o) => o.shape.type.value);
+
+export const ClientCommand = z.discriminatedUnion('type', [
+  // seenSeq: the last event the client saw, so a stale click is refused with the new price.
+  command('bid', z.strictObject({ lotId: LotId, amount: Lakh, seenSeq: z.int().nonnegative() })),
+  command('rtm.decide', z.strictObject({ lotId: LotId, use: z.boolean() })),
+  command(
+    'retention.submit',
+    z.strictObject({
+      seasonNo: SeasonNo,
+      playerIds: z
+        .array(PlayerId)
+        .max(6)
+        .refine((ids) => new Set(ids).size === ids.length, 'a player can be picked once'),
+    }),
+  ),
+  command('chat.send', z.strictObject({ body: z.string().min(1).max(300) })),
+  command('ping', z.strictObject({ clientTime: EpochMs })),
+  command('resume', z.strictObject({ lastSeq: z.int().nonnegative() })),
+]);
+export type ClientCommand = z.infer<typeof ClientCommand>;
+export const CLIENT_COMMAND_TYPES = ClientCommand.options.map((o) => o.shape.type.value);

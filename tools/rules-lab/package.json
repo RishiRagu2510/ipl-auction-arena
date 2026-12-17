@@ -10,6 +10,7 @@
     "tune": "tsx scripts/tune.ts"
   },
   "dependencies": {
+    "@arena/contracts": "workspace:*",
     "@arena/rules": "workspace:*",
     "@arena/sim-engine": "workspace:*"
   }

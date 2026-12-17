@@ -1,0 +1,65 @@
+// Stable machine codes for every refused action (ROADMAP section 3). The rules codes must stay a
+// subset of this list; tools/rules-lab checks that at compile time.
+import { z } from 'zod';
+
+export const ERROR_CODES = [
+  // Money, squads and bids (@arena/rules)
+  'PURSE_EXCEEDED',
+  'ABOVE_MAX_BID',
+  'BELOW_BASE_PRICE',
+  'BASE_PRICE_TOO_LOW',
+  'SQUAD_FULL',
+  'SQUAD_TOO_SMALL',
+  'SQUAD_TOO_LARGE',
+  'OVERSEAS_LIMIT',
+  'TOO_MANY_OVERSEAS',
+  'DUPLICATE_PLAYER',
+  // Retention and RTM (@arena/rules)
+  'NOTHING_TO_RETAIN',
+  'TOO_MANY_RETENTIONS',
+  'TOO_MANY_CAPPED',
+  'TOO_MANY_UNCAPPED',
+  'RTM_NOT_ALLOWED',
+  'NO_RTM_CARDS',
+  'RETENTION_CLOSED',
+  // Live auction
+  'STALE_BID',
+  'NOT_NEXT_INCREMENT',
+  'LOT_CLOSED',
+  'AUCTION_PAUSED',
+  'ALREADY_HIGHEST_BIDDER',
+  // Leagues and rooms
+  'INVALID_ROOM_CODE_OR_PASSWORD',
+  'TOO_MANY_ATTEMPTS',
+  'LEAGUE_FULL',
+  'LEAGUE_LIMIT_REACHED',
+  'ALREADY_IN_LEAGUE',
+  'NOT_A_MEMBER',
+  'NOT_CREATOR',
+  'NOT_IN_ROOM',
+  'ALREADY_LIVE_ELSEWHERE',
+  // Accounts
+  'NOT_SIGNED_IN',
+  'AGE_NOT_CONFIRMED',
+  'TERMS_NOT_ACCEPTED',
+  'BANNED',
+  'FORBIDDEN',
+  // Chat
+  'MUTED',
+  'MESSAGE_TOO_LONG',
+  'RATE_LIMITED',
+  // Protocol and requests
+  'UNSUPPORTED_PROTOCOL_VERSION',
+  'VALIDATION_FAILED',
+  'NOT_FOUND',
+] as const;
+
+export const ErrorCode = z.enum(ERROR_CODES);
+export type ErrorCode = z.infer<typeof ErrorCode>;
+
+export const ApiError = z.object({
+  code: ErrorCode,
+  /** Plain words for the person; never secrets or other users' data. */
+  message: z.string().min(1).max(300),
+});
+export type ApiError = z.infer<typeof ApiError>;

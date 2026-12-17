@@ -1,0 +1,17 @@
+{
+  "name": "@arena/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared contracts: Zod schemas, error codes, versioned WebSocket messages and HTTP bodies, with their TypeScript types.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

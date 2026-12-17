@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0 complete, gate G0 passed (17 Dec 2026). Next: phase 1, P1-01 `shared/contracts`. P1-03 needs D5 (Google client, email key); P1-09 needs D1 (short squads). (Update this line after every task.)
+Phase 0 complete (G0 passed). Phase 1: P1-01 done (17 Dec 2026). Next: P1-02 database (needs PostgreSQL: Docker on the owner's Mac, or PGlite in tests). P1-03 needs D5; P1-09 needs D1. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
