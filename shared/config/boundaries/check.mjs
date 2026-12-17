@@ -175,6 +175,10 @@ const isTestFile = (pkgDir, file) => {
   return rel[0] === 'test' || rel[0] === 'tests' || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
 };
 
+/** Build tooling: files in a package's top-level scripts/ folder (docs/adr/0009). */
+const isToolingFile = (pkgDir, file) =>
+  path.relative(pkgDir, file).split(path.sep)[0] === 'scripts';
+
 const packageNameOf = (spec) => {
   const parts = spec.split('/');
   return spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
@@ -221,6 +225,7 @@ function checkSpec(pkg, file, spec, byName) {
   const bare = spec.startsWith('node:') ? spec.slice(5) : spec;
   if (spec.startsWith('node:') || BUILTINS.has(bare.split('/')[0])) {
     if (test) return null; // tests may read real data files (docs/adr/0004)
+    if (isToolingFile(pkg.dir, file)) return null; // build scripts run in Node (docs/adr/0009)
     if (
       pkg.zone === 'backend-module' ||
       pkg.zone === 'backend-server' ||
@@ -239,6 +244,7 @@ function checkSpec(pkg, file, spec, byName) {
   }
   // third-party package
   if (test && TEST_THIRD_PARTY.includes(name)) return null;
+  if (isToolingFile(pkg.dir, file) && !PURE.includes(pkg.name)) return null;
   if (PURE.includes(pkg.name)) return `${pkg.name} is pure and may not import ${name}`;
   if (pkg.name === '@arena/contracts' && !CONTRACTS_THIRD_PARTY.includes(name))
     return `@arena/contracts may import only ${CONTRACTS_THIRD_PARTY.join(', ')}`;

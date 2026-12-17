@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auction Arena · Simulator preview</title>
+<style>
+  :root { --bg:#0f1420; --panel:#171e2e; --line:#26304a; --ink:#e8ecf4; --muted:#93a0bd; --accent:#f5b83d; --good:#4cc38a; --bad:#ef6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:18px 24px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; letter-spacing:.3px; }
+  header .tag { color:var(--muted); font-size:12px; }
+  main { max-width:1200px; margin:0 auto; padding:20px 24px 60px; display:grid; gap:18px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .panel h2 { margin:0 0 12px; font-size:15px; color:var(--accent); font-weight:600; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px 18px; align-items:end; }
+  label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+  select, input { background:#0c111b; color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; min-width:120px; }
+  button { background:var(--accent); color:#1b1405; border:0; border-radius:6px; padding:8px 14px; font:600 13px system-ui,sans-serif; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--ink); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  .result { font-size:17px; font-weight:600; }
+  .result small { display:block; font-weight:400; color:var(--muted); font-size:12px; margin-top:2px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(460px,1fr)); gap:18px; }
+  .inn-head { display:flex; justify-content:space-between; align-items:baseline; padding-left:10px; border-left:5px solid var(--team,#888); margin-bottom:10px; }
+  .inn-head b { font-size:16px; } .inn-head span { font-size:18px; font-weight:700; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:right; padding:4px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  th:first-child, td:first-child, th.l, td.l { text-align:left; }
+  td.how { color:var(--muted); font-size:12px; white-space:normal; }
+  .note { color:var(--muted); font-size:12px; margin:8px 0 0; }
+  details { margin-top:10px; } summary { cursor:pointer; color:var(--muted); font-size:12px; }
+  .comm { max-height:340px; overflow:auto; font-size:12px; margin-top:6px; }
+  .comm div { padding:2px 0; border-bottom:1px dotted var(--line); }
+  .comm .w { color:var(--bad); font-weight:600; } .comm .b4 { color:var(--good); } .comm .b6 { color:var(--accent); font-weight:600; }
+  .xi { columns:2; font-size:13px; } .xi div { break-inside:avoid; padding:1px 0; }
+  .xi .role { color:var(--muted); font-size:11px; display:inline-block; width:38px; }
+  .ok { color:var(--good); } .off { color:var(--bad); }
+  .disclaimer { color:var(--muted); font-size:11px; text-align:center; padding:0 24px 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Auction Arena · Simulator preview</h1>
+  <span class="tag">Developer tool, not the game · v0 engine · every player rated 50 until the role values are approved</span>
+</header>
+<main id="app"></main>
+<p class="disclaimer">Unofficial. Not affiliated with or endorsed by the BCCI, the IPL or any franchise. Ball-by-ball base rates derived from Cricsheet data (ODC-By). Real league averages are shown only here, for developer calibration.</p>
+<!--DATA-->
+<!--SCRIPT-->
+</body>
+</html>

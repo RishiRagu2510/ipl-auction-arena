@@ -124,6 +124,20 @@ describe('checkBoundaries', () => {
     expect(messages(root)).toEqual(['@arena/rules may not import Node built-ins (node:fs)']);
   });
 
+  it('lets the build scripts of a package use Node and build tools, but not its source', () => {
+    const root = workspace({
+      'frontend/web/scripts/build.mjs':
+        "import { readFileSync } from 'node:fs';\nimport * as esbuild from 'esbuild';\n",
+      'frontend/web/src/main.ts': "import { readFileSync } from 'node:fs';\n",
+    });
+    expect(messages(root)).toEqual(['@arena/web may not import Node built-ins (node:fs)']);
+  });
+
+  it('still checks internal imports in build scripts', () => {
+    const root = workspace({ 'frontend/web/scripts/build.mjs': "import '@arena/auction';\n" });
+    expect(messages(root)).toEqual(['frontend may not import backend']);
+  });
+
   it('forbids Math.random, Date.now and new Date() in pure source but not in its tests', () => {
     const root = workspace({
       'shared/rules/src/index.ts':

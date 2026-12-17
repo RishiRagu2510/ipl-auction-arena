@@ -724,7 +724,8 @@ IPL/  (the project folder)
 │  ├─ tournament-ui/            # lineup builder, match center, tournament hub
 │  ├─ game-3d/                  # R3F scene, MatchRuntime, camera, animation, asset loaders
 │  ├─ ui/                       # design system: tokens, Tailwind preset, Radix wrappers
-│  └─ sdk/                      # API client, WebSocket client, ServerClock
+│  ├─ sdk/                      # API client, WebSocket client, ServerClock
+│  └─ sim-lab/                  # developer tool: simulator preview page, built into one HTML file (docs/adr/0009)
 ├─ shared/
 │  ├─ contracts/                # Zod schemas, WebSocket event types, error codes
 │  ├─ rules/                    # auction and season rules: increments, maxBid, retentions (pure)
