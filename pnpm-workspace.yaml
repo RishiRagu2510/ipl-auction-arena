@@ -5,3 +5,6 @@ packages:
   - "backend/modules/*"
   - "frontend/*"
   - "tools/*"
+# Install scripts: none are needed. esbuild's only checks its binary, which works without it (ADR 0009).
+allowBuilds:
+  esbuild: false

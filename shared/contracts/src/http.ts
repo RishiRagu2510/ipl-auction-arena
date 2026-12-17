@@ -37,9 +37,17 @@ export const ChangePasswordRequest = z.strictObject({ password: RoomPassword });
 export const RotateRoomCodeResponse = z.strictObject({ roomCode: RoomCode });
 export const ErrorResponse = z.strictObject({ error: ApiError });
 
+/** Completing sign-up (P1-03): the 18+ box and the terms version shown to the person. */
+export const CompleteProfileRequest = z.strictObject({
+  displayName: z.string().trim().min(1).max(60),
+  ageConfirmed: z.boolean(),
+  termsVersion: z.string().min(1).max(20),
+});
+
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
 export type CreateLeagueResponse = z.infer<typeof CreateLeagueResponse>;
 export type JoinLeagueRequest = z.infer<typeof JoinLeagueRequest>;
 export type JoinLeagueResponse = z.infer<typeof JoinLeagueResponse>;
 export type MyLeaguesResponse = z.infer<typeof MyLeaguesResponse>;
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
+export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;

@@ -5,6 +5,7 @@
 //   postgres://...        a PostgreSQL server (Docker Compose, staging, production)
 import { mkdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { type Dialect, PostgresDialect } from 'kysely';
 import pg from 'pg';
 
 export interface Db {
@@ -13,6 +14,8 @@ export interface Db {
   exec(text: string): Promise<void>;
   transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>;
   close(): Promise<void>;
+  /** A Kysely dialect over the same database, for libraries that need one (Better Auth). */
+  kyselyDialect(): Dialect;
 }
 
 type Q = <T>(text: string, params?: unknown[]) => Promise<{ rows: T[] }>;
@@ -26,7 +29,7 @@ export async function openDb(url: string): Promise<Db> {
     const wrap = (
       q: Q,
       exec: (t: string) => Promise<unknown>,
-    ): Omit<Db, 'transaction' | 'close'> => ({
+    ): Omit<Db, 'transaction' | 'close' | 'kyselyDialect'> => ({
       query: q,
       exec: async (t) => {
         await exec(t);
@@ -47,14 +50,20 @@ export async function openDb(url: string): Promise<Db> {
             ),
             transaction: () => Promise.reject(new Error('nested transactions are not supported')),
             close: () => Promise.resolve(),
+            kyselyDialect: () => {
+              throw new Error('open a dialect on the database, not inside a transaction');
+            },
           }),
         ),
       close: () => lite.close(),
+      kyselyDialect: () => pgliteDialect(lite),
     };
   }
   if (url.startsWith('postgres://') || url.startsWith('postgresql://')) {
     const pool = new pg.Pool({ connectionString: url });
-    const fromClient = (c: pg.PoolClient | pg.Pool): Omit<Db, 'transaction' | 'close'> => ({
+    const fromClient = (
+      c: pg.PoolClient | pg.Pool,
+    ): Omit<Db, 'transaction' | 'close' | 'kyselyDialect'> => ({
       query: (t, p) => c.query(t, p) as never,
       exec: async (t) => {
         await c.query(t);
@@ -70,6 +79,9 @@ export async function openDb(url: string): Promise<Db> {
             ...fromClient(c),
             transaction: () => Promise.reject(new Error('nested transactions are not supported')),
             close: () => Promise.resolve(),
+            kyselyDialect: () => {
+              throw new Error('open a dialect on the database, not inside a transaction');
+            },
           });
           await c.query('COMMIT');
           return out;
@@ -81,7 +93,26 @@ export async function openDb(url: string): Promise<Db> {
         }
       },
       close: () => pool.end(),
+      kyselyDialect: () => new PostgresDialect({ pool }),
     };
   }
   throw new Error('DATABASE_URL must start with pglite: or postgres://');
+}
+
+/**
+ * Kysely's PostgreSQL dialect over PGlite (docs/adr/0016): the dialect only needs a pool whose
+ * clients run a query and return rows. PGlite is one connection; Kysely's transactions run on it
+ * one at a time. Written here instead of the unmaintained kysely-pglite package.
+ */
+function pgliteDialect(lite: PGlite): Dialect {
+  const client = {
+    query: async (text: string, params?: unknown[]) => {
+      const r = await lite.query(text, params as never);
+      return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length, command: '' };
+    },
+    release: () => {},
+  };
+  return new PostgresDialect({
+    pool: { connect: async () => client, end: async () => {} } as never,
+  });
 }

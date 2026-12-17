@@ -4,3 +4,5 @@ export const MIGRATIONS = {
   module: 'league',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
+export type { SqlClient } from './accounts';
+export { onAccountDeleted } from './accounts';

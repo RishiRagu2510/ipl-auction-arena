@@ -38,7 +38,9 @@ const nextRoomCode = () => {
   return code;
 };
 async function testLeague(kind: 'MEGA' | 'MINI' = 'MINI') {
-  const owner = await one<{ id: string }>('INSERT INTO identity.users DEFAULT VALUES RETURNING id');
+  const owner = await one<{ id: string }>(
+    "INSERT INTO identity.users (email) VALUES (gen_random_uuid() || '@example.test') RETURNING id",
+  );
   const league = await one<{ id: string }>(
     `INSERT INTO league.leagues (name, owner_id, room_code, join_password_hash) VALUES ('Test league', $1, $2, 'test-hash') RETURNING id`,
     [owner.id, nextRoomCode()],
@@ -63,6 +65,7 @@ describe('migrations', () => {
     const ran = await migrate(db);
     expect(ran).toEqual([
       'identity/0001_identity.sql',
+      'identity/0002_sign_in.sql',
       'catalog/0001_catalog.sql',
       'league/0001_league.sql',
       'auction/0001_auction.sql',
@@ -229,7 +232,7 @@ describe('README constraint checks', () => {
 
   it('a room code with a look-alike character is refused', async () => {
     const owner = await one<{ id: string }>(
-      'INSERT INTO identity.users DEFAULT VALUES RETURNING id',
+      "INSERT INTO identity.users (email) VALUES (gen_random_uuid() || '@example.test') RETURNING id",
     );
     expect(
       await fails(() =>
@@ -271,7 +274,7 @@ describe('README constraint checks', () => {
 
   it('a profile without the 18+ confirmation is refused', async () => {
     const user = await one<{ id: string }>(
-      'INSERT INTO identity.users DEFAULT VALUES RETURNING id',
+      "INSERT INTO identity.users (email) VALUES (gen_random_uuid() || '@example.test') RETURNING id",
     );
     expect(
       await fails(() =>

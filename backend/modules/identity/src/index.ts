@@ -4,3 +4,19 @@ export const MIGRATIONS = {
   module: 'identity',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
+export type { Auth, AuthConfig } from './auth';
+export { createAuth, missingSignInSchema } from './auth';
+export type { EmailSender } from './email';
+export { consoleEmailSender } from './email';
+export type { AccountState } from './profile';
+export {
+  accountState,
+  completeProfile,
+  deleteIdentity,
+  displayName,
+  FORMER_OWNER,
+  IdentityError,
+  requirePlayer,
+  TERMS_VERSION,
+} from './profile';
+export type { SqlClient } from './sql';

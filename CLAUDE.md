@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0 complete (G0 passed). Phase 1: P1-01 and P1-02 done (17 Dec 2026). Next: P1-03 identity, which needs D5 (Google sign-in client and email provider key) from the owner. P1-09 needs D1. (Update this line after every task.)
+Phase 0 complete (G0 passed). Phase 1: P1-01, P1-02 and P1-03 done (17 Dec 2026; P1-03 without real keys, D5 still open). Next: P1-04 league module. P1-09 needs D1. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
