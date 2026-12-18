@@ -1,6 +1,6 @@
 // The auction engine (ROADMAP P1-07 "done when": 10,000 pairs of bids 20 ms apart give exactly one
 // winner each, and killing a worker loses no accepted bid). Real Valkey, a real PostgreSQL with the
-// real 295-player pool. Users are throwaway accounts on the reserved example.test domain.
+// real player pool (data/input/players.csv). Users are throwaway accounts on the reserved example.test domain.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AuctionEngine, LedgerWriter } from '@arena/auction';
 import { auctionPool } from '@arena/catalog';
@@ -384,16 +384,28 @@ describe('the ledger', () => {
   it('acknowledges and deletes each entry in one transaction, so a crash cannot strand it', async () => {
     // Found by the kill test: a worker that died between XACK and XDEL left an acknowledged entry
     // that no worker would ever claim, so the ledger never emptied. Both now go in one MULTI.
+    // The writer's own Valkey calls are recorded (MONITOR would also see other tests' traffic).
     const key = `${prefix}:ledger-multi`;
-    const monitor = await valkey.monitor();
-    const seen: string[][] = [];
-    monitor.on('monitor', (_time: string, args: string[]) => {
-      if (args.some((a) => a === key) || ['multi', 'exec'].includes(String(args[0]).toLowerCase()))
-        seen.push(args.map((a) => String(a).toLowerCase()));
-    });
     const conn = valkey.duplicate();
     await conn.connect();
-    const writer = new LedgerWriter(conn, db, key, 'multi-test', 1000);
+    const calls: string[] = [];
+    const record = <T extends object>(target: T, label: string): T =>
+      new Proxy(target, {
+        get(t, prop, receiver) {
+          const v = Reflect.get(t, prop, receiver);
+          if (typeof v !== 'function') return v;
+          return (...args: unknown[]) => {
+            if (['xack', 'xdel', 'exec', 'multi'].includes(String(prop)))
+              calls.push(`${label}${String(prop)}`);
+            const out = (v as (...a: unknown[]) => unknown).apply(t, args);
+            // Calls on the MULTI pipeline are recorded too; the chain keeps returning the pipeline.
+            return prop === 'multi' || (label === 'multi.' && out === t)
+              ? record(out as object, 'multi.')
+              : out;
+          };
+        },
+      });
+    const writer = new LedgerWriter(record(conn, ''), db, key, 'multi-test', 1000);
     await writer.start();
     // A real entry kind that is safe on any database: marking a room finished (no such room here).
     await valkey.xadd(
@@ -410,11 +422,7 @@ describe('the ledger', () => {
     );
     await waitFor(async () => ((await valkey.xlen(key)) as number) === 0, 5000);
     await writer.stop();
-    monitor.disconnect();
-    const names = seen.map((a) => a[0]);
-    const ack = names.indexOf('xack');
-    expect(ack).toBeGreaterThan(0);
-    expect(names.slice(ack - 1, ack + 3)).toEqual(['multi', 'xack', 'xdel', 'exec']);
+    expect(calls).toEqual(['multi', 'multi.xack', 'multi.xdel', 'multi.exec']);
     await valkey.del(key);
   });
 
@@ -518,7 +526,8 @@ describe('the accelerated round (P1-09)', () => {
     await valkey.zrem(engine.dueKey, leagueId);
     const firstUnsold: string[] = [];
     let sold = 0;
-    for (let i = 1; i <= 295; i++) {
+    const total = (await auctionPool(db)).length; // the real pool (players.csv)
+    for (let i = 1; i <= total; i++) {
       await step(leagueId);
       const s = await st(leagueId);
       expect(s.between).toBe('0');
@@ -539,7 +548,7 @@ describe('the accelerated round (P1-09)', () => {
     expect(end).toEqual(['closed', 'accelerated']);
     const evs = await roomEvents(leagueId);
     expect(evs.filter((e) => e.type === 'auction.accelerated').map((e) => e.payload)).toEqual([
-      { lots: 295 - sold },
+      { lots: total - sold },
     ]);
 
     const again: string[] = [];
@@ -571,14 +580,14 @@ describe('the accelerated round (P1-09)', () => {
     // PostgreSQL: a second lot per re-offered player, numbered after the main sets.
     for (let i = 0; i < 100; i++) {
       const rows = await lotsOf(leagueId);
-      if (rows.length === 295 + firstUnsold.length && rows.every((r) => r.status !== 'PENDING'))
+      if (rows.length === total + firstUnsold.length && rows.every((r) => r.status !== 'PENDING'))
         break;
       await new Promise((r) => setTimeout(r, 100));
     }
     const rows = await lotsOf(leagueId);
     const round2 = rows.filter((r) => r.round === 2);
     expect(round2.map((r) => r.player_id)).toEqual(firstUnsold);
-    expect(round2[0]?.lot_no).toBe(296);
+    expect(round2[0]?.lot_no).toBe(total + 1);
     expect(new Set(round2.map((r) => r.lot_id))).toEqual(secondLots);
     expect(round2.map((r) => r.status)).toEqual([
       'SOLD',
@@ -604,7 +613,8 @@ describe('the accelerated round (P1-09)', () => {
     await engine.pause(leagueId);
     await valkey.hset(`${prefix}:auc:${leagueId}:state`, 'status', 'RUNNING');
     let last: string[] = [];
-    for (let i = 0; i < 400 && !last.includes('finished'); i++) {
+    const total = (await auctionPool(db)).length;
+    for (let i = 0; i < total + 10 && !last.includes('finished'); i++) {
       last = await step(leagueId);
       await valkey.zrem(engine.dueKey, leagueId);
     }

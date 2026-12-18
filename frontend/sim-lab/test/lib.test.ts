@@ -19,8 +19,8 @@ const RATES = JSON.parse(read('out/base-rates.json'));
 const ROLES = JSON.parse(read('out/role-ratings-v1.json')).roles;
 
 describe('data files', () => {
-  it('reads the 295 real players and the 10 real teams', () => {
-    expect(POOL).toHaveLength(295);
+  it('reads the 463 real players and the 10 real teams', () => {
+    expect(POOL).toHaveLength(463);
     expect(TEAMS.map((t) => t.code)).toEqual([
       'CSK',
       'DC',
@@ -33,7 +33,7 @@ describe('data files', () => {
       'RCB',
       'SRH',
     ]);
-    expect(POOL.find((p) => p.playerId === 283)).toMatchObject({
+    expect(POOL.find((p) => p.playerId === 1)).toMatchObject({
       name: 'Mayank Agarwal',
       role: 'BAT',
       isOverseas: false,

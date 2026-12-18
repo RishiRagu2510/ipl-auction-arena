@@ -1,7 +1,4 @@
-import csv
-
 import pytest
-from conftest import PLAYERS
 
 from arena_data.ingest.auction_list import bowling_kind, convert, read_auction_list, to_player
 
@@ -74,8 +71,8 @@ def test_uncapped_overseas_player(auction_list) -> None:
     assert (p["is_capped"], p["is_overseas"]) == ("N", "Y")
 
 
-def test_committed_players_csv_matches_a_fresh_conversion(auction_list) -> None:
+def test_the_original_list_still_converts_cleanly(auction_list) -> None:
+    # players.csv now comes from the updated list (test_selected_list.py); this list stays readable.
     players, errors = convert(auction_list)
     assert errors == []
-    with PLAYERS.open(newline="", encoding="utf-8") as f:
-        assert list(csv.DictReader(f)) == players
+    assert len(players) == 295

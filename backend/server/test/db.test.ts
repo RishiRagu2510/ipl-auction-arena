@@ -102,15 +102,15 @@ describe('migrations', () => {
 });
 
 describe('seed of the real data', () => {
-  it('loads the 10 franchises, 295 players, approved role ratings and base rates, and can run again', async () => {
+  it('loads the 10 franchises, 463 players, approved role ratings and base rates, and can run again', async () => {
     const first = await seedCatalog(db);
     const again = await seedCatalog(db);
     expect(again).toEqual(first);
-    expect(first).toMatchObject({ franchises: 10, players: 295, roleRatingsVersion: 'v1' });
-    expect(await one('SELECT count(*)::int AS n FROM catalog.players')).toEqual({ n: 295 });
+    expect(first).toMatchObject({ franchises: 10, players: 463, roleRatingsVersion: 'v1' });
+    expect(await one('SELECT count(*)::int AS n FROM catalog.players')).toEqual({ n: 463 });
     expect(
       await one(
-        `SELECT name, role, base_price_lakh, is_overseas FROM catalog.players WHERE id = 294`,
+        `SELECT name, role, base_price_lakh, is_overseas FROM catalog.players WHERE id = 2`,
       ),
     ).toEqual({
       name: 'Devon Conway',
@@ -133,7 +133,7 @@ describe('seed of the real data', () => {
 
   it('matches the files it read', () => {
     const f = readSeedFiles();
-    expect(f.players.filter((p) => p.isOverseas)).toHaveLength(81);
+    expect(f.players.filter((p) => p.isOverseas)).toHaveLength(132);
     expect(f.teams.map((t) => t.shortCode)).toEqual([
       'CSK',
       'DC',
@@ -165,6 +165,17 @@ describe('seed of the real data', () => {
         db.query('UPDATE catalog.players SET bowling_style = NULL WHERE id = $1', [ar.id]),
       ),
     ).toMatch(/check/i);
+  });
+
+  it('refuses to reseed over a catalog whose player IDs mean other players (renumbered list)', async () => {
+    // A catalog from an older list: player 3 was another real player (Karun Nair was #4 then).
+    const three = await one<{ name: string }>('SELECT name FROM catalog.players WHERE id = 3');
+    const four = await one<{ name: string }>('SELECT name FROM catalog.players WHERE id = 4');
+    await db.query('UPDATE catalog.players SET name = $1 WHERE id = 3', [four.name]);
+    expect(await fails(() => seedCatalog(db))).toMatch(/player IDs changed.*reset the database/s);
+    expect(await one('SELECT name FROM catalog.players WHERE id = 3')).toEqual({ name: four.name });
+    await db.query('UPDATE catalog.players SET name = $1 WHERE id = 3', [three.name]);
+    await seedCatalog(db); // the same list again is fine
   });
 });
 

@@ -938,7 +938,7 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 | `reserve_players.csv` | `player_id` (100001 upward), `player_name`, `country` (India), `is_overseas` (N), `is_capped` (N), `role`, `bowling_style`, `batting_hand`, `domestic_team`, `source`, `base_price_lakh` (30); at least 60 real uncapped Indian domestic players, none in the auction list or a current IPL squad. Full rules: `docs/data/reserve-players.md` | Completing squads still below 18 after the auction (decision D1) |
 | `yearly_entrants.csv` | The same columns |
 
-`players.csv` is **generated** from the official auction list the owner supplies (`data/raw/`, kept out of git) by `uv run python -m arena_data.ingest.auction_list`; the mapping is in `docs/adr/0003`. The list of 16 December 2026 gives 295 players in 40 sets. Dates of birth, caps and other real statistics in that list are never written out.
+`players.csv` is **generated** from the official auction list the owner supplies (`data/raw/`, kept out of git); the mapping is in `docs/adr/0003`. Since 18 December 2026 it comes from the updated list (515 entries) through `uv run python -m arena_data.ingest.selected_list`, with the owner's decisions in `docs/adr/0030`. Second listings of the same player are dropped (the first is kept), players missing a batting hand or pace/spin are left out until known, and owner-approved corrections are applied from `data/input/list_corrections.csv`. The result is 463 players in 40 sets, and `docs/data/players-2027-report.md` lists every drop, omission and correction. (The 16 December list gave 295 players; its reader, `arena_data.ingest.auction_list`, is kept.) Dates of birth, caps and other real statistics are never written out.
  New players added to the pool each year, updated before each new season |
 
 ---
@@ -962,7 +962,7 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 | Hosting | **Deferred.** DigitalOcean Bangalore stays the working default. |
 | Licence | **Deferred:** you will decide later, once the app's shape is clearer. Open source or closed is undecided. |
 | Project name | **Deferred:** you will decide later. "AUCTION ARENA" is a working name and needs a trademark search before launch. |
-| Season 1 pool | **Decided:** the 2027 pool plus every player in the current IPL squads, from your data file. **For now** (17 December 2026) the pool is the 295 players of the official 2027 auction list; current-squad players are added when you supply them. Size is likely 500 or more. Every row has an auction set and a base price. |
+| Season 1 pool | **Decided:** the 2027 pool plus every player in the current IPL squads, from your data file. **For now** (18 December 2026) the pool is the 463 players of the updated official 2027 auction list; current-squad players are added when you supply them. Size is likely 500 or more. Every row has an auction set and a base price. |
 | Bid timer | **Decided:** 10 seconds by default, reset on every bid, host can change it. |
 | Live play | **Decided and confirmed:** live sessions in a room, with pause and resume. Async play over days is not a goal. |
 | Short squad after the auction | **Decided (17 December 2026): (A).** Real unsold players are used first; any places still empty are filled from a reserve list of real uncapped Indian domestic players that the owner supplies (`data/input/reserve_players.csv`, format in `docs/data/reserve-players.md`). No players are generated. |

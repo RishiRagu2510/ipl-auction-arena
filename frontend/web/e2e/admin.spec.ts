@@ -92,7 +92,7 @@ test('the admin page: reports, a ban, an import and a player', async ({
   await owner.getByRole('tab', { name: 'Import' }).click();
   await owner.getByTestId('import-file').setInputFiles(PLAYERS_CSV);
   await expect(owner.getByTestId('import-summary')).toContainText('0 errors');
-  await expect(owner.getByTestId('import-summary')).toContainText('295 rows in the file');
+  await expect(owner.getByTestId('import-summary')).toContainText('463 rows in the file');
   await owner.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(owner.getByTestId('import-done')).toContainText('players.csv applied.');
 
@@ -102,7 +102,7 @@ test('the admin page: reports, a ban, an import and a player', async ({
   await owner.getByRole('button', { name: 'Search' }).click();
   const karun = owner.getByTestId('player-results').getByRole('listitem').first();
   await karun.getByRole('button', { name: /^Hide/ }).click();
-  await expect(karun).toContainText('Shown as "Player 4" · hidden from future pools');
+  await expect(karun).toContainText('Shown as "Player 3" · hidden from future pools');
   await karun.getByRole('button', { name: 'Restore' }).click();
   await expect(karun).toContainText('Shown as "Karun Nair"');
 

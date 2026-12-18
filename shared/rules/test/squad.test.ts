@@ -17,9 +17,9 @@ const INDIAN = REAL_PLAYERS.filter((p) => !p.isOverseas);
 const OVERSEAS = REAL_PLAYERS.filter((p) => p.isOverseas);
 
 describe('the real pool', () => {
-  it('is the 295 players of the official list, all at ₹30L or more', () => {
-    expect(REAL_PLAYERS).toHaveLength(295);
-    expect(OVERSEAS).toHaveLength(81);
+  it('is the 463 players of the updated official list, all at ₹30L or more', () => {
+    expect(REAL_PLAYERS).toHaveLength(463);
+    expect(OVERSEAS).toHaveLength(132);
     expect(REAL_PLAYERS.every((p) => Number.isInteger(p.basePrice) && p.basePrice >= 30)).toBe(
       true,
     );

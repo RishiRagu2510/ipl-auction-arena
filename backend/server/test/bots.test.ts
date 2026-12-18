@@ -1,7 +1,8 @@
 // Bots (ROADMAP P1-08 "done when": an auction with 1 human and 9 bots completes). The whole real
-// 295-player auction runs on a fast test clock; bots use the phase-0 policy from @arena/rules.
+// real player pool (data/input/players.csv) is auctioned on a fast test clock; bots use the phase-0 policy from @arena/rules.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AuctionEngine } from '@arena/auction';
+import { auctionPool } from '@arena/catalog';
 import { ServerEvent } from '@arena/contracts';
 import { createLeague, joinLeague, leaveLeague } from '@arena/league';
 import { nextBid } from '@arena/rules';
@@ -117,9 +118,10 @@ describe('an auction with 1 human and 9 bots (P1-08 "done when")', () => {
     expect(evs.at(-1)?.type).toBe('auction.finished');
     for (const e of evs) expect(ServerEvent.safeParse(e).success).toBe(true);
     const s = await st(leagueId);
+    const total = (await auctionPool(db)).length;
     // Every player came up; the unsold ones once more in the accelerated round (P1-09).
     expect(Number(s.lot)).toBe(Number(s.total));
-    expect(Number(s.total)).toBeGreaterThan(295);
+    expect(Number(s.total)).toBeGreaterThan(total);
 
     // Every bid for the human's franchise was the human's own.
     // The full record is in PostgreSQL once the ledger has caught up.
@@ -133,7 +135,7 @@ describe('an auction with 1 human and 9 bots (P1-08 "done when")', () => {
     for (let i = 0; i < 100 && (await lotStatus()).some((r) => r.status.endsWith('PENDING')); i++)
       await new Promise((r) => setTimeout(r, 100));
     const byStatus = Object.fromEntries((await lotStatus()).map((r) => [r.status, r.n]));
-    expect((byStatus['1SOLD'] ?? 0) + (byStatus['1UNSOLD'] ?? 0)).toBe(295);
+    expect((byStatus['1SOLD'] ?? 0) + (byStatus['1UNSOLD'] ?? 0)).toBe(total);
     expect((byStatus['2SOLD'] ?? 0) + (byStatus['2UNSOLD'] ?? 0)).toBe(byStatus['1UNSOLD'] ?? 0);
     expect(byStatus['1PENDING'] ?? byStatus['2PENDING'] ?? 0).toBe(0);
     const soldCount = (byStatus['1SOLD'] ?? 0) + (byStatus['2SOLD'] ?? 0);
@@ -152,7 +154,7 @@ describe('an auction with 1 human and 9 bots (P1-08 "done when")', () => {
     }
     const botSpend = [1, 2, 3, 5, 6, 7, 8, 9, 10].map((f) => 12000 - Number(fr[`purse:${f}`]));
     console.log(
-      `[bots] sold ${soldCount}/295; bot squads ${[1, 2, 3, 5, 6, 7, 8, 9, 10].map((f) => fr[`squad:${f}`]).join(',')}; ` +
+      `[bots] sold ${soldCount}/${total}; bot squads ${[1, 2, 3, 5, 6, 7, 8, 9, 10].map((f) => fr[`squad:${f}`]).join(',')}; ` +
         `bot spend ${Math.min(...botSpend)}-${Math.max(...botSpend)} lakh; human squad ${fr['squad:4']}`,
     );
     expect(soldCount).toBeGreaterThan(150); // bots buy most of the pool

@@ -66,6 +66,21 @@ export function readSeedFiles() {
 export async function seedCatalog(db: SqlClient): Promise<SeedSummary> {
   const f = readSeedFiles();
   await db.transaction(async (tx) => {
+    // A player ID must keep meaning the same player: squads and auctions refer to it. If the
+    // list was renumbered (the updated 2027 list, 18 December 2026), stop rather than silently
+    // turn one player into another in existing leagues.
+    const existing = await tx.query<{ id: string; name: string }>(
+      'SELECT id, name FROM catalog.players WHERE id = ANY($1::bigint[])',
+      [f.players.map((p) => p.playerId)],
+    );
+    const fileName = new Map(f.players.map((p) => [p.playerId, p.name]));
+    const moved = existing.rows.filter((r) => fileName.get(Number(r.id)) !== r.name);
+    if (moved.length)
+      throw new Error(
+        `player IDs changed: ${moved.length} ID(s) now name other players (e.g. ${moved[0]?.id}: ` +
+          `${moved[0]?.name} -> ${fileName.get(Number(moved[0]?.id))}). The data file was ` +
+          'renumbered; reset the database before seeding (docs/adr/0030-updated-auction-list.md).',
+      );
     for (const t of f.teams) {
       await tx.query(
         `INSERT INTO catalog.franchises (id, team_name, short_code, primary_colour, secondary_colour) VALUES ($1,$2,$3,$4,$5)
