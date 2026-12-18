@@ -20,6 +20,12 @@ export interface AuctionSetup {
   lotsClosed: number;
   /** The season's seed (lot order, bot appetites). */
   seed: number;
+  /** League setting: offer unsold players once more after the main sets. */
+  accelerated: boolean;
+  /** 1 main sets, 2 accelerated round (when rebuilding). */
+  round: 1 | 2;
+  /** Main-round lot numbers that went unsold so far (when rebuilding in round 1). */
+  unsoldLots: number[];
   franchises: {
     franchiseId: number;
     purse: number;
@@ -28,8 +34,8 @@ export interface AuctionSetup {
     isBot: boolean;
     players: number[];
   }[];
-  /** Every lot in order, closed ones included. */
-  lots: { lotId: string; player: PlayerSummary }[];
+  /** Every lot in order, closed ones included. accId: the lot id for the accelerated round ('' in it). */
+  lots: { lotId: string; accId: string; player: PlayerSummary }[];
 }
 
 export interface BidCommand {
@@ -121,6 +127,7 @@ export class AuctionEngine {
       `${k}:bots`,
       `${k}:handover`,
       this.botDueKey,
+      `${k}:unsold`,
     ];
   }
 
@@ -144,7 +151,8 @@ export class AuctionEngine {
 
   /** Starts (or rebuilds) a room's auction; the first lot opens on the next tick. */
   async init(leagueId: string, s: AuctionSetup): Promise<'started' | 'exists'> {
-    for (const l of s.lots) if (l.lotId.includes('|')) throw new Error('bad lot id');
+    for (const l of s.lots)
+      if (l.lotId.includes('|') || l.accId.includes('|')) throw new Error('bad lot id');
     const fr = s.franchises.flatMap((f) => [
       f.franchiseId,
       f.purse,
@@ -156,6 +164,7 @@ export class AuctionEngine {
     const lots = s.lots.map((l) =>
       [
         l.lotId,
+        l.accId,
         l.player.playerId,
         l.player.basePrice,
         l.player.isOverseas ? 1 : 0,
@@ -173,6 +182,9 @@ export class AuctionEngine {
       s.gapMs,
       s.lotsClosed,
       s.seed,
+      s.accelerated ? 1 : 0,
+      s.round,
+      s.unsoldLots.join(','),
       s.franchises.length,
       ...fr,
       ...lots,
@@ -275,7 +287,7 @@ export class AuctionEngine {
     if (!cached) {
       const players = new Map<number, PlayerSummary>();
       for (const e of await this.valkey.lrange(LOTS, 0, -1)) {
-        const p = JSON.parse(e.split('|').slice(5).join('|')) as PlayerSummary;
+        const p = JSON.parse(e.split('|').slice(6).join('|')) as PlayerSummary;
         players.set(p.playerId, p);
       }
       const total = [...players.values()].reduce((t, p) => t + p.basePrice, 0);
@@ -341,7 +353,7 @@ export class AuctionEngine {
       const leader = Number(st.leader);
       lot = {
         lotId: st.lotId as string,
-        player: JSON.parse(entry.split('|').slice(5).join('|')) as PlayerSummary,
+        player: JSON.parse(entry.split('|').slice(6).join('|')) as PlayerSummary,
         current: leader > 0 ? { franchiseId: leader, amount: Number(st.price) } : null,
         deadline: st.status === 'PAUSED' ? Date.now() + Number(st.remaining) : Number(st.deadline),
       };

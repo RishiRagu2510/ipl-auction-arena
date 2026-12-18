@@ -10,6 +10,7 @@ export interface AuctionSettings {
   purse: number;
   bidTimerSeconds: number;
   lotGapSeconds: number;
+  acceleratedRound: boolean;
 }
 
 /** The league's latest season and the settings its auction runs with. */
@@ -26,8 +27,9 @@ export async function auctionSettings(
     purse: number;
     bid_timer_seconds: number;
     lot_gap_seconds: number;
+    accelerated_round: boolean;
   }>(
-    `SELECT l.owner_id, s.id AS season_id, s.season_no, s.kind, s.status, s.purse, l.bid_timer_seconds, l.lot_gap_seconds
+    `SELECT l.owner_id, s.id AS season_id, s.season_no, s.kind, s.status, s.purse, l.bid_timer_seconds, l.lot_gap_seconds, l.accelerated_round
        FROM league.leagues l
        JOIN LATERAL (SELECT * FROM league.seasons WHERE league_id = l.id ORDER BY season_no DESC LIMIT 1) s ON true
       WHERE l.id = $1`,
@@ -44,6 +46,7 @@ export async function auctionSettings(
         purse: r.purse,
         bidTimerSeconds: r.bid_timer_seconds,
         lotGapSeconds: r.lot_gap_seconds,
+        acceleratedRound: r.accelerated_round,
       }
     : null;
 }

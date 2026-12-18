@@ -48,6 +48,11 @@ async function setupFromDb(
     gapMs: timing?.gapMs ?? settings.lotGapSeconds * 1000,
     lotsClosed: lotsClosed === -1 ? record.lots.length : lotsClosed,
     seed: record.seed,
+    accelerated: settings.acceleratedRound,
+    round: record.lots.some((l) => l.round === 2) ? 2 : 1,
+    unsoldLots: record.lots.some((l) => l.round === 2)
+      ? []
+      : record.lots.filter((l) => l.round === 1 && l.status === 'UNSOLD').map((l) => l.lotNo),
     franchises: roster.franchises.map((f) => {
       const won = record.lots.filter((l) => l.status === 'SOLD' && l.franchiseId === f.franchiseId);
       const players = [...f.players.map((p) => p.playerId), ...won.map((l) => l.playerId)];
@@ -66,7 +71,10 @@ async function setupFromDb(
     lots: record.lots.map((l) => {
       const player = summaries.get(l.playerId);
       if (!player) throw new Error(`player ${l.playerId} is no longer in the catalog`);
-      return { lotId: l.lotId, player };
+      // A main lot's id for the accelerated round: its round-2 lot if already made, else a new one.
+      const second = record.lots.find((x) => x.round === 2 && x.playerId === l.playerId);
+      const accId = l.round === 2 ? '' : (second?.lotId ?? randomUUID());
+      return { lotId: l.lotId, accId, player };
     }),
   };
 }
@@ -97,6 +105,7 @@ export async function startAuction(
       seed,
       bidTimerSeconds: s.bidTimerSeconds,
       lotGapSeconds: s.lotGapSeconds,
+      acceleratedRound: s.acceleratedRound,
       purse: s.purse,
       minSquad: AUCTION_DEFAULTS.minSquad,
       maxSquad: AUCTION_DEFAULTS.maxSquad,

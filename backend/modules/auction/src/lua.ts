@@ -4,14 +4,17 @@
 //
 // KEYS: 1 state hash, 2 lots list, 3 franchises hash, 4 room stream, 5 room seq, 6 due zset,
 //       7 ledger stream, 8 players won (hash: franchise -> ids), 9 bot franchises (set),
-//       10 hand-overs waiting for the next lot (hash: franchise -> human|bot), 11 bot turns (zset)
-//       (12 for BID: the command's cached answer)
+//       10 hand-overs waiting for the next lot (hash: franchise -> human|bot), 11 bot turns (zset),
+//       12 main-round lots that went unsold (list, for the accelerated round)
+//       (13 for BID: the command's cached answer)
+// A lot entry is lotId|accelerated lotId|playerId|base|overseas|role|summary JSON; the second id
+// is used if the player comes up again in the accelerated round (empty in that round).
 // ARGV: 1 league id, 2 room stream length kept, then the script's own arguments.
 // Clock: Valkey's own TIME, the one clock every process agrees on.
 
 const PRELUDE = `
 local S, LOTS, FR, STREAM, SEQ, DUE, LEDGER = KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5], KEYS[6], KEYS[7]
-local WON, BOTS, HANDOVER, BOTDUE = KEYS[8], KEYS[9], KEYS[10], KEYS[11]
+local WON, BOTS, HANDOVER, BOTDUE, UNSOLD = KEYS[8], KEYS[9], KEYS[10], KEYS[11], KEYS[12]
 local LEAGUE, KEEP = ARGV[1], ARGV[2]
 local t = redis.call('TIME')
 local NOW = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
@@ -39,9 +42,11 @@ local function nextAction(deadline, stage, timerMs)
   if stage <= 1 then return deadline - 3000 end
   return deadline
 end
+local function parseLot(e)
+  return string.match(e, '^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$')
+end
 local function lotEntry(n)
-  local e = redis.call('LINDEX', LOTS, n - 1)
-  local lotId, playerId, base, os, role, summary = string.match(e, '^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$')
+  local lotId, accId, playerId, base, os, role, summary = parseLot(redis.call('LINDEX', LOTS, n - 1))
   return lotId, playerId, base, os, summary
 end
 -- Bots take their turn after a pause the caller drew (random 1 to 2 s; owner decision).
@@ -51,22 +56,24 @@ end
 `;
 
 /**
- * ARGV 3..: seasonNo, roomId, timerMs, gapMs, lotsClosed, seed, franchise count,
+ * ARGV 3..: seasonNo, roomId, timerMs, gapMs, lotsClosed, seed, accelerated round on (1/0), round,
+ * main-round unsold lots so far (comma list), franchise count,
  * (id, purse, squad, overseas, isBot, players won as a comma list)..., lot entries...
  */
 export const INIT = `${PRELUDE}
 if redis.call('EXISTS', S) == 1 then return 'exists' end
-local nFr = tonumber(ARGV[9])
+local nFr = tonumber(ARGV[12])
 for i = 0, nFr - 1 do
-  local b = 10 + i * 6
+  local b = 13 + i * 6
   redis.call('HSET', FR, 'purse:' .. ARGV[b], ARGV[b + 1], 'squad:' .. ARGV[b], ARGV[b + 2], 'os:' .. ARGV[b], ARGV[b + 3])
   if ARGV[b + 4] == '1' then redis.call('SADD', BOTS, ARGV[b]) end
   if ARGV[b + 5] ~= '' then redis.call('HSET', WON, ARGV[b], ARGV[b + 5]) end
 end
-local first = 10 + nFr * 6
+local first = 13 + nFr * 6
+for lot in string.gmatch(ARGV[11], '[^,]+') do redis.call('RPUSH', UNSOLD, lot) end
 for i = first, #ARGV do redis.call('RPUSH', LOTS, ARGV[i]) end
 redis.call('HSET', S, 'status', 'RUNNING', 'seasonNo', ARGV[3], 'roomId', ARGV[4], 'timerMs', ARGV[5], 'gapMs', ARGV[6],
-  'lot', ARGV[7], 'seed', ARGV[8], 'between', '1', 'nextAt', fmt(NOW),
+  'lot', ARGV[7], 'seed', ARGV[8], 'accel', ARGV[9], 'round', ARGV[10], 'between', '1', 'nextAt', fmt(NOW),
   'price', '0', 'leader', '0', 'priceSeq', '0', 'stage', '0')
 redis.call('HSET', S, 'total', redis.call('LLEN', LOTS))
 redis.call('ZADD', DUE, NOW, LEAGUE)
@@ -74,7 +81,7 @@ return 'started'`;
 
 /** ARGV 3..: franchise, amount, seenSeq, commandId, lotId, minSquad, maxSquad, maxOverseas, minBase, answerTtl, byBot, thinkMs */
 export const BID = `${PRELUDE}
-local CMD = KEYS[12]
+local CMD = KEYS[13]
 local cached = redis.call('GET', CMD)
 if cached then return cached end
 local f, amount, seen = tonumber(ARGV[3]), tonumber(ARGV[4]), tonumber(ARGV[5])
@@ -127,6 +134,22 @@ if get('between') == '1' then
   local nextAt = num(get('nextAt'))
   if NOW < nextAt then redis.call('ZADD', DUE, nextAt, LEAGUE) return 'wait' end
   local lot = num(get('lot')) + 1
+  if lot > num(get('total')) and get('round') == '1' and get('accel') == '1' and redis.call('LLEN', UNSOLD) > 0 then
+    -- The main sets are done: every unsold player comes up once more, in his first order.
+    local again, data = redis.call('LRANGE', UNSOLD, 0, -1), {}
+    local total = num(get('total'))
+    for i, n in ipairs(again) do
+      local lotId, accId, playerId, base, os, role, summary = parseLot(redis.call('LINDEX', LOTS, tonumber(n) - 1))
+      redis.call('RPUSH', LOTS, accId .. '||' .. playerId .. '|' .. base .. '|' .. os .. '|' .. role .. '|' .. summary)
+      data[#data + 1] = '[' .. (total + i) .. ',"' .. accId .. '",' .. playerId .. ']'
+    end
+    redis.call('DEL', UNSOLD)
+    redis.call('HSET', S, 'round', '2', 'total', redis.call('LLEN', LOTS), 'nextAt', fmt(NOW))
+    emit('auction.accelerated', '{"lots":' .. #again .. '}')
+    ledger('accelerated', '{"lots":[' .. table.concat(data, ',') .. ']}')
+    redis.call('ZADD', DUE, NOW, LEAGUE)
+    return 'accelerated'
+  end
   if lot > num(get('total')) then
     redis.call('HSET', S, 'status', 'FINISHED')
     redis.call('ZREM', DUE, LEAGUE)
@@ -166,6 +189,7 @@ if NOW >= deadline then
     ledger('sold', '{"lot":' .. lot .. ',"franchise":' .. leader .. ',"price":' .. price .. '}')
   else
     emit('lot.unsold', '{"lotId":"' .. lotId .. '","playerId":' .. playerId .. '}')
+    if get('round') == '1' then redis.call('RPUSH', UNSOLD, lot) end
     ledger('unsold', '{"lot":' .. lot .. '}')
   end
   local nextAt = NOW + num(get('gapMs'))

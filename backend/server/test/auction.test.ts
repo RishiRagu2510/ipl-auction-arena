@@ -100,6 +100,20 @@ const waitFor = async (check: () => Promise<boolean>, ms = 20_000) => {
   }
 };
 const st = (leagueId: string, p = prefix) => valkey.hgetall(`${p}:auc:${leagueId}:state`);
+const ensureWorker = async () => {
+  worker ??= await AuctionWorker.start(engine, valkey, db, { claimIdleMs: 1000, tickMs: 50 });
+};
+/** Ends the open lot now and opens the next one (test clock); returns the tick results. */
+async function step(leagueId: string): Promise<string[]> {
+  const out: string[] = [];
+  const s = await st(leagueId);
+  if (s.between === '0') {
+    await valkey.hset(`${prefix}:auc:${leagueId}:state`, 'deadline', '0');
+    out.push(await engine.tick(leagueId));
+  }
+  out.push(await engine.tick(leagueId));
+  return out;
+}
 
 describe('rules parity', () => {
   it("the Lua bid step equals shared/rules' for every price from 0 to ₹121 Cr", async () => {
@@ -276,7 +290,7 @@ describe('bids', () => {
 
 describe('a lot from opening to sale', () => {
   it('opens, goes once at 6 s left and twice at 3 s, sells to the highest bidder, then opens the next lot; every event fits the contract', async () => {
-    worker = await AuctionWorker.start(engine, valkey, db, { claimIdleMs: 1000, tickMs: 50 });
+    await ensureWorker();
     const { leagueId } = await auction({ timer: 10, gap: 3 });
     await waitFor(async () => (await st(leagueId)).between === '0');
     const s = await st(leagueId);
@@ -439,4 +453,122 @@ describe('the ledger', () => {
     second.child.kill('SIGTERM');
     await second.exit();
   }, 90_000);
+});
+
+describe('the accelerated round (P1-09)', () => {
+  const lotsOf = async (leagueId: string) =>
+    (
+      await db.query<{
+        lot_no: number;
+        player_id: string;
+        round: number;
+        status: string;
+        lot_id: string;
+      }>(
+        'SELECT l.lot_no, l.player_id, l.round, l.status, l.lot_id FROM auction.lots l JOIN auction.rooms r ON r.id = l.room_id JOIN league.seasons s ON s.id = r.season_id WHERE s.league_id = $1 ORDER BY lot_no',
+        [leagueId],
+      )
+    ).rows;
+
+  it('offers every unsold player once more, in first order, with new lots; then finishes', async () => {
+    await ensureWorker();
+    const { leagueId } = await auction({ gap: 0 });
+    await engine.pause(leagueId); // the worker must not move it; this test steps it by hand
+    await valkey.hset(`${prefix}:auc:${leagueId}:state`, 'status', 'RUNNING');
+    await valkey.zrem(engine.dueKey, leagueId);
+    const firstUnsold: string[] = [];
+    let sold = 0;
+    for (let i = 1; i <= 295; i++) {
+      await step(leagueId);
+      const s = await st(leagueId);
+      expect(s.between).toBe('0');
+      if (i % 3 === 0) {
+        const r = await engine.bid(leagueId, {
+          franchiseId: (i % 10) + 1,
+          amount: Number(s.base),
+          seenSeq: Number(s.priceSeq),
+          commandId: randomUUID(),
+          lotId: s.lotId as string,
+        });
+        expect(r.kind).toBe('accepted');
+        sold++;
+      } else firstUnsold.push(s.player as string);
+      await valkey.zrem(engine.dueKey, leagueId);
+    }
+    const end = await step(leagueId);
+    expect(end).toEqual(['closed', 'accelerated']);
+    const evs = await roomEvents(leagueId);
+    expect(evs.filter((e) => e.type === 'auction.accelerated').map((e) => e.payload)).toEqual([
+      { lots: 295 - sold },
+    ]);
+
+    const again: string[] = [];
+    const secondLots = new Set<string>();
+    for (;;) {
+      const r = await step(leagueId);
+      if (r.includes('finished')) break;
+      const s = await st(leagueId);
+      again.push(s.player as string);
+      secondLots.add(s.lotId as string);
+      await valkey.zrem(engine.dueKey, leagueId);
+      if (again.length === 1) {
+        const b = await engine.bid(leagueId, {
+          franchiseId: 4,
+          amount: Number(s.base),
+          seenSeq: Number(s.priceSeq),
+          commandId: randomUUID(),
+          lotId: s.lotId as string,
+        });
+        expect(b.kind).toBe('accepted');
+      }
+    }
+    expect(again).toEqual(firstUnsold); // all of them, in the same order, once
+    const all = await roomEvents(leagueId);
+    expect(all.at(-1)?.type).toBe('auction.finished');
+    expect(all.filter((e) => e.type === 'auction.accelerated')).toHaveLength(1); // no third round
+    for (const e of all) expect(ServerEvent.safeParse(e).success).toBe(true);
+
+    // PostgreSQL: a second lot per re-offered player, numbered after the main sets.
+    for (let i = 0; i < 100; i++) {
+      const rows = await lotsOf(leagueId);
+      if (rows.length === 295 + firstUnsold.length && rows.every((r) => r.status !== 'PENDING'))
+        break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const rows = await lotsOf(leagueId);
+    const round2 = rows.filter((r) => r.round === 2);
+    expect(round2.map((r) => r.player_id)).toEqual(firstUnsold);
+    expect(round2[0]?.lot_no).toBe(296);
+    expect(new Set(round2.map((r) => r.lot_id))).toEqual(secondLots);
+    expect(round2.map((r) => r.status)).toEqual([
+      'SOLD',
+      ...Array(firstUnsold.length - 1).fill('UNSOLD'),
+    ]);
+    expect(
+      rows.filter((r) => r.round === 1 && r.status === 'UNSOLD').map((r) => r.player_id),
+    ).toEqual(firstUnsold);
+  }, 60_000);
+
+  it('with the setting off there is no accelerated round', async () => {
+    const { leagueId } = await auction({ gap: 0 });
+    await db.query('UPDATE league.leagues SET accelerated_round = false WHERE id = $1', [leagueId]);
+    // Rebuild with the setting off (the setting is read at start).
+    await valkey.del(...(await valkey.keys(`${prefix}:auc:${leagueId}:*`)));
+    const creator = (
+      await db.query<{ owner_id: string }>('SELECT owner_id FROM league.leagues WHERE id = $1', [
+        leagueId,
+      ])
+    ).rows[0]?.owner_id as string;
+    await startAuction({ db, engine }, leagueId, creator);
+    await valkey.del(`${prefix}:auc:${leagueId}:bots`);
+    await engine.pause(leagueId);
+    await valkey.hset(`${prefix}:auc:${leagueId}:state`, 'status', 'RUNNING');
+    let last: string[] = [];
+    for (let i = 0; i < 400 && !last.includes('finished'); i++) {
+      last = await step(leagueId);
+      await valkey.zrem(engine.dueKey, leagueId);
+    }
+    expect(last).toContain('finished');
+    expect((await roomEvents(leagueId)).some((e) => e.type === 'auction.accelerated')).toBe(false);
+  }, 60_000);
 });

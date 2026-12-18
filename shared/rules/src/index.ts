@@ -22,6 +22,8 @@ export {
   DEFAULT_BOT_SETTINGS,
   roleRating,
 } from './bots';
+export type { Fill, FillFranchise, FillInput, FillPlayer, FillResult } from './fill';
+export { fillSquads } from './fill';
 export type { MaxBidInput } from './money';
 export {
   AUCTION_DEFAULTS,

@@ -71,6 +71,7 @@ describe('migrations', () => {
       'league/0002_lot_gap.sql',
       'auction/0001_auction.sql',
       'auction/0002_lots_and_bids.sql',
+      'auction/0003_accelerated_round.sql',
       'tournament/0001_tournament.sql',
     ]);
     const schemas = await db.query<{ n: string }>(

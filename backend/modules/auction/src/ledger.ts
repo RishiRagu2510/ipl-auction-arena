@@ -112,6 +112,19 @@ export async function writeEntry(db: SqlClient, f: Record<string, string>): Prom
         [f.room, data.lot, at],
       );
       return;
+    case 'accelerated': {
+      // The unsold players' second lots, numbered after the main sets.
+      const lots = (data as unknown as { lots: [number, string, number][] }).lots;
+      await db.query(
+        `INSERT INTO auction.lots (room_id, lot_no, lot_id, player_id, auction_set, base_price, round)
+         SELECT $1, x.lot_no, x.lot_id, x.player_id, l.auction_set, l.base_price, 2
+           FROM unnest($2::int[], $3::uuid[], $4::bigint[]) AS x(lot_no, lot_id, player_id)
+           JOIN auction.lots l ON l.room_id = $1 AND l.player_id = x.player_id AND l.round = 1
+         ON CONFLICT DO NOTHING`,
+        [f.room, lots.map((l) => l[0]), lots.map((l) => l[1]), lots.map((l) => l[2])],
+      );
+      return;
+    }
     case 'finished':
       await db.query(
         'UPDATE auction.rooms SET finished_at = to_timestamp($2::bigint / 1000.0) WHERE id = $1 AND finished_at IS NULL',

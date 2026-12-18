@@ -102,6 +102,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
   event('auction.paused', z.strictObject({})),
   // deadline: the open lot's new deadline, or null between lots.
   event('auction.resumed', z.strictObject({ deadline: EpochMs.nullable() })),
+  // The main sets are done; the unsold players come up once more, in their first order (P1-09).
+  event('auction.accelerated', z.strictObject({ lots: z.int().min(1).max(500) })),
   event('auction.finished', z.strictObject({ seasonNo: SeasonNo })),
   event(
     'retention.opened',

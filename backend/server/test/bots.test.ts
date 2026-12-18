@@ -117,22 +117,26 @@ describe('an auction with 1 human and 9 bots (P1-08 "done when")', () => {
     expect(evs.at(-1)?.type).toBe('auction.finished');
     for (const e of evs) expect(ServerEvent.safeParse(e).success).toBe(true);
     const s = await st(leagueId);
-    expect([Number(s.lot), Number(s.total)]).toEqual([295, 295]); // every player came up
+    // Every player came up; the unsold ones once more in the accelerated round (P1-09).
+    expect(Number(s.lot)).toBe(Number(s.total));
+    expect(Number(s.total)).toBeGreaterThan(295);
 
     // Every bid for the human's franchise was the human's own.
     // The full record is in PostgreSQL once the ledger has caught up.
     const lotStatus = async () =>
       (
         await db.query<{ status: string; n: number }>(
-          'SELECT l.status, count(*)::int AS n FROM auction.lots l JOIN auction.rooms r ON r.id = l.room_id JOIN league.seasons s ON s.id = r.season_id WHERE s.league_id = $1 GROUP BY 1',
+          'SELECT l.round || l.status AS status, count(*)::int AS n FROM auction.lots l JOIN auction.rooms r ON r.id = l.room_id JOIN league.seasons s ON s.id = r.season_id WHERE s.league_id = $1 GROUP BY 1',
           [leagueId],
         )
       ).rows;
-    for (let i = 0; i < 100 && (await lotStatus()).some((r) => r.status === 'PENDING'); i++)
+    for (let i = 0; i < 100 && (await lotStatus()).some((r) => r.status.endsWith('PENDING')); i++)
       await new Promise((r) => setTimeout(r, 100));
     const byStatus = Object.fromEntries((await lotStatus()).map((r) => [r.status, r.n]));
-    expect((byStatus.SOLD ?? 0) + (byStatus.UNSOLD ?? 0)).toBe(295);
-    const soldCount = byStatus.SOLD ?? 0;
+    expect((byStatus['1SOLD'] ?? 0) + (byStatus['1UNSOLD'] ?? 0)).toBe(295);
+    expect((byStatus['2SOLD'] ?? 0) + (byStatus['2UNSOLD'] ?? 0)).toBe(byStatus['1UNSOLD'] ?? 0);
+    expect(byStatus['1PENDING'] ?? byStatus['2PENDING'] ?? 0).toBe(0);
+    const soldCount = (byStatus['1SOLD'] ?? 0) + (byStatus['2SOLD'] ?? 0);
     const { rows: fourBids } = await db.query<{ id: string }>(
       'SELECT b.id FROM auction.bids b JOIN auction.rooms r ON r.id = b.room_id JOIN league.seasons s ON s.id = r.season_id WHERE s.league_id = $1 AND b.franchise_id = 4',
       [leagueId],
@@ -152,6 +156,7 @@ describe('an auction with 1 human and 9 bots (P1-08 "done when")', () => {
         `bot spend ${Math.min(...botSpend)}-${Math.max(...botSpend)} lakh; human squad ${fr['squad:4']}`,
     );
     expect(soldCount).toBeGreaterThan(150); // bots buy most of the pool
+    await (workers.pop() as AuctionWorker).stop(); // no worker may touch the next tests' auctions
     expect(Math.min(...botSpend)).toBeGreaterThan(6000); // and spend most of their purse (P0-10: 85-95%)
   }, 170_000);
 });

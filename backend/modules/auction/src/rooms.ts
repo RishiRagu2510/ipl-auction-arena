@@ -39,6 +39,7 @@ export interface RoomRecord {
   roomId: string;
   seed: number;
   lots: (LotRow & {
+    round: 1 | 2;
     status: 'PENDING' | 'SOLD' | 'UNSOLD';
     franchiseId: number | null;
     price: number | null;
@@ -63,8 +64,9 @@ export async function roomRecord(db: SqlClient, seasonId: string): Promise<RoomR
     status: 'PENDING' | 'SOLD' | 'UNSOLD';
     franchise_id: number | null;
     price: number | null;
+    round: 1 | 2;
   }>(
-    'SELECT lot_no, lot_id, player_id, auction_set, base_price, status, franchise_id, price FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
+    'SELECT lot_no, lot_id, player_id, auction_set, base_price, status, franchise_id, price, round FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
     [room.id],
   );
   return {
@@ -76,6 +78,7 @@ export async function roomRecord(db: SqlClient, seasonId: string): Promise<RoomR
       playerId: Number(r.player_id),
       auctionSet: r.auction_set,
       basePrice: r.base_price,
+      round: r.round,
       status: r.status,
       franchiseId: r.franchise_id,
       price: r.price,

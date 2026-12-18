@@ -128,6 +128,7 @@ describe('server events (versioned, with a sequence number)', () => {
     'rtm.decided': { lotId: LOT, used: false },
     'auction.paused': {},
     'auction.resumed': { deadline: 1797600010000 },
+    'auction.accelerated': { lots: 98 },
     'auction.finished': { seasonNo: 1 },
     'retention.opened': { seasonNo: 2, deadline: 1797600600000, maxRetentions: 5 },
     'retention.submitted': { count: 3 },
