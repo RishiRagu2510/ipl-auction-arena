@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-08 and P1-10 to P1-14 done (18 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). P1-09 in progress: accelerated round and fill done; D1 = (A), waiting for the owner's data/input/reserve_players.csv (format in docs/data/reserve-players.md). Next: P1-15 load and chaos tests. (Update this line after every task.)
+Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-08 and P1-10 to P1-15 done (18 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). P1-09 in progress: accelerated round and fill done; D1 = (A), waiting for the owner's data/input/reserve_players.csv (format in docs/data/reserve-players.md). Gate G1 waits only for P1-09 (the owner's reserve file, owner chose 'later'). Next: P2-01 season rollover, if the owner agrees to start Phase 2 with G1 open on that one item. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
@@ -22,6 +22,7 @@ pnpm db:migrate && pnpm db:seed
 pnpm dev
 pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries
 pnpm sim --leagues 100 --seasons 5 --seed 42     # the rules lab (phase 0)
+pnpm load all                                    # load and chaos tests (TEST database only; P1-15)
 cd data && uv sync && uv run pytest              # Python data pipeline
 ```
 

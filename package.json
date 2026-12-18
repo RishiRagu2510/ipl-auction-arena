@@ -14,6 +14,7 @@
     "check:boundaries": "node shared/config/boundaries/cli.mjs",
     "calibrate": "tsx shared/sim-engine/scripts/calibrate.ts",
     "sim": "tsx tools/rules-lab/src/cli.ts",
+    "load": "tsx tools/load/src/main.ts",
     "db:migrate": "tsx backend/server/src/db/cli.ts migrate",
     "db:seed": "tsx backend/server/src/db/cli.ts seed",
     "auth:check-google": "tsx backend/server/scripts/check-google.ts",

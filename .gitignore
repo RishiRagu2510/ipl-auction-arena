@@ -18,3 +18,5 @@ data/raw/
 
 # Packed copies of the project for browser tests elsewhere (no secrets, no raw data)
 .e2e/
+# Load-test runs (P1-15): throwaway sign-in codes and reports
+.load/

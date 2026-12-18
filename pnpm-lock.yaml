@@ -431,6 +431,28 @@ importers:
 
   shared/sim-engine: {}
 
+  tools/load:
+    dependencies:
+      '@arena/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@arena/rules':
+        specifier: workspace:*
+        version: link:../../shared/rules
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      ws:
+        specifier: 8.23.2
+        version: 8.23.2
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+
   tools/rules-lab:
     dependencies:
       '@arena/contracts':

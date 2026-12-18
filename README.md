@@ -296,7 +296,7 @@ One language (TypeScript) covers the browser, the server, the simulation and the
 | Email | A transactional email service for sign-in codes | Needed from day one now that guest play is removed |
 | Data pipeline | Python 3.14, uv, Polars, DuckDB, Pydantic, scikit-learn | Fast, reproducible |
 | Monorepo | pnpm workspaces and Turborepo | Cached builds |
-| Quality | Biome, Vitest, fast-check, Playwright, k6 | Unit, property, end-to-end and load tests |
+| Quality | Biome, Vitest, fast-check, Playwright, and a Node load runner (`tools/load`; k6 could not be installed in the build workspace, owner decision 18 December 2026) | Unit, property, end-to-end and load tests |
 | Observability | OpenTelemetry to Grafana Cloud, Pino logs, Sentry | Tracing and browser errors |
 | Containers and CI | Docker (`node:26-slim`), Caddy, GitHub Actions | One image, three process roles |
 | Hosting | Cloudflare (DNS, CDN, R2, WAF) plus DigitalOcean Bangalore | Closest India region, simple pricing |
@@ -747,12 +747,12 @@ IPL/  (the project folder)
 │  └─ tests/
 ├─ assets/                      # Source art (not shipped): Blender files, Mixamo exports
 ├─ tools/
-│  └─ rules-lab/                # developer tool: pnpm sim, the phase 0 rules lab (docs/adr/0012)
+│  ├─ rules-lab/                # developer tool: pnpm sim, the phase 0 rules lab (docs/adr/0012)
+│  └─ load/                     # load and chaos tests: pnpm load (double bid, 1,000 bidders, storm, failover; docs/adr/0028)
 ├─ infra/
 │  ├─ docker/                   # Dockerfile, Caddyfile
 │  ├─ compose/                  # single-host stack for stage 1 and local development
 │  ├─ tofu/                     # OpenTofu for DigitalOcean and Cloudflare
-│  └─ k6/                       # load tests: double-bid, 1000 bidders, failover
 ├─ docs/
 │  └─ adr/                      # one short decision record per choice
 ├─ .github/workflows/
@@ -807,6 +807,9 @@ pnpm dev
 pnpm test
 pnpm lint
 pnpm check:boundaries
+
+#    Load and chaos tests (P1-15) against a TEST database and Valkey only (they create
+#    throwaway accounts): DATABASE_URL=... VALKEY_URL=... pnpm load all
 
 # 6. Browser tests (Playwright, installed Google Chrome). Needs the server with DEV_EMAIL_LOG set
 #    (and the fast DEV_ settings above for the complete-auction test) plus the built web app:
@@ -876,7 +879,7 @@ Steps 1 to 3 (about 18 to 21 weeks) already produce a shippable product: sign-in
 | History | Contracts carry across seasons with no player on two teams, past seasons stay unchanged when a new one starts, and archived seasons can be opened |
 | Fixtures and playoffs | Many seeds: 5 teams per table, 20 league matches, 4 per team, every pair in a table meets once, 2 home and 2 away per team, at most one match per team per matchday. Playoff seeding: table winners are seeds 1 and 2, runners-up are 3 and 4, and no team from the same table meets in Qualifier 1 or the Eliminator |
 | Database | Real PostgreSQL in tests (PGlite or containers), including the overseas trigger |
-| Auction under load | k6: 10,000 pairs of bids 20 ms apart, 1,000 simultaneous bidders, worker and gateway kills |
+| Auction under load | `pnpm load` (tools/load, P1-15): 10,000 pairs of bids 0 to 20 ms apart with exactly one winner each; 1,000 simultaneous bidders (100 leagues of 10) with bid replies p95 under 150 ms and p99 under 300 ms; a reconnect storm of all 1,000; a WebSocket server and a worker killed mid-auction. Every run also checks that each connection saw every room event exactly once and that every announced bid is in PostgreSQL |
 | End to end | Playwright for flows; real devices for 3D frame rate |
 | Accessibility | Keyboard-only runs, screen-reader live regions, contrast checks, zoom never blocked |
 

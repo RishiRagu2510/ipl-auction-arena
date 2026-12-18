@@ -1,0 +1,21 @@
+{
+  "name": "@arena/load",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Load and chaos tests for the live auction (ROADMAP P1-15; docs/adr/0028). Developer tool, not part of the game.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@arena/contracts": "workspace:*",
+    "@arena/rules": "workspace:*",
+    "pg": "8.23.1",
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "@types/ws": "8.18.2"
+  }
+}
