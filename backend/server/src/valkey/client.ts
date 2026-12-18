@@ -4,7 +4,7 @@ import Valkey from 'iovalkey';
 export type ValkeyClient = Valkey;
 
 export async function openValkey(
-  url = process.env.VALKEY_URL ?? 'redis://127.0.0.1:6379',
+  url = process.env.VALKEY_URL ?? 'redis://127.0.0.1:56379',
 ): Promise<ValkeyClient> {
   const client = new Valkey(url, {
     lazyConnect: true,

@@ -1,14 +1,23 @@
 // Sign-in through Better Auth's routes (/api/auth): an emailed 6-digit code, or Google.
+
+const UNREACHABLE = 'The game server is not reachable right now. Please try again in a moment.';
 export function createAuthClient(o: { base?: string; fetch?: typeof fetch } = {}) {
   const base = o.base ?? '';
   const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const post = async (path: string, body: unknown) => {
-    const res = await doFetch(`${base}/api/auth${path}`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    let res: Response;
+    try {
+      res = await doFetch(`${base}/api/auth${path}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new Error(UNREACHABLE);
+    }
+    // 502 to 504: a proxy in front of the server could not reach it.
+    if (res.status >= 502 && res.status <= 504) throw new Error(UNREACHABLE);
     const json = (await res.json().catch(() => null)) as { message?: string; url?: string } | null;
     return { ok: res.ok, status: res.status, json };
   };
@@ -20,7 +29,7 @@ export function createAuthClient(o: { base?: string; fetch?: typeof fetch } = {}
         throw new Error(
           r.status === 429
             ? 'Too many codes asked for. Please wait a little.'
-            : 'Could not send a code. Check the address.',
+            : 'Could not send a code to that address. Please check it.',
         );
     },
     async verifyCode(email: string, code: string): Promise<void> {

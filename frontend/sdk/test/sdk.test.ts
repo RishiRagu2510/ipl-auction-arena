@@ -2,6 +2,7 @@
 // socket so no server is needed. The server side of RESUME is tested in backend/server.
 import { describe, expect, it, vi } from 'vitest';
 import { ApiFailure, createApi } from '../src/api';
+import { createAuthClient } from '../src/auth';
 import { ServerClock } from '../src/clock';
 import { RoomConnection, type RoomStatus } from '../src/room';
 
@@ -156,5 +157,24 @@ describe('createApi', () => {
       'FRANCHISE_CHOICE_NEEDED',
       [2, 5],
     ]);
+  });
+});
+
+describe('createAuthClient', () => {
+  it('says the server is unreachable (not that the address is wrong) when it cannot be reached', async () => {
+    const down = createAuthClient({
+      fetch: (async () => new Response('', { status: 502 })) as unknown as typeof fetch,
+    });
+    await expect(down.sendCode('someone@example.test')).rejects.toThrow(/not reachable/);
+    const refused = createAuthClient({
+      fetch: (async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch,
+    });
+    await expect(refused.sendCode('someone@example.test')).rejects.toThrow(/not reachable/);
+    const bad = createAuthClient({
+      fetch: (async () => new Response('{}', { status: 400 })) as unknown as typeof fetch,
+    });
+    await expect(bad.sendCode('not-an-email')).rejects.toThrow(/check it/);
   });
 });

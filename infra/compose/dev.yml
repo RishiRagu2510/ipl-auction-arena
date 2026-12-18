@@ -1,6 +1,7 @@
 # Local PostgreSQL and Valkey for development (README section 6). Needs Docker Desktop.
 # Start: docker compose -f infra/compose/dev.yml --env-file .env up -d
-# .env sets POSTGRES_PASSWORD and DATABASE_URL=postgres://arena:<POSTGRES_PASSWORD>@localhost:5432/arena.
+# .env sets POSTGRES_PASSWORD and DATABASE_URL=postgres://arena:<POSTGRES_PASSWORD>@localhost:55432/arena.
+# Ports 55432 and 56379 leave any PostgreSQL or Redis you already run on 5432 and 6379 alone.
 # The server and its tests need both services (docs/adr/0018); PGlite remains for quick module tests.
 services:
   postgres:
@@ -10,7 +11,7 @@ services:
       POSTGRES_DB: arena
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:55432:5432" # not 5432: another PostgreSQL may already use it
     volumes:
       - arena-pg:/var/lib/postgresql
     healthcheck:
@@ -24,7 +25,7 @@ services:
     volumes:
       - arena-valkey:/data
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:56379:6379" # not 6379: another Redis may already use it
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s

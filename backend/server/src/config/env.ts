@@ -65,7 +65,7 @@ export function serverSettings(
   return {
     roles,
     databaseUrl,
-    valkeyUrl: env.VALKEY_URL ?? 'redis://127.0.0.1:6379',
+    valkeyUrl: env.VALKEY_URL ?? 'redis://127.0.0.1:56379',
     valkeyPrefix: env.VALKEY_PREFIX ?? 'arena',
     host: env.HOST ?? '127.0.0.1',
     port: roles.includes('http')

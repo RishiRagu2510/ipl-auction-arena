@@ -17,6 +17,7 @@ beforeAll(async () => {
   prefix = `arena-test-${randomBytes(6).toString('hex')}`;
   const env = {
     DATABASE_URL: tdb.url,
+    VALKEY_URL: process.env.VALKEY_URL ?? 'redis://127.0.0.1:56379',
     AUTH_URL: 'http://localhost:3000',
     AUTH_SECRET: randomBytes(32).toString('hex'),
     VALKEY_PREFIX: prefix,

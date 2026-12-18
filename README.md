@@ -784,7 +784,8 @@ cp .env.example .env     # DATABASE_URL, VALKEY_URL, AUTH_SECRET, GOOGLE_CLIENT_
 # 1. Install dependencies
 pnpm install
 
-# 2. Start PostgreSQL and Valkey locally (Docker Desktop); the server and its tests need both
+# 2. Start PostgreSQL and Valkey locally (Docker Desktop); the server and its tests need both.
+#    They listen on 55432 and 56379, so a PostgreSQL or Redis you already run is left alone.
 docker compose -f infra/compose/dev.yml --env-file .env up -d
 
 # 3. Create the database schema and seed the 2027 player pool

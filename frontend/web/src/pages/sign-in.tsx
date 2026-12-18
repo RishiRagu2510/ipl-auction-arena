@@ -74,6 +74,14 @@ export function SignInPage() {
       <Title sub="Run a franchise, bid live with friends, play the season. Virtual money only.">
         Sign in
       </Title>
+      {config.isError ? (
+        <div className="mb-4">
+          <Alert tone="error">
+            The game server is not reachable right now. If you run it yourself, check that `pnpm
+            dev` and Docker are running.
+          </Alert>
+        </div>
+      ) : null}
       <Card>
         {step === 'email' ? (
           <form onSubmit={send} className="flex flex-col gap-4">
