@@ -20,6 +20,8 @@ export class LedgerWriter {
     private readonly key: string,
     private readonly consumer: string,
     private readonly claimIdleMs = 5000,
+    /** Called after an entry is written and before it is acknowledged (so a crash repeats it). */
+    private readonly onEntry?: (fields: Record<string, string>) => Promise<void>,
   ) {}
 
   async start(): Promise<void> {
@@ -74,6 +76,7 @@ export class LedgerWriter {
       const f: Record<string, string> = {};
       for (let i = 0; i < list.length; i += 2) f[list[i] as string] = list[i + 1] as string;
       await writeEntry(this.db, f);
+      await this.onEntry?.(f);
       await this.valkey.xack(this.key, LEDGER_GROUP, id);
       await this.valkey.xdel(this.key, id);
     }

@@ -83,3 +83,73 @@ export async function roleRatings(db: SqlClient, version: string): Promise<RoleR
   if (rows.length !== 5) return null;
   return Object.fromEntries(rows.map((r) => [r.role, { bat: r.bat, bowl: r.bowl }])) as RoleRatings;
 }
+
+/** The owner's reserve list (decision D1): real uncapped Indian players, never auctioned. */
+export async function reservePlayers(db: SqlClient): Promise<PoolEntry['summary'][]> {
+  const { rows } = await db.query<{
+    id: string;
+    name: string;
+    display_name_override: string | null;
+    role: PoolEntry['summary']['role'];
+    country: string;
+    is_overseas: boolean;
+    is_capped: boolean;
+    base_price_lakh: number;
+    auction_set: number;
+    set_code: string;
+  }>(
+    `SELECT id, name, display_name_override, role, country, is_overseas, is_capped, base_price_lakh, auction_set, set_code
+       FROM catalog.players WHERE is_reserve AND is_active AND NOT hidden ORDER BY id`,
+  );
+  return rows.map((r) => ({
+    playerId: Number(r.id),
+    name: r.display_name_override ?? r.name,
+    role: r.role,
+    country: r.country,
+    isOverseas: r.is_overseas,
+    isCapped: r.is_capped,
+    basePrice: r.base_price_lakh,
+    auctionSet: r.auction_set,
+    setCode: r.set_code,
+  }));
+}
+
+/** Players by id (any, reserves included), for squads and fills. */
+export async function playersById(
+  db: SqlClient,
+  ids: readonly number[],
+): Promise<Map<number, PoolEntry['summary']>> {
+  if (ids.length === 0) return new Map();
+  const { rows } = await db.query<{
+    id: string;
+    name: string;
+    display_name_override: string | null;
+    role: PoolEntry['summary']['role'];
+    country: string;
+    is_overseas: boolean;
+    is_capped: boolean;
+    base_price_lakh: number;
+    auction_set: number;
+    set_code: string;
+  }>(
+    `SELECT id, name, display_name_override, role, country, is_overseas, is_capped, base_price_lakh, auction_set, set_code
+       FROM catalog.players WHERE id = ANY($1::bigint[])`,
+    [ids],
+  );
+  return new Map(
+    rows.map((r) => [
+      Number(r.id),
+      {
+        playerId: Number(r.id),
+        name: r.display_name_override ?? r.name,
+        role: r.role,
+        country: r.country,
+        isOverseas: r.is_overseas,
+        isCapped: r.is_capped,
+        basePrice: r.base_price_lakh,
+        auctionSet: r.auction_set,
+        setCode: r.set_code,
+      },
+    ]),
+  );
+}

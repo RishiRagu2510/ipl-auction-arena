@@ -105,6 +105,27 @@ export const ServerEvent = z.discriminatedUnion('type', [
   // The main sets are done; the unsold players come up once more, in their first order (P1-09).
   event('auction.accelerated', z.strictObject({ lots: z.int().min(1).max(500) })),
   event('auction.finished', z.strictObject({ seasonNo: SeasonNo })),
+  // After the auction, squads below the minimum are completed (decision D1): real unsold players
+  // first, then the reserve list. Each fill is a FILL contract at the price shown.
+  event(
+    'auction.filled',
+    z.strictObject({
+      fills: z
+        .array(z.strictObject({ franchiseId: FranchiseId, playerId: PlayerId, price: Lakh }))
+        .max(250),
+    }),
+  ),
+  // The season could not finish: these franchises are still short (owner decision: hold).
+  event(
+    'season.held',
+    z.strictObject({
+      short: z
+        .array(z.strictObject({ franchiseId: FranchiseId, missing: z.int().min(1).max(18) }))
+        .min(1)
+        .max(10),
+    }),
+  ),
+  event('season.phase', z.strictObject({ seasonNo: SeasonNo, phase: SeasonPhase })),
   event(
     'retention.opened',
     z.strictObject({

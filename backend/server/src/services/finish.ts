@@ -1,0 +1,164 @@
+// Finishing a season's auction (ROADMAP P1-10; docs/adr/0023). Runs as a job on a worker once the
+// ledger has written the auction's last entry; safe to repeat.
+//   1. The auction's result must match its bid ledger exactly (each sold lot = its highest bid).
+//   2. Every sale becomes a contract (AUCTION, or ACCELERATED for the second round).
+//   3. Squads below 18 are completed (decision D1): real unsold players, then the reserve list.
+//   4. All squads legal: the season moves to LEAGUE_STAGE. Still short: the season is held in
+//      AUCTION, naming the short franchises (owner decision), and retried hourly.
+import { type AuctionEngine, auctionOutcome } from '@arena/auction';
+import { playersById, ratingsVersion, reservePlayers, roleRatings } from '@arena/catalog';
+import {
+  completeAuctionSeason,
+  holdSeason,
+  roomRoster,
+  seasonById,
+  writeContracts,
+} from '@arena/league';
+import { AUCTION_DEFAULTS, type FillPlayer, fillSquads } from '@arena/rules';
+import type { Db } from '../db/client';
+import type { RoomEvents } from '../ws/room-events';
+
+export interface FinishDeps {
+  db: Db;
+  engine: AuctionEngine;
+  roomEvents: RoomEvents;
+}
+
+export type FinishResult = 'finished' | 'held' | 'not-in-auction';
+
+export async function finishAuction(
+  { db, engine, roomEvents }: FinishDeps,
+  roomId: string,
+): Promise<FinishResult> {
+  const outcome = await auctionOutcome(db, roomId);
+  if (!outcome) throw new Error(`no auction room ${roomId}`);
+  const season = await seasonById(db, outcome.seasonId);
+  if (season?.status !== 'AUCTION') return 'not-in-auction';
+  // The ledger may still be writing (a worker died and its entries are being taken over): retry.
+  if (!outcome.complete)
+    throw new Error(`auction ${roomId}: the ledger has not written every lot yet`);
+  if (outcome.mismatches.length > 0)
+    throw new Error(
+      `auction ${roomId} does not match its bid ledger: ${outcome.mismatches.slice(0, 5).join('; ')}`,
+    );
+
+  const roster = await roomRoster(db, season.leagueId);
+  if (!roster) throw new Error(`no roster for league ${season.leagueId}`);
+  const version = await ratingsVersion(db);
+  const roles = version ? await roleRatings(db, version) : null;
+  if (!roles) throw new Error('no approved role ratings');
+
+  // Squads: players already under contract (retained, or written by an earlier held attempt) and this auction's sales.
+  const contracted = new Set(roster.franchises.flatMap((f) => f.players.map((p) => p.playerId)));
+  const sales = outcome.sold.filter((s) => !contracted.has(s.playerId));
+  const unsold = outcome.unsoldPlayerIds.filter((id) => !contracted.has(id));
+  const reserves = (await reservePlayers(db)).filter((p) => !contracted.has(p.playerId));
+  const info = await playersById(db, [
+    ...contracted,
+    ...outcome.sold.map((s) => s.playerId),
+    ...unsold,
+  ]);
+  const asFill = (id: number): FillPlayer => {
+    const p = info.get(id);
+    if (!p) throw new Error(`player ${id} is not in the catalog`);
+    return { playerId: id, role: p.role, isOverseas: p.isOverseas, basePrice: p.basePrice };
+  };
+  const franchises = roster.franchises.map((f) => {
+    const won = sales.filter((s) => s.franchiseId === f.franchiseId);
+    return {
+      franchiseId: f.franchiseId,
+      purse:
+        roster.seasonPurse -
+        f.players.reduce((t, p) => t + p.price, 0) -
+        won.reduce((t, s) => t + s.price, 0),
+      squad: [...f.players.map((p) => asFill(p.playerId)), ...won.map((s) => asFill(s.playerId))],
+    };
+  });
+  const fill = fillSquads({
+    franchises,
+    unsold: unsold.map(asFill),
+    reserves: reserves.map((p) => ({
+      playerId: p.playerId,
+      role: p.role,
+      isOverseas: p.isOverseas,
+      basePrice: p.basePrice,
+    })),
+    roles,
+  });
+
+  const result = await db.transaction(async (tx) => {
+    await writeContracts(
+      tx,
+      season.leagueId,
+      season.seasonNo,
+      sales.map((s) => ({
+        franchiseId: s.franchiseId,
+        playerId: s.playerId,
+        price: s.price,
+        source: s.source,
+      })),
+    );
+    if (fill.short.length > 0) {
+      await holdSeason(tx, season.seasonId, fill.short);
+      return 'held' as const;
+    }
+    // Every squad must now be legal before the season moves on.
+    for (const f of franchises) {
+      const got = fill.fills.filter((x) => x.franchiseId === f.franchiseId);
+      const size = f.squad.length + got.length;
+      const overseas =
+        f.squad.filter((p) => p.isOverseas).length +
+        got.filter((x) => asFillSafe(info, x.playerId)).length;
+      const purse = f.purse - got.reduce((t, x) => t + x.price, 0);
+      if (
+        size < AUCTION_DEFAULTS.minSquad ||
+        size > AUCTION_DEFAULTS.maxSquad ||
+        overseas > AUCTION_DEFAULTS.maxOverseas ||
+        purse < 0
+      ) {
+        throw new Error(
+          `franchise ${f.franchiseId}: illegal squad after the fill (${size} players, ${overseas} overseas, purse ${purse})`,
+        );
+      }
+    }
+    await writeContracts(
+      tx,
+      season.leagueId,
+      season.seasonNo,
+      fill.fills.map((x) => ({
+        franchiseId: x.franchiseId,
+        playerId: x.playerId,
+        price: x.price,
+        source: 'FILL' as const,
+      })),
+    );
+    await completeAuctionSeason(tx, season.seasonId);
+    return 'finished' as const;
+  });
+
+  if (result === 'held') {
+    if (JSON.stringify(season.held) !== JSON.stringify(fill.short))
+      await roomEvents.publish(season.leagueId, 'season.held', { short: fill.short });
+    return 'held';
+  }
+  if (fill.fills.length > 0) {
+    await roomEvents.publish(season.leagueId, 'auction.filled', {
+      fills: fill.fills.map((x) => ({
+        franchiseId: x.franchiseId,
+        playerId: x.playerId,
+        price: x.price,
+      })),
+    });
+  }
+  await roomEvents.publish(season.leagueId, 'season.phase', {
+    seasonNo: season.seasonNo,
+    phase: 'LEAGUE_STAGE',
+  });
+  await engine.clear(season.leagueId);
+  return 'finished';
+}
+
+/** Overseas, for players that may be reserves (always Indian) or unsold pool players. */
+function asFillSafe(info: Map<number, { isOverseas: boolean }>, id: number): boolean {
+  return info.get(id)?.isOverseas ?? false;
+}

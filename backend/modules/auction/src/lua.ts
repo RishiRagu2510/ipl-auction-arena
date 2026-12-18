@@ -185,7 +185,9 @@ if NOW >= deadline then
     local won = redis.call('HGET', WON, tostring(leader))
     if won then won = won .. ',' .. playerId else won = playerId end
     redis.call('HSET', WON, tostring(leader), won)
-    emit('lot.sold', '{"lotId":"' .. lotId .. '","playerId":' .. playerId .. ',"franchiseId":' .. leader .. ',"price":' .. price .. ',"source":"AUCTION"}')
+    local source = 'AUCTION'
+    if get('round') == '2' then source = 'ACCELERATED' end
+    emit('lot.sold', '{"lotId":"' .. lotId .. '","playerId":' .. playerId .. ',"franchiseId":' .. leader .. ',"price":' .. price .. ',"source":"' .. source .. '"}')
     ledger('sold', '{"lot":' .. lot .. ',"franchise":' .. leader .. ',"price":' .. price .. '}')
   else
     emit('lot.unsold', '{"lotId":"' .. lotId .. '","playerId":' .. playerId .. '}')

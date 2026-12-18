@@ -51,6 +51,8 @@ export interface StartOptions {
   logStream?: { write(line: string): void };
   /** Email for sign-in codes; the development console sender by default. */
   email?: EmailSender;
+  /** Tests only: faster auction worker loops. */
+  auctionWorker?: { tickMs?: number; botPollMs?: number };
   /** Tests only: the bots' pause before a turn (random 1 to 2 s otherwise). */
   botThinkMs?: () => number;
 }
@@ -169,9 +171,15 @@ export async function startServer(
   if (roles.includes('worker')) {
     auctionWorker = await AuctionWorker.start(engine, valkey, db, {
       claimIdleMs: settings.ledgerClaimIdleMs,
+      ...o.auctionWorker,
+      // Once an auction's last ledger entry is written, queue its finish (one job per room).
+      onFinished: async (roomId) => {
+        await boss.send('auction.finish', { roomId }, { singletonKey: roomId });
+      },
     });
-    await startWorkers(boss, (o.handlers ?? appHandlers)(db));
+    await startWorkers(boss, o.handlers ? o.handlers(db) : appHandlers({ db, engine, roomEvents }));
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
+    await boss.schedule('auction.retry-held', '41 * * * *'); // every hour
   }
 
   const url = await app.listen({ host: settings.host, port: settings.port });

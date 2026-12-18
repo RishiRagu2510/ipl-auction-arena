@@ -9,6 +9,15 @@ export const JOBS_SCHEMA = 'jobs';
 export const QUEUES = {
   /** Removes expired sign-in sessions and codes. Runs every hour. */
   'identity.cleanup': { retryLimit: 3, retryDelay: 60, expireInSeconds: 300, heartbeatSeconds: 30 },
+  /** Finishes a season's auction once its ledger is complete (P1-10); retried until then. */
+  'auction.finish': { retryLimit: 30, retryDelay: 2, expireInSeconds: 300, heartbeatSeconds: 30 },
+  /** Hourly: seasons held for short squads try to finish again (owner decision). */
+  'auction.retry-held': {
+    retryLimit: 1,
+    retryDelay: 60,
+    expireInSeconds: 600,
+    heartbeatSeconds: 30,
+  },
 } as const satisfies Record<string, QueueOptions>;
 export type QueueName = keyof typeof QUEUES;
 

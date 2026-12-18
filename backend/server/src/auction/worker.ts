@@ -12,12 +12,15 @@ export interface WorkerOptions {
   tickMs?: number;
   /** How often bot turns are looked for (they fall due after their 1 to 2 s pause). */
   botPollMs?: number;
+  /** Called when the ledger has written an auction's last entry. */
+  onFinished?: (roomId: string) => Promise<void>;
 }
 
 export class AuctionWorker {
   private running = true;
   private readonly loops: Promise<void>[];
   private roles?: RoleRatings;
+  private readonly wakers = new Set<() => void>();
 
   private constructor(
     private readonly engine: AuctionEngine,
@@ -39,12 +42,16 @@ export class AuctionWorker {
   ): Promise<AuctionWorker> {
     const own = valkey.duplicate();
     await own.connect();
+    const onFinished = o.onFinished;
     const ledger = new LedgerWriter(
       own,
       db,
       engine.ledgerKey,
       `worker-${randomUUID()}`,
       o.claimIdleMs ?? 5000,
+      onFinished
+        ? async (f) => (f.kind === 'finished' ? onFinished(f.room as string) : undefined)
+        : undefined,
     );
     await ledger.start();
     return new AuctionWorker(engine, db, ledger, o);
@@ -57,7 +64,14 @@ export class AuctionWorker {
       } catch (e) {
         if (this.running) console.error(`[auction] ${(e as Error).message}`);
       }
-      await new Promise((r) => setTimeout(r, ms));
+      // Sleep, but wake at once when stopping.
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, ms);
+        this.wakers.add(() => {
+          clearTimeout(t);
+          resolve();
+        });
+      });
     }
   }
 
@@ -99,6 +113,7 @@ export class AuctionWorker {
 
   async stop(): Promise<void> {
     this.running = false;
+    for (const wake of this.wakers) wake();
     await Promise.all(this.loops);
     await this.ledger.stop();
   }

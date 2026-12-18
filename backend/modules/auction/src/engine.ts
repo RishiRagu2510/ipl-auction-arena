@@ -329,6 +329,16 @@ export class AuctionEngine {
     };
   }
 
+  /** Removes a finished auction's live state (the room's event stream stays). */
+  async clear(leagueId: string): Promise<void> {
+    const k = this.keys(leagueId);
+    const live = [k[0], k[1], k[2], k[7], k[8], k[9], k[11]] as string[];
+    await this.valkey.del(...live);
+    await this.valkey.zrem(this.dueKey, leagueId);
+    await this.valkey.zrem(this.botDueKey, leagueId);
+    this.lotCache.delete(leagueId);
+  }
+
   /** The Lua bid steps, for the parity test with shared/rules. */
   async luaIncrements(prices: number[]): Promise<number[]> {
     return (await this.run(INCREMENTS, this.keys('parity'), [

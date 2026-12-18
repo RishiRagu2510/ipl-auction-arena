@@ -1,0 +1,97 @@
+// A finished auction as PostgreSQL has it, checked against its own bid ledger (P1-10).
+import type { SqlClient } from './sql';
+
+export interface AuctionOutcome {
+  roomId: string;
+  seasonId: string;
+  /** The auction has finished and the ledger has written every lot's result. */
+  complete: boolean;
+  sold: {
+    lotNo: number;
+    playerId: number;
+    franchiseId: number;
+    price: number;
+    source: 'AUCTION' | 'ACCELERATED';
+  }[];
+  /** Players offered but never sold (in either round). */
+  unsoldPlayerIds: number[];
+  /** Any lot whose result is not its highest bid (empty when the ledger matches exactly). */
+  mismatches: string[];
+}
+
+export async function auctionOutcome(
+  db: SqlClient,
+  roomId: string,
+): Promise<AuctionOutcome | null> {
+  const room = (
+    await db.query<{ season_id: string; finished: boolean }>(
+      'SELECT season_id, finished_at IS NOT NULL AS finished FROM auction.rooms WHERE id = $1',
+      [roomId],
+    )
+  ).rows[0];
+  if (!room) return null;
+  const lots = (
+    await db.query<{
+      lot_no: number;
+      player_id: string;
+      round: number;
+      status: string;
+      franchise_id: number | null;
+      price: number | null;
+    }>(
+      'SELECT lot_no, player_id, round, status, franchise_id, price FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
+      [roomId],
+    )
+  ).rows;
+  const top = new Map(
+    (
+      await db.query<{ lot_no: number; franchise_id: number; amount: number }>(
+        'SELECT DISTINCT ON (lot_no) lot_no, franchise_id, amount FROM auction.bids WHERE room_id = $1 ORDER BY lot_no, amount DESC',
+        [roomId],
+      )
+    ).rows.map((b) => [b.lot_no, b]),
+  );
+  const mismatches: string[] = [];
+  const sold: AuctionOutcome['sold'] = [];
+  for (const l of lots) {
+    const best = top.get(l.lot_no);
+    if (l.status === 'SOLD') {
+      if (!best || best.franchise_id !== l.franchise_id || best.amount !== l.price) {
+        mismatches.push(
+          `lot ${l.lot_no}: sold to ${l.franchise_id} for ${l.price}, highest bid ${best ? `${best.franchise_id} for ${best.amount}` : 'none'}`,
+        );
+      }
+      sold.push({
+        lotNo: l.lot_no,
+        playerId: Number(l.player_id),
+        franchiseId: l.franchise_id as number,
+        price: l.price as number,
+        source: l.round === 2 ? 'ACCELERATED' : 'AUCTION',
+      });
+    } else if (l.status === 'UNSOLD' && best) {
+      mismatches.push(`lot ${l.lot_no}: unsold, but ${best.franchise_id} bid ${best.amount}`);
+    }
+  }
+  const soldIds = new Set(sold.map((s) => s.playerId));
+  return {
+    roomId,
+    seasonId: room.season_id,
+    complete: room.finished && lots.every((l) => l.status !== 'PENDING'),
+    sold,
+    unsoldPlayerIds: [...new Set(lots.map((l) => Number(l.player_id)))].filter(
+      (id) => !soldIds.has(id),
+    ),
+    mismatches,
+  };
+}
+
+/** The room of a season's auction. */
+export async function roomOfSeason(db: SqlClient, seasonId: string): Promise<string | null> {
+  return (
+    (
+      await db.query<{ id: string }>('SELECT id FROM auction.rooms WHERE season_id = $1', [
+        seasonId,
+      ])
+    ).rows[0]?.id ?? null
+  );
+}

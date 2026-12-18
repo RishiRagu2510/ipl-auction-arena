@@ -5,6 +5,13 @@ export const MIGRATIONS = {
   dir: new URL('../migrations/', import.meta.url),
 } as const;
 export type { PoolEntry, RoleRatings } from './players';
-export { auctionPool, overseasPlayerIds, ratingsVersion, roleRatings } from './players';
+export {
+  auctionPool,
+  overseasPlayerIds,
+  playersById,
+  ratingsVersion,
+  reservePlayers,
+  roleRatings,
+} from './players';
 export type { SeedSummary, SqlClient } from './seed';
 export { readSeedFiles, seedCatalog } from './seed';

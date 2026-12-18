@@ -5,6 +5,14 @@ export const MIGRATIONS = {
   dir: new URL('../migrations/', import.meta.url),
 } as const;
 export { onAccountDeleted } from './accounts';
+export type { NewContract, SeasonRow } from './contracts';
+export {
+  completeAuctionSeason,
+  heldSeasons,
+  holdSeason,
+  seasonById,
+  writeContracts,
+} from './contracts';
 export type { LeagueDb, LeagueDeps, MyLeague } from './leagues';
 export {
   changePassword,

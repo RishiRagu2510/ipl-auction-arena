@@ -1,12 +1,30 @@
 // The app's job handlers (worker role).
+import { roomOfSeason } from '@arena/auction';
+import { heldSeasons } from '@arena/league';
 import type { Db } from '../db/client';
+import { type FinishDeps, finishAuction } from '../services/finish';
 import type { Handlers } from './queues';
 
-export function appHandlers(db: Db): Handlers {
+export function appHandlers(deps: FinishDeps & { db: Db }): Handlers {
+  const { db } = deps;
   return {
     'identity.cleanup': async () => {
       await db.query('DELETE FROM identity.sessions WHERE expires_at < now()');
       await db.query('DELETE FROM identity.verifications WHERE expires_at < now()');
+    },
+    // Queued when the ledger writes an auction's last entry; throws (and is retried) until the
+    // ledger is complete.
+    'auction.finish': async ([job]) => {
+      const roomId = (job?.data as { roomId?: string } | undefined)?.roomId;
+      if (!roomId) throw new Error('auction.finish needs a roomId');
+      await finishAuction(deps, roomId);
+    },
+    // Seasons held for short squads finish once the reserve list allows (owner decision).
+    'auction.retry-held': async () => {
+      for (const seasonId of await heldSeasons(db)) {
+        const roomId = await roomOfSeason(db, seasonId);
+        if (roomId) await finishAuction(deps, roomId);
+      }
     },
   };
 }
