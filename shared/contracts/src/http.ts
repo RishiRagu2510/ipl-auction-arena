@@ -1,6 +1,16 @@
 // HTTP bodies for leagues (README "Planned API"; ROADMAP P1-04). All routes need sign-in.
 import { z } from 'zod';
-import { FranchiseId, RoomCode, SeasonNo, SeasonPhase, Uuid } from './common';
+import {
+  ContractSource,
+  FranchiseId,
+  Lakh,
+  PlayerId,
+  Role,
+  RoomCode,
+  SeasonNo,
+  SeasonPhase,
+  Uuid,
+} from './common';
 import { ApiError } from './errors';
 
 /** At least 8 characters (docs/adr/0014). Stored hashed, never logged. */
@@ -98,6 +108,30 @@ export const LeagueDetailResponse = z.strictObject({
     .length(10),
 });
 
+/** Every franchise's squad this season (P1-12): players under contract, plus this auction's sales so far. */
+export const SquadsResponse = z.strictObject({
+  seasonNo: SeasonNo,
+  franchises: z
+    .array(
+      z.strictObject({
+        franchiseId: FranchiseId,
+        players: z
+          .array(
+            z.strictObject({
+              playerId: PlayerId,
+              name: z.string().min(1).max(80),
+              role: Role,
+              isOverseas: z.boolean(),
+              price: Lakh,
+              source: ContractSource,
+            }),
+          )
+          .max(25),
+      }),
+    )
+    .length(10),
+});
+
 /** The signed-in person (P1-05): what the app needs to decide which screen to show. */
 export const MeResponse = z.strictObject({
   userId: Uuid,
@@ -130,4 +164,5 @@ export type PublicConfigResponse = z.infer<typeof PublicConfigResponse>;
 export type FranchisesResponse = z.infer<typeof FranchisesResponse>;
 export type LegalDocResponse = z.infer<typeof LegalDocResponse>;
 export type LeagueDetailResponse = z.infer<typeof LeagueDetailResponse>;
+export type SquadsResponse = z.infer<typeof SquadsResponse>;
 export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;

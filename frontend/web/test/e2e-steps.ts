@@ -1,0 +1,51 @@
+// Shared steps for the browser tests. Sign-in codes come from the development email log
+// (DEV_EMAIL_LOG), like a test inbox. Accounts are throwaway example.test addresses.
+import { readFileSync } from 'node:fs';
+import { expect, type Page } from '@playwright/test';
+
+export const codes = process.env.DEV_EMAIL_LOG ?? '';
+
+export async function codeFor(email: string): Promise<string> {
+  for (let i = 0; i < 100; i++) {
+    const m = [
+      ...readFileSync(codes, 'utf8').matchAll(
+        new RegExp(`sign-in code for ${email.replace(/\./g, '\\.')}: (\\d{6})`, 'g'),
+      ),
+    ].at(-1);
+    if (m) return m[1] as string;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no code for ${email}`);
+}
+
+/** Signs up a new person; checks that the 18+ box is required. */
+export async function signUp(page: Page, email: string, name: string) {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/sign-in/);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('6-digit code').fill(await codeFor(email));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/welcome/);
+  await page.getByLabel('Your name in leagues').fill(name);
+  await page.getByLabel(/I accept the/).check();
+  await page.getByRole('button', { name: 'Start playing' }).click();
+  await expect(page.getByRole('alert')).toContainText('18 or older');
+  await page.getByLabel('I am 18 or older.').check();
+  await page.getByRole('button', { name: 'Start playing' }).click();
+  await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
+}
+
+export async function createLeague(
+  page: Page,
+  name: string,
+  password: string,
+  team: string,
+): Promise<string> {
+  await page.getByLabel('League name').fill(name);
+  await page.getByLabel('Room password', { exact: true }).first().fill(password);
+  await page.getByRole('radio', { name: team }).check();
+  await page.getByRole('button', { name: 'Create league' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  return (await page.getByTestId('room-code').textContent())?.trim() as string;
+}

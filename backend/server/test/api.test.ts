@@ -330,6 +330,27 @@ describe('public endpoints and the lobby (P1-11)', () => {
     );
   });
 
+  it('squads this season, for members only', async () => {
+    const creator = await player('squads.creator@example.test', 'Squads');
+    const { leagueId } = (
+      await call('POST', '/api/leagues', creator, {
+        name: 'Squads league',
+        password: 'squad password',
+        franchiseId: 3,
+      })
+    ).body;
+    const squads = await call('GET', `/api/leagues/${leagueId}/squads`, creator);
+    expect(squads.body.seasonNo).toBe(1);
+    expect(squads.body.franchises).toHaveLength(10);
+    expect(
+      squads.body.franchises.every((f: { players: unknown[] }) => f.players.length === 0),
+    ).toBe(true);
+    const outsider = await player('squads.outsider@example.test', 'Nosy');
+    expect((await call('GET', `/api/leagues/${leagueId}/squads`, outsider)).body.error.code).toBe(
+      'NOT_A_MEMBER',
+    );
+  });
+
   it("a signed-in request from another site is refused; the web app's origin is trusted", async () => {
     // Better Auth checks the origin of requests that carry a session cookie (cross-site request forgery).
     const cookie = await player('origin.check@example.test', 'Origin');
@@ -370,6 +391,7 @@ describe('API documentation', () => {
       '/api/leagues/{id}/password',
       '/api/leagues/{id}/room-code/rotate',
       '/api/leagues/{id}/seat',
+      '/api/leagues/{id}/squads',
       '/api/legal/{doc}',
       '/api/me',
       '/api/me/leagues',

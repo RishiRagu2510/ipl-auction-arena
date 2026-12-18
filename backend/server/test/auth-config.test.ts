@@ -2,6 +2,7 @@
 import type { Dialect } from 'kysely';
 import { describe, expect, it } from 'vitest';
 import { authConfigFromEnv, googleRedirectUri } from '../src/config/auth';
+import { devSpeed } from '../src/config/env';
 
 const dialect = {} as Dialect;
 const base = { AUTH_SECRET: 'a'.repeat(64), AUTH_URL: 'http://localhost:3000' };
@@ -54,5 +55,22 @@ describe('authConfigFromEnv', () => {
     expect(googleRedirectUri('http://localhost:3000')).toBe(
       'http://localhost:3000/api/auth/callback/google',
     );
+  });
+});
+
+describe('devSpeed (development and browser tests only)', () => {
+  it('reads the fast-clock settings, and refuses them in production', () => {
+    expect(devSpeed({})).toEqual({});
+    expect(
+      devSpeed({ DEV_AUCTION_TIMER_MS: '300', DEV_BOT_THINK_MS: '0', DEV_WORKER_TICK_MS: '10' }),
+    ).toEqual({
+      timing: { timerMs: 300, gapMs: 0 },
+      botThinkMs: 0,
+      workerTickMs: 10,
+    });
+    expect(() => devSpeed({ NODE_ENV: 'production', DEV_AUCTION_TIMER_MS: '300' })).toThrow(
+      /development only/,
+    );
+    expect(() => devSpeed({ DEV_AUCTION_TIMER_MS: 'fast' })).toThrow(/whole milliseconds/);
   });
 });

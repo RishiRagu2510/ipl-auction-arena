@@ -95,3 +95,26 @@ export async function roomOfSeason(db: SqlClient, seasonId: string): Promise<str
     ).rows[0]?.id ?? null
   );
 }
+
+/** A season's sales so far (both rounds), as the ledger has written them. */
+export async function soldLots(
+  db: SqlClient,
+  seasonId: string,
+): Promise<{ playerId: number; franchiseId: number; price: number; round: 1 | 2 }[]> {
+  const { rows } = await db.query<{
+    player_id: string;
+    franchise_id: number;
+    price: number;
+    round: 1 | 2;
+  }>(
+    `SELECT l.player_id, l.franchise_id, l.price, l.round FROM auction.lots l JOIN auction.rooms r ON r.id = l.room_id
+      WHERE r.season_id = $1 AND l.status = 'SOLD' ORDER BY l.lot_no`,
+    [seasonId],
+  );
+  return rows.map((r) => ({
+    playerId: Number(r.player_id),
+    franchiseId: r.franchise_id,
+    price: r.price,
+    round: r.round,
+  }));
+}

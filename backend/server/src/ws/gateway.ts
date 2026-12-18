@@ -31,6 +31,8 @@ export interface GatewayDeps {
   /** How long a live seat outlives a crashed process (refreshed every third of it). */
   liveSeatTtlMs: number;
   engine: AuctionEngine;
+  /** Development and browser tests only (DEV_AUCTION_TIMER_MS): a faster auction clock. */
+  timing?: { timerMs: number; gapMs: number };
 }
 
 export interface Gateway {
@@ -186,7 +188,11 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           return enter(s.user.id, c.payload.seatToken, c.payload.lastSeq);
         if (c.type === 'room.leave') return leave();
         if (!room) return fail('NOT_IN_ROOM');
-        const auction = { db, engine: deps.engine };
+        const auction = {
+          db,
+          engine: deps.engine,
+          ...(deps.timing ? { timing: deps.timing } : {}),
+        };
         try {
           if (c.type === 'bid') {
             const r = await deps.engine.bid(room.leagueId, {

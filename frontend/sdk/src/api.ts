@@ -17,6 +17,7 @@ import {
   PublicConfigResponse,
   RotateRoomCodeResponse,
   SeatResponse,
+  SquadsResponse,
 } from '@arena/contracts';
 import type { z } from 'zod';
 
@@ -87,6 +88,7 @@ export function createApi(o: ApiOptions = {}) {
     removeMember: (id: string, userId: string) =>
       call('DELETE', `/leagues/${id}/members/${userId}`, null),
     seat: (id: string) => call('POST', `/leagues/${id}/seat`, SeatResponse),
+    squads: (id: string) => call('GET', `/leagues/${id}/squads`, SquadsResponse),
   };
 }
 export type Api = ReturnType<typeof createApi>;

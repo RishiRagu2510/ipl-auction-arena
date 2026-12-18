@@ -1,17 +1,18 @@
-// The live room (P1-11): enter with a seat token over the WebSocket, see the room's state live, and
-// come back after a drop without missing anything (the client RESUMEs). The auction console
-// itself is P1-12; here the creator can start the auction and everyone sees it begin.
-import type { ServerEvent } from '@arena/contracts';
+// The live room (P1-11, P1-12): enter with a seat token, see the auction live, bid with one press
+// (or B), and come back after a drop without missing anything (the client RESUMEs).
+import type { ErrorCode, ServerEvent, SquadsResponse } from '@arena/contracts';
 import { RoomConnection, type RoomStatus } from '@arena/sdk';
-import { Alert, Button, Card, FranchiseBadge } from '@arena/ui';
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Card } from '@arena/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { LotPanel, type Team } from '../auction/panel';
+import { setSoundOn, soundOn, sounds } from '../auction/sound';
+import { SquadBoards } from '../auction/squads';
+import { type AuctionView, apply, setName } from '../auction/state';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises } from '../queries';
 import { Loading, Title } from '../shell';
-
-type RoomState = Extract<ServerEvent, { type: 'room.state' }>['payload'];
 
 const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
   connecting: 'Connecting…',
@@ -22,58 +23,216 @@ const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
   closed: 'Disconnected.',
 };
 
+/** Why a bid was refused, in plain words. */
+const REFUSED: Partial<Record<ErrorCode, string>> = {
+  STALE_BID: 'Someone bid first.',
+  NOT_NEXT_INCREMENT: 'The price moved on.',
+  ALREADY_HIGHEST_BIDDER: 'You already have the highest bid.',
+  LOT_CLOSED: 'Too late: this player is closed.',
+  AUCTION_PAUSED: 'The auction is paused.',
+  ABOVE_MAX_BID: 'That is above your maximum bid.',
+  PURSE_EXCEEDED: 'That is more than your purse.',
+  SQUAD_FULL: 'Your squad is full.',
+  OVERSEAS_LIMIT: 'You already have 8 overseas players.',
+  FORBIDDEN: 'You take over this franchise from the next player.',
+};
+
 export function RoomPage() {
   const { leagueId = '' } = useParams();
+  const qc = useQueryClient();
   const league = useQuery({ queryKey: ['league', leagueId], queryFn: () => api.league(leagueId) });
+  const squads = useQuery({ queryKey: ['squads', leagueId], queryFn: () => api.squads(leagueId) });
   const teams = useFranchises();
   const [status, setStatus] = useState<RoomStatus>({ kind: 'connecting' });
-  const [state, setState] = useState<RoomState | null>(null);
+  const [view, setView] = useState<AuctionView | null>(null);
   const [feed, setFeed] = useState<{ id: number; text: string }[]>([]);
-  const lineId = useRef(0);
+  const [announce, setAnnounce] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [sound, setSound] = useState(soundOn);
   const conn = useRef<RoomConnection | null>(null);
+  const viewRef = useRef<AuctionView | null>(null);
+  const lineId = useRef(0);
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+
+  const teamName = useCallback(
+    (id: number) => teams.data?.find((t) => t.franchiseId === id)?.shortCode ?? `Franchise ${id}`,
+    [teams.data],
+  );
+  const teamNameRef = useRef(teamName);
+  teamNameRef.current = teamName;
 
   useEffect(() => {
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const say = (text: string, toFeed = true) => {
+      setAnnounce(text);
+      if (toFeed) setFeed((f) => [{ id: ++lineId.current, text }, ...f].slice(0, 14));
+    };
     const c = new RoomConnection({
       url: `${scheme}://${window.location.host}/ws`,
       seat: async () => (await api.seat(leagueId)).seatToken,
       onStatus: setStatus,
-      onEvent: (e) => {
-        if (e.type === 'room.state') setState(e.payload);
-        else if (e.type === 'error' && e.payload.code !== 'ALREADY_LIVE_ELSEWHERE')
-          setProblem(e.payload.message);
-        const line = describe(e);
-        if (line) setFeed((f) => [{ id: ++lineId.current, text: line }, ...f].slice(0, 12));
+      onEvent: (e: ServerEvent) => {
+        // The view before this event (the sold player's details come from the lot on show).
+        const before = viewRef.current;
+        const after =
+          e.type === 'room.state'
+            ? apply(before ?? ({} as AuctionView), e)
+            : before
+              ? apply(before, e)
+              : before;
+        viewRef.current = after;
+        setView(after);
+        const name = teamNameRef.current;
+        switch (e.type) {
+          case 'room.state':
+            say('You entered the room.');
+            break;
+          case 'lot.opened':
+            say(
+              `Now: ${e.payload.player.name}, base ${formatLakh(e.payload.player.basePrice)}. Set ${e.payload.player.auctionSet}, ${setName(e.payload.player.setCode)}.`,
+            );
+            break;
+          case 'bid.placed':
+            say(`${name(e.payload.franchiseId)} bids ${formatLakh(e.payload.amount)}.`);
+            break;
+          case 'lot.going':
+            say(e.payload.stage === 'ONCE' ? 'Going once.' : 'Going twice.', false);
+            if (soundRef.current) sounds.going();
+            break;
+          case 'lot.sold':
+            say(`Sold to ${name(e.payload.franchiseId)} for ${formatLakh(e.payload.price)}.`);
+            if (soundRef.current) sounds.sold();
+            if (before?.lot?.lotId === e.payload.lotId) {
+              const p = before.lot.player;
+              const sold = {
+                playerId: p.playerId,
+                name: p.name,
+                role: p.role,
+                isOverseas: p.isOverseas,
+                price: e.payload.price,
+                source: e.payload.source,
+              };
+              qc.setQueryData<SquadsResponse>(['squads', leagueId], (o) =>
+                o
+                  ? {
+                      ...o,
+                      franchises: o.franchises.map((f) =>
+                        f.franchiseId === e.payload.franchiseId &&
+                        !f.players.some((x) => x.playerId === p.playerId)
+                          ? { ...f, players: [...f.players, sold] }
+                          : f,
+                      ),
+                    }
+                  : o,
+              );
+            }
+            break;
+          case 'lot.unsold':
+            say('Unsold.');
+            break;
+          case 'auction.paused':
+            say('The auction is paused.');
+            break;
+          case 'auction.resumed':
+            say('The auction goes on.');
+            break;
+          case 'auction.accelerated':
+            say(`Accelerated round: ${e.payload.lots} unsold players come up once more.`);
+            break;
+          case 'auction.finished':
+            say('The auction is over.');
+            break;
+          case 'auction.filled':
+            say(`${e.payload.fills.length} places filled from unsold players.`);
+            void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
+            break;
+          case 'season.phase':
+            say(`The season moved to: ${PHASE_WORDS[e.payload.phase] ?? e.payload.phase}.`);
+            void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
+            void qc.invalidateQueries({ queryKey: ['league', leagueId] });
+            break;
+          case 'season.held':
+            say('Some squads are still short. The season waits for the reserve list.');
+            break;
+          case 'bid.rejected': {
+            const amount = e.payload.current.amount;
+            setProblem(
+              `${REFUSED[e.payload.code] ?? 'Bid refused.'}${amount ? ` Now ${formatLakh(amount)}.` : ''}`,
+            );
+            break;
+          }
+          case 'error':
+            if (e.payload.code !== 'ALREADY_LIVE_ELSEWHERE') setProblem(e.payload.message);
+            break;
+          default:
+        }
       },
     });
     conn.current = c;
     c.connect();
     return () => c.close();
-  }, [leagueId]);
+  }, [leagueId, qc]);
+
+  const myFranchise = league.data?.franchises.find((f) => f.isYou)?.franchiseId ?? null;
+  const live = status.kind === 'live';
+  const bid = useCallback(
+    (amount: number) => {
+      const lot = view?.lot;
+      if (!lot || !conn.current) return;
+      setProblem(null);
+      conn.current.send('bid', { lotId: lot.lotId, amount, seenSeq: lot.priceSeq });
+    },
+    [view?.lot],
+  );
+
+  // B bids the amount on the button, from anywhere on the page (not while typing in a field).
+  const bidRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'b' && e.key !== 'B') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
+        return;
+      e.preventDefault();
+      bidRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  bidRef.current = () => {
+    const button = document.querySelector<HTMLButtonElement>('[data-testid="bid-button"]');
+    if (button && !button.disabled) button.click();
+  };
 
   if (league.isPending) return <Loading />;
   const l = league.data;
-  const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
-  const live = status.kind === 'live';
+  const teamList: Team[] = teams.data ?? [];
+  const msUntil = (d: number) => conn.current?.clock.msUntil(d) ?? Math.max(0, d - Date.now());
 
   return (
     <div className="flex flex-col gap-6">
       <Title
         sub={
           l
-            ? `Season ${l.seasonNo} · ${PHASE_WORDS[state?.phase ?? l.phase] ?? l.phase}`
+            ? `Season ${view?.seasonNo ?? l.seasonNo} · ${PHASE_WORDS[view?.phase ?? l.phase] ?? l.phase}`
             : undefined
         }
       >
         {l?.name ?? 'Room'}
       </Title>
-      <div aria-live="polite" className="flex items-center gap-3">
+      <p className="sr-only" aria-live="assertive" aria-atomic="true" data-testid="announcer">
+        {announce}
+      </p>
+      <div className="flex items-center gap-3">
         <span
           className={`size-3 rounded-full ${live ? 'bg-good' : status.kind === 'reconnecting' || status.kind === 'connecting' ? 'bg-gold-400' : 'bg-bad'}`}
           aria-hidden="true"
         />
-        <span data-testid="room-status">{STATUS_WORDS[status.kind]}</span>
+        <span data-testid="room-status" role="status">
+          {STATUS_WORDS[status.kind]}
+        </span>
       </div>
       {status.kind === 'elsewhere' ? (
         <Alert tone="error">
@@ -85,62 +244,40 @@ export function RoomPage() {
         </Alert>
       ) : null}
       {problem ? <Alert tone="error">{problem}</Alert> : null}
-      {state ? (
-        <div className="grid gap-6 md:grid-cols-[2fr_1fr]">
-          <Card>
-            <h2 className="mb-3 text-lg font-bold">Purses and squads</h2>
-            <table className="w-full text-sm">
-              <caption className="sr-only">
-                Each franchise's purse, squad size and overseas players
-              </caption>
-              <thead className="text-left text-ink-faint">
-                <tr>
-                  <th scope="col" className="py-1">
-                    Franchise
-                  </th>
-                  <th scope="col">Purse</th>
-                  <th scope="col">Squad</th>
-                  <th scope="col">Overseas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.franchises.map((f) => {
-                  const t = team(f.franchiseId);
-                  return (
-                    <tr key={f.franchiseId} className="border-t border-night-700">
-                      <th scope="row" className="py-2 text-left font-normal">
-                        <span className="flex items-center gap-2">
-                          {t ? (
-                            <FranchiseBadge
-                              shortCode={t.shortCode}
-                              name={t.name}
-                              colour={t.primaryColour}
-                              size="sm"
-                            />
-                          ) : null}
-                          {f.isBot ? <span className="text-xs text-ink-faint">Bot</span> : null}
-                        </span>
-                      </th>
-                      <td className="font-semibold text-gold-300">{formatLakh(f.purse)}</td>
-                      <td>{f.squadSize}</td>
-                      <td>{f.overseas}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </Card>
+      {view ? (
+        <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
           <div className="flex flex-col gap-6">
-            {l?.isCreator && state.phase === 'SETUP' ? (
+            {view.phase === 'AUCTION' || view.lot || view.finished ? (
+              <LotPanel
+                view={view}
+                teams={teamList}
+                myFranchise={myFranchise}
+                live={live}
+                msUntil={msUntil}
+                onBid={bid}
+                isCreator={Boolean(l?.isCreator)}
+                onPause={() => conn.current?.send('auction.pause', {})}
+                onResume={() => conn.current?.send('auction.resume', {})}
+                sound={sound}
+                onSound={(on) => {
+                  setSound(on);
+                  setSoundOn(on);
+                }}
+              />
+            ) : l?.isCreator && view.phase === 'SETUP' ? (
               <Card>
                 <h2 className="mb-2 text-lg font-bold">Ready?</h2>
                 <p className="mb-3 text-sm text-ink-muted">
-                  Start season {state.seasonNo}'s mega auction. Bots bid for every franchise without
-                  an owner.
+                  Start season {view.seasonNo}'s mega auction. Bots bid for every franchise without
+                  an owner. During the auction, press B to bid.
                 </p>
                 <Button disabled={!live} onClick={() => conn.current?.send('auction.start', {})}>
                   Start the auction
                 </Button>
+              </Card>
+            ) : view.phase === 'SETUP' ? (
+              <Card>
+                <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
               </Card>
             ) : null}
             <Card>
@@ -156,6 +293,12 @@ export function RoomPage() {
               )}
             </Card>
           </div>
+          <SquadBoards
+            view={view}
+            squads={squads.data?.franchises ?? []}
+            teams={teamList}
+            myFranchise={myFranchise}
+          />
         </div>
       ) : status.kind === 'connecting' || status.kind === 'reconnecting' ? (
         <Loading label="Entering the room" />
@@ -167,33 +310,4 @@ export function RoomPage() {
       </div>
     </div>
   );
-}
-
-function describe(e: ServerEvent): string | null {
-  switch (e.type) {
-    case 'room.state':
-      return 'You entered the room.';
-    case 'lot.opened':
-      return `Up next: ${e.payload.player.name} (base ${formatLakh(e.payload.player.basePrice)}).`;
-    case 'bid.placed':
-      return `Bid ${formatLakh(e.payload.amount)}.`;
-    case 'lot.sold':
-      return `Sold for ${formatLakh(e.payload.price)}.`;
-    case 'lot.unsold':
-      return 'Unsold.';
-    case 'auction.paused':
-      return 'The auction is paused.';
-    case 'auction.resumed':
-      return 'The auction goes on.';
-    case 'auction.accelerated':
-      return `Accelerated round: ${e.payload.lots} players again.`;
-    case 'auction.finished':
-      return 'The auction is over.';
-    case 'season.phase':
-      return `The season moved to: ${PHASE_WORDS[e.payload.phase] ?? e.payload.phase}.`;
-    case 'seat.moved':
-      return 'You opened this room somewhere else.';
-    default:
-      return null;
-  }
 }

@@ -2,8 +2,8 @@
 // which also produce the OpenAPI document.
 
 import { readFileSync } from 'node:fs';
-import type { AuctionEngine } from '@arena/auction';
-import { franchises } from '@arena/catalog';
+import { type AuctionEngine, soldLots } from '@arena/auction';
+import { franchises, playersById } from '@arena/catalog';
 import {
   ChangePasswordRequest,
   CompleteProfileRequest,
@@ -20,6 +20,7 @@ import {
   PublicConfigResponse,
   RotateRoomCodeResponse,
   SeatResponse,
+  SquadsResponse,
   Uuid,
 } from '@arena/contracts';
 import {
@@ -30,6 +31,7 @@ import {
   TERMS_VERSION,
 } from '@arena/identity';
 import {
+  auctionSettings,
   changePassword,
   createLeague,
   joinLeague,
@@ -39,6 +41,7 @@ import {
   memberFranchise,
   myLeagues,
   removeMember,
+  roomRoster,
   rotateRoomCode,
 } from '@arena/league';
 import type { FastifyInstance } from 'fastify';
@@ -262,6 +265,58 @@ export function apiRoutes(
             isYou: s.ownerUserId === userId,
           })),
         ),
+      };
+    },
+  );
+
+  app.get(
+    '/leagues/:id/squads',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: "Every franchise's squad this season (members only)",
+        params: LeagueParams,
+        response: { 200: SquadsResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      if ((await memberFranchise(db, req.params.id, userId)) === null)
+        throw new HttpError('NOT_A_MEMBER');
+      const settings = await auctionSettings(db, req.params.id);
+      const roster = await roomRoster(db, req.params.id);
+      if (!settings || !roster) throw new HttpError('NOT_FOUND');
+      // During the auction: players under contract plus this auction's sales (written by the ledger).
+      const contracted = new Set(
+        roster.franchises.flatMap((f) => f.players.map((p) => p.playerId)),
+      );
+      const sales =
+        settings.status === 'AUCTION'
+          ? (await soldLots(db, settings.seasonId)).filter((s) => !contracted.has(s.playerId))
+          : [];
+      const info = await playersById(db, [...contracted, ...sales.map((s) => s.playerId)]);
+      const describe = (playerId: number, price: number, source: string) => {
+        const p = info.get(playerId);
+        return {
+          playerId,
+          name: p?.name ?? 'Unknown player',
+          role: p?.role ?? 'BAT',
+          isOverseas: p?.isOverseas ?? false,
+          price,
+          source: source as 'AUCTION',
+        };
+      };
+      return {
+        seasonNo: settings.seasonNo,
+        franchises: roster.franchises.map((f) => ({
+          franchiseId: f.franchiseId,
+          players: [
+            ...f.players.map((p) => describe(p.playerId, p.price, p.source)),
+            ...sales
+              .filter((s) => s.franchiseId === f.franchiseId)
+              .map((s) => describe(s.playerId, s.price, s.round === 2 ? 'ACCELERATED' : 'AUCTION')),
+          ],
+        })),
       };
     },
   );

@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@arena/contracts": "workspace:*",
+    "@arena/rules": "workspace:*",
     "@arena/sdk": "workspace:*",
     "@arena/ui": "workspace:*",
     "@tanstack/react-query": "5.108.7",

@@ -40,7 +40,7 @@ export interface RoomRoster {
   franchises: {
     franchiseId: number;
     isBot: boolean;
-    players: { playerId: number; price: number }[];
+    players: { playerId: number; price: number; source: string }[];
   }[];
 }
 
@@ -57,8 +57,13 @@ export async function roomRoster(db: SqlClient, leagueId: string): Promise<RoomR
     'SELECT franchise_id, owner_user_id IS NULL AS is_bot FROM league.league_franchises WHERE league_id = $1 ORDER BY franchise_id',
     [leagueId],
   );
-  const contracts = await db.query<{ franchise_id: number; player_id: string; price: number }>(
-    'SELECT franchise_id, player_id, price FROM league.contracts WHERE league_id = $1 AND to_season IS NULL',
+  const contracts = await db.query<{
+    franchise_id: number;
+    player_id: string;
+    price: number;
+    source: string;
+  }>(
+    'SELECT franchise_id, player_id, price, source FROM league.contracts WHERE league_id = $1 AND to_season IS NULL',
     [leagueId],
   );
   return {
@@ -71,7 +76,7 @@ export async function roomRoster(db: SqlClient, leagueId: string): Promise<RoomR
       isBot: s.is_bot,
       players: contracts.rows
         .filter((c) => c.franchise_id === s.franchise_id)
-        .map((c) => ({ playerId: Number(c.player_id), price: c.price })),
+        .map((c) => ({ playerId: Number(c.player_id), price: c.price, source: c.source })),
     })),
   };
 }

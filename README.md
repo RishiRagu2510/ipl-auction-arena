@@ -181,6 +181,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `POST /matches/:id/pause`, `POST /matches/:id/save`, `POST /matches/:id/resume` | Short pause; save for a later session (the other owner must accept); continue |
 | `GET /admin/reports`, `POST /admin/users/:id/ban`, `POST /admin/players/:id/hide`, `POST /admin/imports` | Admin only: report queue, bans, hide or rename a player, data import |
 | `GET /leagues/:id`, `PATCH /leagues/:id/settings` | League details and settings (creator only) |
+| `GET /leagues/:id/squads` | Members: every franchise's purse, squad size, overseas count and players with price and source; during the auction it includes this auction's sales so far (built in P1-12) |
 | `POST /leagues/:id/seasons` | Create the next season |
 | `GET /seasons/:id/retention` | Eligible players, limits, cost so far and the deadline |
 | `PUT /seasons/:id/retention` | Submit or change picks until the window closes, checked by `checkRetentions` |
@@ -797,10 +798,20 @@ pnpm db:seed
 #    terminal until an email provider is set. One role alone: pnpm server --role=http (or ws, worker).
 pnpm dev
 
+#    Development only, to watch or test a whole auction quickly (the server refuses these in
+#    production): DEV_AUCTION_TIMER_MS (bid timer, e.g. 250), DEV_AUCTION_GAP_MS (gap between
+#    lots, e.g. 0), DEV_BOT_THINK_MS (bot pause, e.g. 0), DEV_WORKER_TICK_MS (worker tick, e.g. 10).
+#    DEV_EMAIL_LOG=<file> also writes sign-in codes to that file, for the browser tests.
+
 # 5. Run all tests and checks
 pnpm test
 pnpm lint
 pnpm check:boundaries
+
+# 6. Browser tests (Playwright, installed Google Chrome). Needs the server with DEV_EMAIL_LOG set
+#    (and the fast DEV_ settings above for the complete-auction test) plus the built web app:
+pnpm --filter @arena/web build && pnpm --filter @arena/web preview &
+DEV_EMAIL_LOG=<same file> pnpm --filter @arena/web exec playwright test
 ```
 
 **Build the league-wide base rates (Python):**

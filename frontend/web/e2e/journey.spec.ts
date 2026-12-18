@@ -1,42 +1,10 @@
 // P1-11 "done when": the whole path from sign-up to entering a room works in a browser. Two people:
 // one signs up and creates a league; the other signs up, joins with the room code and password
 // (choosing a free franchise), and both enter the live room. Throwaway example.test accounts.
-import { readFileSync } from 'node:fs';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { codes, signUp } from '../test/e2e-steps';
 
-const codes = process.env.DEV_EMAIL_LOG ?? '';
 const run = Date.now().toString(36);
-
-async function codeFor(email: string): Promise<string> {
-  for (let i = 0; i < 100; i++) {
-    const m = [
-      ...readFileSync(codes, 'utf8').matchAll(
-        new RegExp(`sign-in code for ${email.replace('.', '\\.')}: (\\d{6})`, 'g'),
-      ),
-    ].at(-1);
-    if (m) return m[1] as string;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`no code for ${email}`);
-}
-
-async function signUp(page: Page, email: string, name: string) {
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/sign-in/);
-  await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await page.getByLabel('6-digit code').fill(await codeFor(email));
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/welcome/);
-  await page.getByLabel('Your name in leagues').fill(name);
-  // The 18+ box is required: the server refuses without it.
-  await page.getByLabel(/I accept the/).check();
-  await page.getByRole('button', { name: 'Start playing' }).click();
-  await expect(page.getByRole('alert')).toContainText('18 or older');
-  await page.getByLabel('I am 18 or older.').check();
-  await page.getByRole('button', { name: 'Start playing' }).click();
-  await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
-}
 
 test('sign up, create a league, a friend joins, both enter the live room', async ({
   browser,
@@ -79,12 +47,12 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   for (const p of [a, b]) {
     await p.getByRole('link', { name: 'Enter the room' }).click();
     await expect(p.getByTestId('room-status')).toHaveText('Live');
-    await expect(p.getByRole('table')).toContainText('₹120 Cr');
+    for (const id of [1, 6]) await expect(p.getByTestId(`purse-${id}`)).toHaveText('₹120 Cr');
   }
-  // The creator starts the auction; both see the first player come up, live.
+  // The creator starts the auction; both see the first player come up, live, and a Bid button.
   await a.getByRole('button', { name: 'Start the auction' }).click();
   for (const p of [a, b])
-    await expect(p.getByTestId('room-feed')).toContainText('Up next:', { timeout: 10_000 });
+    await expect(p.getByTestId('room-feed')).toContainText('Now:', { timeout: 10_000 });
 
   // Opening the same room in a second tab moves the seat there.
   const a2 = await a.context().newPage();

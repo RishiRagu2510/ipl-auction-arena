@@ -17,7 +17,7 @@ export type {
 export { AuctionEngine } from './engine';
 export { LEDGER_GROUP, LedgerWriter, writeEntry } from './ledger';
 export type { AuctionOutcome } from './results';
-export { auctionOutcome, roomOfSeason } from './results';
+export { auctionOutcome, roomOfSeason, soldLots } from './results';
 export type { LotRow, RoomRecord } from './rooms';
 export { createRoom, roomRecord } from './rooms';
 export type { SqlClient } from './sql';

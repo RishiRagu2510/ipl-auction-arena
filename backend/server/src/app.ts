@@ -15,7 +15,7 @@ import {
 import type { PgBoss } from 'pg-boss';
 import { AuctionWorker } from './auction/worker';
 import { authConfigFromEnv } from './config/auth';
-import type { ServerSettings } from './config/env';
+import { devSpeed, type ServerSettings } from './config/env';
 import { type Db, openDb } from './db/client';
 import { mountAuth } from './http/auth';
 import { replyFor, toReply } from './http/errors';
@@ -71,12 +71,17 @@ export async function startServer(
     superviseIntervalSeconds: o.superviseIntervalSeconds,
   });
   await createQueues(boss);
+  const dev = devSpeed(env);
   const roomEvents = new RoomEvents(valkey, settings.valkeyPrefix);
   const engine = new AuctionEngine(
     valkey,
     settings.valkeyPrefix,
     { stream: (id) => roomEvents.stream(id), seq: (id) => roomEvents.seqKey(id) },
-    o.botThinkMs ? { thinkMs: o.botThinkMs } : {},
+    o.botThinkMs
+      ? { thinkMs: o.botThinkMs }
+      : dev.botThinkMs !== undefined
+        ? { thinkMs: () => dev.botThinkMs as number }
+        : {},
   );
   const needsAuth = roles.includes('http') || roles.includes('ws');
   const authConfig = needsAuth ? authConfigFromEnv(env, db.kyselyDialect(), o.email) : undefined;
@@ -169,12 +174,16 @@ export async function startServer(
       prefix: settings.valkeyPrefix,
       liveSeatTtlMs: settings.liveSeatTtlMs,
       engine,
+      ...(dev.timing ? { timing: dev.timing } : {}),
     });
   }
   let auctionWorker: AuctionWorker | undefined;
   if (roles.includes('worker')) {
     auctionWorker = await AuctionWorker.start(engine, valkey, db, {
       claimIdleMs: settings.ledgerClaimIdleMs,
+      ...(dev.workerTickMs !== undefined
+        ? { tickMs: dev.workerTickMs, botPollMs: dev.workerTickMs }
+        : {}),
       ...o.auctionWorker,
       // Once an auction's last ledger entry is written, queue its finish (one job per room).
       onFinished: async (roomId) => {
