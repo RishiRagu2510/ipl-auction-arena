@@ -81,4 +81,21 @@ test('a complete auction, played with the keyboard only', async ({ page }, info)
   ).toBe(true);
   for (const f of squads.franchises) expect(f.players.length).toBeGreaterThanOrEqual(18);
   await expect(page.getByTestId('purse-8')).not.toHaveText('₹120 Cr');
+
+  // P2-01: end season 1 without matches (until Phase 4) and start season 2 from these squads.
+  await page.getByRole('button', { name: 'End season 1 without matches…' }).click();
+  await page.getByRole('button', { name: 'End season 1', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Season 1 is over' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start season 2' }).click();
+  await expect(page.getByRole('heading', { name: 'Season 2: retention' })).toBeVisible();
+  await expect(page.getByTestId('room-feed')).toContainText('The season moved to: Retention');
+  for (let f = 1; f <= 10; f++) await expect(page.getByTestId(`purse-${f}`)).toHaveText('₹125 Cr');
+  const after = await page.evaluate(async (url) => {
+    const id = new URL(url).pathname.split('/')[2];
+    return (await fetch(`/api/leagues/${id}/squads`)).json();
+  }, leagueUrl);
+  expect(after.seasonNo).toBe(2);
+  expect(
+    after.franchises.find((f: { franchiseId: number }) => f.franchiseId === 8).players,
+  ).toHaveLength(mine.players.length);
 });

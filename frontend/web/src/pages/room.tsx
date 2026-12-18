@@ -13,6 +13,7 @@ import { type AuctionView, apply, setName } from '../auction/state';
 import { CHAT_REFUSALS, type ChatFeed, ChatPanel } from '../chat/panel';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
+import { SeasonCard } from '../season/rollover';
 import { Loading, Title } from '../shell';
 
 const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
@@ -293,6 +294,13 @@ export function RoomPage() {
                 <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
               </Card>
             ) : null}
+            <SeasonCard
+              leagueId={leagueId}
+              seasonNo={view.seasonNo}
+              phase={view.phase}
+              isCreator={Boolean(l?.isCreator)}
+              live={live}
+            />
             <ChatPanel
               leagueId={leagueId}
               myUserId={me.data?.userId ?? null}

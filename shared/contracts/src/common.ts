@@ -16,6 +16,8 @@ export const SeasonPhase = z.enum([
   'LEAGUE_STAGE',
   'PLAYOFFS',
   'COMPLETE',
+  // The database has had ARCHIVED since docs/adr/0015; the rollover makes it visible (P2-01).
+  'ARCHIVED',
 ]);
 export const ContractSource = z.enum(['AUCTION', 'ACCELERATED', 'RTM', 'RETAINED', 'FILL']);
 

@@ -41,6 +41,8 @@ export const ERROR_CODES = [
   'NOT_CREATOR',
   'NOT_IN_ROOM',
   'ALREADY_LIVE_ELSEWHERE',
+  /** The next season can start only after this one is over (P2-01). */
+  'SEASON_NOT_OVER',
   // Accounts
   'NOT_SIGNED_IN',
   'AGE_NOT_CONFIRMED',

@@ -40,8 +40,20 @@ export interface RoomRoster {
   franchises: {
     franchiseId: number;
     isBot: boolean;
-    players: { playerId: number; price: number; source: string }[];
+    /** fromSeason: the season the contract began (only this season's signings use its purse). */
+    players: { playerId: number; price: number; source: string; fromSeason: number }[];
   }[];
+}
+
+/** What a franchise has left this season: the season purse less this season's signings. */
+export function pursesLeft(roster: RoomRoster): Map<number, number> {
+  return new Map(
+    roster.franchises.map((f) => [
+      f.franchiseId,
+      roster.seasonPurse -
+        f.players.filter((p) => p.fromSeason === roster.seasonNo).reduce((s, p) => s + p.price, 0),
+    ]),
+  );
 }
 
 /** The latest season and each franchise's players under active contract. */
@@ -62,8 +74,9 @@ export async function roomRoster(db: SqlClient, leagueId: string): Promise<RoomR
     player_id: string;
     price: number;
     source: string;
+    from_season: number;
   }>(
-    'SELECT franchise_id, player_id, price, source FROM league.contracts WHERE league_id = $1 AND to_season IS NULL',
+    'SELECT franchise_id, player_id, price, source, from_season FROM league.contracts WHERE league_id = $1 AND to_season IS NULL',
     [leagueId],
   );
   return {
@@ -76,7 +89,12 @@ export async function roomRoster(db: SqlClient, leagueId: string): Promise<RoomR
       isBot: s.is_bot,
       players: contracts.rows
         .filter((c) => c.franchise_id === s.franchise_id)
-        .map((c) => ({ playerId: Number(c.player_id), price: c.price, source: c.source })),
+        .map((c) => ({
+          playerId: Number(c.player_id),
+          price: c.price,
+          source: c.source,
+          fromSeason: c.from_season,
+        })),
     })),
   };
 }
@@ -88,6 +106,7 @@ export interface LeagueDetail {
   ownerId: string;
   seasonNo: number;
   phase: string;
+  seasonKind: 'MEGA' | 'MINI';
   bidTimerSeconds: number;
   lotGapSeconds: number;
   seats: { franchiseId: number; ownerUserId: string | null }[];
@@ -104,10 +123,11 @@ export async function leagueDetail(db: SqlClient, leagueId: string): Promise<Lea
       lot_gap_seconds: number;
       season_no: number;
       status: string;
+      kind: 'MEGA' | 'MINI';
     }>(
-      `SELECT l.name, l.room_code, l.owner_id, l.bid_timer_seconds, l.lot_gap_seconds, s.season_no, s.status
+      `SELECT l.name, l.room_code, l.owner_id, l.bid_timer_seconds, l.lot_gap_seconds, s.season_no, s.status, s.kind
          FROM league.leagues l
-         JOIN LATERAL (SELECT season_no, status FROM league.seasons WHERE league_id = l.id ORDER BY season_no DESC LIMIT 1) s ON true
+         JOIN LATERAL (SELECT season_no, status, kind FROM league.seasons WHERE league_id = l.id ORDER BY season_no DESC LIMIT 1) s ON true
         WHERE l.id = $1`,
       [leagueId],
     )
@@ -124,6 +144,7 @@ export async function leagueDetail(db: SqlClient, leagueId: string): Promise<Lea
     ownerId: l.owner_id,
     seasonNo: l.season_no,
     phase: l.status,
+    seasonKind: l.kind,
     bidTimerSeconds: l.bid_timer_seconds,
     lotGapSeconds: l.lot_gap_seconds,
     seats: seats.rows.map((r) => ({ franchiseId: r.franchise_id, ownerUserId: r.owner_user_id })),

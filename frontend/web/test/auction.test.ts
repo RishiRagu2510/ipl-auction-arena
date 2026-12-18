@@ -127,6 +127,26 @@ describe('the auction view', () => {
     expect([v.finished, v.lot]).toEqual([true, null]);
   });
 
+  it('a new season (P2-01) starts a fresh view with its purses; squads carry over', () => {
+    let v = apply(
+      start(),
+      ev(11, 'lot.opened', { lotId: LOT, player: real(1), deadline: 1, arenaRecord: null }),
+    );
+    v = apply(v, ev(12, 'auction.finished', { seasonNo: 1 }));
+    v = apply(v, ev(13, 'season.phase', { seasonNo: 1, phase: 'ARCHIVED' }));
+    expect([v.seasonNo, v.phase, v.finished]).toEqual([1, 'ARCHIVED', true]);
+    const next = franchises.map((f) => ({ ...f, purse: 12500, squadSize: 18 }));
+    v = apply(v, ev(14, 'season.phase', { seasonNo: 2, phase: 'RETENTION', franchises: next }));
+    expect(v).toMatchObject({
+      seasonNo: 2,
+      phase: 'RETENTION',
+      finished: false,
+      lot: null,
+      last: null,
+    });
+    expect(v.franchises.every((f) => f.purse === 12500 && f.squadSize === 18)).toBe(true);
+  });
+
   it('names the sets from the data file', () => {
     expect(['BA1', 'UAL7', 'WK1', 'UFA2', 'SP1', 'X9'].map(setName)).toEqual([
       'Capped batters 1',

@@ -47,8 +47,17 @@ export {
 } from './leagues';
 export type { AttemptRule, JoinAttemptKey, JoinAttempts } from './limits';
 export { JOIN_LIMITS, networkOf } from './limits';
+export type { NewSeason } from './rollover';
+export { endSeasonWithoutMatches, startNextSeason } from './rollover';
 export type { LeagueDetail, RoomRoster } from './room';
-export { leagueDetail, leagueName, memberFranchise, roomRoster, touchMember } from './room';
+export {
+  leagueDetail,
+  leagueName,
+  memberFranchise,
+  pursesLeft,
+  roomRoster,
+  touchMember,
+} from './room';
 export type { AuctionSettings } from './seasons';
 export { auctionSettings, startSeasonAuction } from './seasons';
 export type { SqlClient } from './sql';

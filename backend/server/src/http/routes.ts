@@ -21,6 +21,7 @@ import {
   MuteRequest,
   MutesResponse,
   MyLeaguesResponse,
+  NextSeasonResponse,
   PublicConfigResponse,
   ReportMessageRequest,
   RotateRoomCodeResponse,
@@ -63,6 +64,7 @@ import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
 import { withNames } from '../services/chat';
+import { endSeasonEarly, nextSeason } from '../services/seasons';
 import type { ValkeyClient } from '../valkey/client';
 import type { RoomEvents } from '../ws/room-events';
 import { issueSeatToken } from '../ws/seats';
@@ -279,6 +281,7 @@ export function apiRoutes(
         roomCode: d.roomCode,
         seasonNo: d.seasonNo,
         phase: d.phase as LeagueDetailResponse['phase'],
+        seasonKind: d.seasonKind,
         isCreator: d.ownerId === userId,
         bidTimerSeconds: d.bidTimerSeconds,
         lotGapSeconds: d.lotGapSeconds,
@@ -433,6 +436,45 @@ export function apiRoutes(
       return reply.status(204).send(null);
     },
   );
+  // The season rollover (P2-01; docs/adr/0029).
+  app.post(
+    '/leagues/:id/seasons/end-early',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary:
+          'Creator: end the season in the league stage without matches (until matches exist)',
+        params: LeagueParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await endSeasonEarly({ db, events: roomEvents }, await player(auth, db, req), req.params.id);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/leagues/:id/seasons',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary: 'Creator: start the next season (squads carry over; retention opens)',
+        params: LeagueParams,
+        response: { 201: NextSeasonResponse, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const s = await nextSeason(
+        { db, events: roomEvents },
+        await player(auth, db, req),
+        req.params.id,
+      );
+      return reply
+        .status(201)
+        .send({ seasonNo: s.seasonNo, kind: s.kind, purse: s.purse, phase: s.phase });
+    },
+  );
+
   // League chat (P1-13; docs/adr/0026). Sending is over the room WebSocket (chat.send).
   const member = async (leagueId: string, userId: string) => {
     if ((await memberFranchise(db, leagueId, userId)) === null) throw new HttpError('NOT_A_MEMBER');

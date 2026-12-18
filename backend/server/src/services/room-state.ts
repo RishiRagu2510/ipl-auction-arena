@@ -4,7 +4,7 @@
 // contract; the auction's purse ledger (P1-10) will own this figure.
 import type { AuctionEngine } from '@arena/auction';
 import { overseasPlayerIds } from '@arena/catalog';
-import { roomRoster } from '@arena/league';
+import { pursesLeft, roomRoster } from '@arena/league';
 import type { Db } from '../db/client';
 
 export async function roomState(db: Db, leagueId: string, engine?: AuctionEngine) {
@@ -14,7 +14,10 @@ export async function roomState(db: Db, leagueId: string, engine?: AuctionEngine
     db,
     roster.franchises.flatMap((f) => f.players.map((p) => p.playerId)),
   );
-  const live = engine ? await engine.snapshot(leagueId) : null;
+  // Valkey holds the live auction only while this season is in its auction; after it (and in
+  // later seasons) the finished state there belongs to an earlier phase (P2-01).
+  const live = engine && roster.phase === 'AUCTION' ? await engine.snapshot(leagueId) : null;
+  const left = pursesLeft(roster);
   if (live) {
     // During the auction Valkey has the live purses, squads and lot.
     return {
@@ -37,7 +40,7 @@ export async function roomState(db: Db, leagueId: string, engine?: AuctionEngine
     phase: roster.phase as 'SETUP',
     franchises: roster.franchises.map((f) => ({
       franchiseId: f.franchiseId,
-      purse: roster.seasonPurse - f.players.reduce((sum, p) => sum + p.price, 0),
+      purse: left.get(f.franchiseId) ?? roster.seasonPurse,
       squadSize: f.players.length,
       overseas: f.players.filter((p) => overseas.has(p.playerId)).length,
       isBot: f.isBot,

@@ -24,6 +24,7 @@ import {
   MuteRequest,
   MutesResponse,
   MyLeaguesResponse,
+  NextSeasonResponse,
   PublicConfigResponse,
   RenamePlayerRequest,
   ReportMessageRequest,
@@ -101,6 +102,8 @@ export function createApi(o: ApiOptions = {}) {
       call('DELETE', `/leagues/${id}/members/${userId}`, null),
     seat: (id: string) => call('POST', `/leagues/${id}/seat`, SeatResponse),
     squads: (id: string) => call('GET', `/leagues/${id}/squads`, SquadsResponse),
+    endSeasonEarly: (id: string) => call('POST', `/leagues/${id}/seasons/end-early`, null),
+    nextSeason: (id: string) => call('POST', `/leagues/${id}/seasons`, NextSeasonResponse),
     chat: (id: string, before?: number) =>
       call('GET', `/leagues/${id}/chat${before ? `?before=${before}` : ''}`, ChatHistoryResponse),
     report: (messageId: number, b: z.infer<typeof ReportMessageRequest>) =>

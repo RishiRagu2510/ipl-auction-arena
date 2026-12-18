@@ -97,6 +97,7 @@ export const LeagueDetailResponse = z.strictObject({
   roomCode: RoomCode,
   seasonNo: SeasonNo,
   phase: SeasonPhase,
+  seasonKind: z.enum(['MEGA', 'MINI']),
   isCreator: z.boolean(),
   bidTimerSeconds: z.int().min(5).max(60),
   lotGapSeconds: z.int().min(0).max(30),
@@ -272,6 +273,15 @@ export const AuditResponse = z.strictObject({
   ),
 });
 
+/** POST /api/leagues/:id/seasons (P2-01): the season just created. */
+export const NextSeasonResponse = z.strictObject({
+  seasonNo: SeasonNo,
+  kind: z.enum(['MEGA', 'MINI']),
+  /** The season purse in lakh, before retained prices come off. */
+  purse: Lakh,
+  phase: SeasonPhase,
+});
+
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
 export type CreateLeagueResponse = z.infer<typeof CreateLeagueResponse>;
 export type JoinLeagueRequest = z.infer<typeof JoinLeagueRequest>;
@@ -297,3 +307,4 @@ export type AdminUsersResponse = z.infer<typeof AdminUsersResponse>;
 export type AdminPlayersResponse = z.infer<typeof AdminPlayersResponse>;
 export type ImportPreview = z.infer<typeof ImportPreview>;
 export type AuditResponse = z.infer<typeof AuditResponse>;
+export type NextSeasonResponse = z.infer<typeof NextSeasonResponse>;

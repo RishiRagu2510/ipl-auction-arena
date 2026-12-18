@@ -126,7 +126,15 @@ export const ServerEvent = z.discriminatedUnion('type', [
         .max(10),
     }),
   ),
-  event('season.phase', z.strictObject({ seasonNo: SeasonNo, phase: SeasonPhase })),
+  // franchises: sent when a new season starts (P2-01), with its purses and the squads carried over.
+  event(
+    'season.phase',
+    z.strictObject({
+      seasonNo: SeasonNo,
+      phase: SeasonPhase,
+      franchises: z.array(FranchiseState).max(10).optional(),
+    }),
+  ),
   event(
     'retention.opened',
     z.strictObject({

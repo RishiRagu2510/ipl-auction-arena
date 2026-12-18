@@ -245,6 +245,9 @@ importers:
       '@arena/identity':
         specifier: workspace:*
         version: link:../identity
+      '@arena/rules':
+        specifier: workspace:*
+        version: link:../../../shared/rules
       allprofanity:
         specifier: 2.4.0
         version: 2.4.0

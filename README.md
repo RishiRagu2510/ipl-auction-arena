@@ -182,7 +182,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `GET /admin/reports`, `POST /admin/reports/:messageId/hide` or `/dismiss`, `GET /admin/users?q=`, `POST` and `DELETE /admin/users/:id/ban`, `GET /admin/players?q=`, `POST /admin/players/:playerId/hide`, `/rename` or `/restore`, `POST /admin/imports` (upload players.csv or teams.csv: a preview), `POST /admin/imports/:importId/apply`, `GET /admin/audit` | Admin only (built in P1-14; docs/adr/0027): report queue, bans, hide or rename a player, data import, audit log |
 | `GET /leagues/:id`, `PATCH /leagues/:id/settings` | League details and settings (creator only) |
 | `GET /leagues/:id/squads` | Members: every franchise's purse, squad size, overseas count and players with price and source; during the auction it includes this auction's sales so far (built in P1-12) |
-| `POST /leagues/:id/seasons` | Create the next season |
+| `POST /leagues/:id/seasons` | Creator: create the next season once the current one is archived (kind from `seasonKind`, purse from `seasonPurse`, a frozen ruleset; squads carry over; the season opens in retention). Built in P2-01 |
+| `POST /leagues/:id/seasons/end-early` | Creator: end a season in the league stage without matches. Only until Phase 4 builds matches (owner decision, 18 December 2026); removed in P4-07 |
 | `GET /seasons/:id/retention` | Eligible players, limits, cost so far and the deadline |
 | `PUT /seasons/:id/retention` | Submit or change picks until the window closes, checked by `checkRetentions` |
 | `GET /leagues/:id/history/seasons` | List past seasons with champions |
@@ -409,6 +410,8 @@ stateDiagram-v2
 3. Create the next season: its kind comes from `seasonKind`, its purse from `seasonPurse`, and a frozen copy of the rules.
 4. Open the retention window. Owners pick players to keep. Everyone else's contract ends and the player joins the pool. Bot franchises pick retentions automatically.
 5. Run the auction. The tournament then starts with the new squads.
+
+**Until Phase 4 (owner decision, 18 December 2026):** there are no matches yet, so the creator may end a season in the league stage without matches. It goes from league stage straight to archived, with no champion or awards, and `endedWithoutMatches` in its ruleset. The next season can then be started. P4-07 removes this.
 
 Tables, executed on PostgreSQL (PGlite) against stubs of `users`, `franchises`, `players`, `rooms` and `tournaments`:
 

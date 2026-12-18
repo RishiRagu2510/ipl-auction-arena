@@ -155,7 +155,23 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
       return { ...next, fills: e.payload.fills.length };
     }
     case 'season.phase':
-      return { ...v, phase: e.payload.phase };
+      // A new season (P2-01): a fresh view with its purses; squads carry over.
+      if (e.payload.seasonNo !== v.seasonNo)
+        return {
+          ...v,
+          seasonNo: e.payload.seasonNo,
+          phase: e.payload.phase,
+          franchises: e.payload.franchises ?? v.franchises,
+          lot: null,
+          paused: false,
+          last: null,
+          newSet: null,
+          currentSet: null,
+          accelerated: false,
+          finished: false,
+          fills: 0,
+        };
+      return { ...v, phase: e.payload.phase, franchises: e.payload.franchises ?? v.franchises };
     default:
       return v;
   }

@@ -104,12 +104,12 @@ Purpose: find out if the rules produce a fair, playable game before building any
 
 ### Phase 2: Auction, season 2 (mini)
 
-- [ ] **P2-01 Season rollover.** The league creator starts the next season in the live room; contracts carry over; the season's frozen ruleset and purse (`seasonPurse`) are created. *Done when:* season 2 starts from season 1 squads with the right purses.
+- [x] **P2-01 Season rollover.** The league creator starts the next season in the live room; contracts carry over; the season's frozen ruleset and purse (`seasonPurse`) are created. *Done when:* season 2 starts from season 1 squads with the right purses.
 - [ ] **P2-02 Retention window.** Opens when the next season starts; default 10 minutes or until everyone has submitted; picks hidden until it closes, then revealed together; missed deadline applies `retention_default` (`AUTO_TOP`); bots keep automatically; events `retention.opened`, `.submitted` (count only), `.closed`, `.revealed`. *Done when:* a human who goes offline does not stall the league.
 - [ ] **P2-03 Retention screen and validation.** UI for choosing up to 5 players; server uses `checkRetentions`; retained prices are deducted from the purse; retained players keep a `RETAINED` contract. *Done when:* the 6th pick, a duplicate pick and a cost over the purse are all rejected with the right codes.
 - [ ] **P2-04 RTM.** Cards = 5 minus retained (when `rtm_in_mini`); when a player a franchise released is won by someone else, the releasing franchise is offered a match of the winning bid within a short timer; a used card creates an `RTM` contract; cards and purse are checked. *Done when:* property tests show cards never exceed the allowance and an RTM never breaks squad or purse limits.
 - [ ] **P2-05 Pool builder.** Released players, earlier unsold players who are still active, and new entrants from the real `yearly_entrants.csv`; hidden or retired players excluded. *Done when:* nobody under contract is ever in the pool.
-- [ ] **P2-06 Developer-only "finish season" action** so seasons can advance before the tournament exists. Behind an environment flag; removed in P4-07.
+- [x] **P2-06 "Finish season" action** so seasons can advance before the tournament exists. *Changed by the owner (18 Dec 2026):* a creator-only "End season without matches" button in real leagues instead of a developer flag; built with P2-01 (docs/adr/0029); removed in P4-07.
 - [ ] **P2-07 Usage events table and analytics consent switch** (opt-in, no IP or chat text, 12-month deletion job).
 - [ ] **P2-08 End-to-end test.** Season 1 auction, finish, season 2 mini auction. *Done when:* the README's season-2 acceptance checks pass.
 
@@ -129,7 +129,7 @@ Purpose: find out if the rules produce a fair, playable game before building any
 - [ ] **P4-04 Standings, playoffs and jobs.** Table, Orange and Purple Caps, bracket, season state moves, all driven by pg-boss jobs.
 - [ ] **P4-05 Tactical match center UI.** Over-by-over calls for matches the owner chooses to play; quick-simulate option.
 - [ ] **P4-06 Awards and archive.** Champion, runner-up, Orange Cap, Purple Cap, most sixes, MVP; ball-by-ball moved to compressed object storage after the season; summary tables stay in the database.
-- [ ] **P4-07 Real rollover.** Replace the developer "finish season" action with the real season end; remove the flag.
+- [ ] **P4-07 Real rollover.** Replace the creator's "End season without matches" action (`POST /leagues/:id/seasons/end-early`, P2-06) with the real season end; remove it.
 - [ ] **P4-08 History screens for matches.** Final tables, scorecards, ball-by-ball, trophy cabinet.
 
 ### Phase 5: Player stats
@@ -217,3 +217,4 @@ Server match room with scheduled releases and timestamped inputs; tactics and fi
 | 2026-12-18 | P1-15 | Done. `pnpm load` (tools/load, Node runner; owner decisions: 100 leagues × 10 bidders, p95 < 150 ms and p99 < 300 ms, run in the build workspace). All four pass: 10,000 double-bid pairs with exactly one winner each; 1,000 bidders for 2 minutes (p95 2 ms, p99 3 ms, 10,879 bids all stored); reconnect storm of 1,000 (all back, max 3.2 s, no gaps); a WebSocket server and a worker killed mid-auction (all back within 0.7 s, every bid stored). Gate G1 open only on P1-09 (reserve file, owner: later) | Read `docs/adr/0028`; rerun with `pnpm load all` on a TEST database |
 | 2026-12-18 | G1 | Passed except P1-09 (owner decision): the 10,000-pair and kill tests, the keyboard-only auction and legal squads all pass; P1-09 waits for `data/input/reserve_players.csv` | Start Phase 2 |
 | 2026-12-18 | P1-07 fix | Owner asked why some steps failed. Re-running every check found one real fault: the ledger writer acknowledged and deleted entries in two steps, so a worker killed in between stranded an entry (no bid lost; a leak). Now one MULTI/EXEC; regression test added; the kill test passed 6 runs in a row and the full suite passes. The other red marks were check commands that exit 1 when they find nothing (no leftover processes, no secrets) | Read ADR 0020's change note |
+| 2026-12-18 | P2-01 + P2-06 | Done. Creator starts the next season in the room once the current one is archived: kind and purse from the rules (season 2 MINI ₹125 Cr, 3 MINI ₹130 Cr, 4 MEGA ₹135 Cr), frozen ruleset, opens in retention, squads carried over, purses charge only this season's signings, room updated live. Owner decision: until matches exist the creator can end a season without matches (P2-06 as a creator button, not a developer flag). 5 server tests, 1 web test; the full-auction browser test now ends season 1 and starts season 2 with ₹125 Cr purses | Play an auction, then in the room: End season 1 without matches, Start season 2; read `docs/adr/0029` |

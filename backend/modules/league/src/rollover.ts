@@ -1,0 +1,118 @@
+// The season rollover (README "What happens at the end of a season"; ROADMAP P2-01; docs/adr/0029).
+// The creator starts the next season: its kind from seasonKind, its purse from seasonPurse and a
+// frozen copy of the league's rules; contracts carry over untouched, and retention opens.
+// Until matches exist (Phase 4), the creator may end a season in the league stage without matches
+// (owner decision, 18 December 2026); that step goes away when the tournament is built.
+import { AUCTION_DEFAULTS, seasonKind, seasonPurse } from '@arena/rules';
+import { type LeagueDb, LeagueError } from './leagues';
+import type { SqlClient } from './sql';
+
+interface LeagueRow {
+  owner_id: string;
+  mega_every: number;
+  mini_max_retentions: number;
+  rtm_in_mini: boolean;
+  retention_minutes: number;
+  retention_default: string;
+  bid_timer_seconds: number;
+  lot_gap_seconds: number;
+  accelerated_round: boolean;
+  purse_base: number;
+  purse_growth: number;
+}
+
+/** Locks the league row (one rollover at a time) and checks the creator. */
+async function lockForCreator(tx: SqlClient, creatorId: string, leagueId: string) {
+  const { rows } = await tx.query<LeagueRow>(
+    `SELECT owner_id, mega_every, mini_max_retentions, rtm_in_mini, retention_minutes, retention_default,
+            bid_timer_seconds, lot_gap_seconds, accelerated_round, purse_base, purse_growth
+       FROM league.leagues WHERE id = $1 FOR UPDATE`,
+    [leagueId],
+  );
+  const league = rows[0];
+  if (!league) throw new LeagueError('NOT_FOUND');
+  if (league.owner_id !== creatorId) throw new LeagueError('NOT_CREATOR');
+  const season = (
+    await tx.query<{ id: string; season_no: number; status: string }>(
+      'SELECT id, season_no, status FROM league.seasons WHERE league_id = $1 ORDER BY season_no DESC LIMIT 1',
+      [leagueId],
+    )
+  ).rows[0];
+  if (!season) throw new LeagueError('NOT_FOUND');
+  return { league, season };
+}
+
+/**
+ * Ends the current season in the league stage without matches (only until Phase 4 builds the
+ * tournament): COMPLETE then ARCHIVED at once, with no champion. Returns the season number.
+ */
+export function endSeasonWithoutMatches(
+  db: LeagueDb,
+  creatorId: string,
+  leagueId: string,
+): Promise<number> {
+  return db.transaction(async (tx) => {
+    const { season } = await lockForCreator(tx, creatorId, leagueId);
+    if (season.status !== 'LEAGUE_STAGE') throw new LeagueError('SEASON_NOT_OVER');
+    await tx.query(
+      `UPDATE league.seasons SET status = 'ARCHIVED', completed_at = now(),
+              ruleset = ruleset || '{"endedWithoutMatches": true}'::jsonb
+        WHERE id = $1`,
+      [season.id],
+    );
+    return season.season_no;
+  });
+}
+
+export interface NewSeason {
+  seasonId: string;
+  seasonNo: number;
+  kind: 'MEGA' | 'MINI';
+  purse: number;
+  phase: 'RETENTION';
+}
+
+/**
+ * Creates the next season once the current one is archived. Contracts are not touched: squads
+ * carry over until retention closes (P2-02). `extra` joins the frozen ruleset (such as the
+ * ratings version, from the catalog).
+ */
+export function startNextSeason(
+  db: LeagueDb,
+  creatorId: string,
+  leagueId: string,
+  extra: Record<string, unknown> = {},
+): Promise<NewSeason> {
+  return db.transaction(async (tx) => {
+    const { league: l, season } = await lockForCreator(tx, creatorId, leagueId);
+    if (season.status !== 'ARCHIVED') throw new LeagueError('SEASON_NOT_OVER');
+    const seasonNo = season.season_no + 1;
+    const kind = seasonKind(seasonNo, l.mega_every);
+    const purse = seasonPurse(seasonNo, l.purse_base, l.purse_growth);
+    const ruleset = {
+      kind,
+      purse,
+      megaEvery: l.mega_every,
+      miniMaxRetentions: l.mini_max_retentions,
+      rtmInMini: l.rtm_in_mini,
+      retentionMinutes: l.retention_minutes,
+      retentionDefault: l.retention_default,
+      bidTimerSeconds: l.bid_timer_seconds,
+      lotGapSeconds: l.lot_gap_seconds,
+      acceleratedRound: l.accelerated_round,
+      purseBase: l.purse_base,
+      purseGrowth: l.purse_growth,
+      minSquad: AUCTION_DEFAULTS.minSquad,
+      maxSquad: AUCTION_DEFAULTS.maxSquad,
+      maxOverseas: AUCTION_DEFAULTS.maxOverseas,
+      minBasePrice: AUCTION_DEFAULTS.minBasePrice,
+      ...extra,
+    };
+    const { rows } = await tx.query<{ id: string }>(
+      `INSERT INTO league.seasons (league_id, season_no, kind, status, purse, ruleset)
+       VALUES ($1, $2, $3, 'RETENTION', $4, $5) RETURNING id`,
+      [leagueId, seasonNo, kind, purse, JSON.stringify(ruleset)],
+    );
+    return { seasonId: (rows[0] as { id: string }).id, seasonNo, kind, purse, phase: 'RETENTION' };
+  });
+}
