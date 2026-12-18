@@ -1,5 +1,5 @@
 // Worker and gateway kills under load (README section 8). Two WebSocket servers and two workers;
-// members bid as people do. At 20 s one WebSocket server is killed (SIGKILL): its members
+// members bid as people do. About 18 s in, one WebSocket server is killed (SIGKILL): its members
 // reconnect to the other and RESUME. 20 s later one worker is killed (SIGKILL): the other takes over
 // its ledger entries. Pass: every member back, every event exactly once in order, every announced
 // bid stored, and the auctions still selling after the kills.
