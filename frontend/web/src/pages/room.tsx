@@ -164,6 +164,25 @@ export function RoomPage() {
             void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
             break;
+          case 'retention.opened':
+            say(`Retention is open: keep up to ${e.payload.maxRetentions} players.`);
+            void qc.invalidateQueries({ queryKey: ['league', leagueId] });
+            void qc.invalidateQueries({ queryKey: ['retention'] });
+            break;
+          case 'retention.submitted':
+            say(
+              `${e.payload.count} ${e.payload.count === 1 ? 'owner has' : 'owners have'} submitted retentions.`,
+              false,
+            );
+            void qc.invalidateQueries({ queryKey: ['retention'] });
+            break;
+          case 'retention.closed':
+            say('Retention has closed.');
+            break;
+          case 'retention.revealed':
+            say("Everyone's retentions are revealed.");
+            void qc.invalidateQueries({ queryKey: ['retention'] });
+            break;
           case 'season.held':
             say('Some squads are still short. The season waits for the reserve list.');
             break;
@@ -296,6 +315,7 @@ export function RoomPage() {
             ) : null}
             <SeasonCard
               leagueId={leagueId}
+              seasonId={l?.seasonId ?? null}
               seasonNo={view.seasonNo}
               phase={view.phase}
               isCreator={Boolean(l?.isCreator)}

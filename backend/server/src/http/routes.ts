@@ -24,6 +24,9 @@ import {
   NextSeasonResponse,
   PublicConfigResponse,
   ReportMessageRequest,
+  RetentionSubmitRequest,
+  RetentionSubmitResponse,
+  RetentionView,
   RotateRoomCodeResponse,
   SeatResponse,
   SquadsResponse,
@@ -60,10 +63,12 @@ import {
 } from '@arena/league';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
 import { withNames } from '../services/chat';
+import { retentionView, submitPicks } from '../services/retention';
 import { endSeasonEarly, nextSeason } from '../services/seasons';
 import type { ValkeyClient } from '../valkey/client';
 import type { RoomEvents } from '../ws/room-events';
@@ -82,6 +87,8 @@ export interface ApiDeps {
   roomEvents: RoomEvents;
   /** ADMIN_EMAILS, for /me's isAdmin. */
   admins: Set<string>;
+  /** Jobs (the retention window's close, P2-02). */
+  boss: PgBoss;
   googleEnabled: boolean;
 }
 
@@ -109,7 +116,7 @@ const Empty = z.null();
 
 export function apiRoutes(
   api: FastifyInstance,
-  { db, auth, league, seats, engine, roomEvents, admins, googleEnabled }: ApiDeps,
+  { db, auth, league, seats, engine, roomEvents, admins, boss, googleEnabled }: ApiDeps,
 ): void {
   const app = api.withTypeProvider<ZodTypeProvider>();
 
@@ -282,6 +289,7 @@ export function apiRoutes(
         seasonNo: d.seasonNo,
         phase: d.phase as LeagueDetailResponse['phase'],
         seasonKind: d.seasonKind,
+        seasonId: d.seasonId,
         isCreator: d.ownerId === userId,
         bidTimerSeconds: d.bidTimerSeconds,
         lotGapSeconds: d.lotGapSeconds,
@@ -465,7 +473,7 @@ export function apiRoutes(
     },
     async (req, reply) => {
       const s = await nextSeason(
-        { db, events: roomEvents },
+        { db, events: roomEvents, boss },
         await player(auth, db, req),
         req.params.id,
       );
@@ -473,6 +481,40 @@ export function apiRoutes(
         .status(201)
         .send({ seasonNo: s.seasonNo, kind: s.kind, purse: s.purse, phase: s.phase });
     },
+  );
+
+  // The retention window (P2-02; docs/adr/0031).
+  const SeasonParams = z.strictObject({ id: Uuid });
+  app.get(
+    '/seasons/:id/retention',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary: "Members: the retention window, my squad and my picks (others' once revealed)",
+        params: SeasonParams,
+        response: { 200: RetentionView, ...errors },
+      },
+    },
+    async (req) => retentionView(db, req.params.id, await player(auth, db, req)),
+  );
+  app.put(
+    '/seasons/:id/retention',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary: 'Owners: submit or change retention picks until the window closes',
+        params: SeasonParams,
+        body: RetentionSubmitRequest,
+        response: { 200: RetentionSubmitResponse, ...errors },
+      },
+    },
+    async (req) =>
+      submitPicks(
+        { db, events: roomEvents },
+        req.params.id,
+        await player(auth, db, req),
+        req.body.playerIds,
+      ),
   );
 
   // League chat (P1-13; docs/adr/0026). Sending is over the room WebSocket (chat.send).

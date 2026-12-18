@@ -43,6 +43,7 @@ export {
   MEGA_MAX_RETENTIONS,
   MEGA_MAX_UNCAPPED,
   MEGA_UNCAPPED_PRICE,
+  retentionPrices,
   rtmCards,
   seasonKind,
 } from './season';

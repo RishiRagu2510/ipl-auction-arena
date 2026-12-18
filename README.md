@@ -184,8 +184,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `GET /leagues/:id/squads` | Members: every franchise's purse, squad size, overseas count and players with price and source; during the auction it includes this auction's sales so far (built in P1-12) |
 | `POST /leagues/:id/seasons` | Creator: create the next season once the current one is archived (kind from `seasonKind`, purse from `seasonPurse`, a frozen ruleset; squads carry over; the season opens in retention). Built in P2-01 |
 | `POST /leagues/:id/seasons/end-early` | Creator: end a season in the league stage without matches. Only until Phase 4 builds matches (owner decision, 18 December 2026); removed in P4-07 |
-| `GET /seasons/:id/retention` | Eligible players, limits, cost so far and the deadline |
-| `PUT /seasons/:id/retention` | Submit or change picks until the window closes, checked by `checkRetentions` |
+| `GET /seasons/:id/retention` | Members: the window (open or closed, deadline, limits, season purse), how many owners have submitted, my squad with last prices, my own picks, and everyone's picks once revealed. Built in P2-02 |
+| `PUT /seasons/:id/retention` | Owners: submit or change picks until the window closes, checked by `checkRetentions` and against the owner's own squad (`NOT_IN_SQUAD`). The window closes as soon as every human owner has submitted. Built in P2-02 |
 | `GET /leagues/:id/history/seasons` | List past seasons with champions |
 | `GET /seasons/:id/table`, `/awards`, `/squads`, `/auction` | One season's table, awards, squads and auction results |
 | `GET /matches/:id` | Scorecard and ball-by-ball (from R2 for archived seasons) |

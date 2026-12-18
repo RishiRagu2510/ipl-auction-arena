@@ -528,8 +528,11 @@ describe('the accelerated round (P1-09)', () => {
     let sold = 0;
     const total = (await auctionPool(db)).length; // the real pool (players.csv)
     for (let i = 1; i <= total; i++) {
-      await step(leagueId);
+      // The shared worker may have opened lot 1 in the moment before the pause: use it then.
+      const now = await st(leagueId);
+      if (!(now.between === '0' && Number(now.lot) === i)) await step(leagueId);
       const s = await st(leagueId);
+      expect(Number(s.lot)).toBe(i);
       expect(s.between).toBe('0');
       if (i % 3 === 0) {
         const r = await engine.bid(leagueId, {

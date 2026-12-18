@@ -22,6 +22,8 @@ export const ERROR_CODES = [
   'RTM_NOT_ALLOWED',
   'NO_RTM_CARDS',
   'RETENTION_CLOSED',
+  /** A retention pick that is not in the franchise's own squad (P2-02). */
+  'NOT_IN_SQUAD',
   // Live auction
   'STALE_BID',
   'NOT_NEXT_INCREMENT',

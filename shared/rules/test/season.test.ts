@@ -9,6 +9,7 @@ import {
   MEGA_UNCAPPED_PRICE,
   type RetentionPick,
   type RetentionRules,
+  retentionPrices,
   rtmCards,
   seasonKind,
   seasonPurse,
@@ -192,6 +193,39 @@ describe('properties over shuffled real players', () => {
             errors: [],
             cost: slabs + uncapped.length * MEGA_UNCAPPED_PRICE,
           });
+        },
+      ),
+    );
+  });
+});
+
+describe('retentionPrices: what each retained player costs (P2-02 reveal, P2-03 purse)', () => {
+  it('mini: each at his last price', () => {
+    const picks = REAL_PLAYERS.slice(0, 3).map(pick);
+    expect(retentionPrices('MINI', picks)).toEqual(picks.map((p) => p.lastPrice));
+  });
+
+  it('mega: capped players take the slabs in pick order, uncapped ₹4 Cr', () => {
+    const [c1, c2, c3] = CAPPED.map(pick) as [RetentionPick, RetentionPick, RetentionPick];
+    const [u1] = UNCAPPED.map(pick) as [RetentionPick];
+    expect(retentionPrices('MEGA', [c1, u1, c2, c3])).toEqual([
+      1800,
+      MEGA_UNCAPPED_PRICE,
+      1400,
+      1100,
+    ]);
+  });
+
+  it('always adds up to the cost checkRetentions charges', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom<'MINI' | 'MEGA'>('MINI', 'MEGA'),
+        fc.shuffledSubarray(REAL_PLAYERS.slice(0, 60), { maxLength: 6 }),
+        (kind, players) => {
+          const picks = players.map(pick);
+          const total = retentionPrices(kind, picks).reduce((a, b) => a + b, 0);
+          expect(total).toBe(checkRetentions(kind, picks, rules({ purse: 100_000 })).cost);
+          expect(MEGA_CAPPED_PRICES.length).toBe(5);
         },
       ),
     );

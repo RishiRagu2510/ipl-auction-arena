@@ -28,6 +28,9 @@ import {
   PublicConfigResponse,
   RenamePlayerRequest,
   ReportMessageRequest,
+  RetentionSubmitRequest,
+  RetentionSubmitResponse,
+  RetentionView,
   RotateRoomCodeResponse,
   SeatResponse,
   SquadsResponse,
@@ -104,6 +107,14 @@ export function createApi(o: ApiOptions = {}) {
     squads: (id: string) => call('GET', `/leagues/${id}/squads`, SquadsResponse),
     endSeasonEarly: (id: string) => call('POST', `/leagues/${id}/seasons/end-early`, null),
     nextSeason: (id: string) => call('POST', `/leagues/${id}/seasons`, NextSeasonResponse),
+    retention: (seasonId: string) => call('GET', `/seasons/${seasonId}/retention`, RetentionView),
+    submitRetention: (seasonId: string, playerIds: number[]) =>
+      call(
+        'PUT',
+        `/seasons/${seasonId}/retention`,
+        RetentionSubmitResponse,
+        RetentionSubmitRequest.parse({ playerIds }),
+      ),
     chat: (id: string, before?: number) =>
       call('GET', `/leagues/${id}/chat${before ? `?before=${before}` : ''}`, ChatHistoryResponse),
     report: (messageId: number, b: z.infer<typeof ReportMessageRequest>) =>

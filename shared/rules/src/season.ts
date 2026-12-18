@@ -86,6 +86,20 @@ export function checkRetentions(
   return { errors, cost };
 }
 
+/**
+ * What each retained player costs, in pick order (the sum is checkRetentions' cost). Mini: his
+ * last price. Mega: the capped slabs in the order capped players are picked (beyond 5: the
+ * picks are refused by checkRetentions anyway, priced 0 here); uncapped ₹4 Cr.
+ */
+export function retentionPrices(kind: SeasonKind, picks: readonly RetentionPick[]): number[] {
+  let capped = 0;
+  return picks.map((p) => {
+    if (kind === 'MINI') return p.lastPrice;
+    if (!p.capped) return MEGA_UNCAPPED_PRICE;
+    return MEGA_CAPPED_PRICES[capped++] ?? 0;
+  });
+}
+
 /** RTM cards exist in mini seasons only. Retentions and RTM cards share the retention cap. */
 export function rtmCards(kind: SeasonKind, retained: number, r: RetentionRules): number {
   assertWhole(retained, 'players retained', 0);

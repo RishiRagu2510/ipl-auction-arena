@@ -47,6 +47,16 @@ export {
 } from './leagues';
 export type { AttemptRule, JoinAttemptKey, JoinAttempts } from './limits';
 export { JOIN_LIMITS, networkOf } from './limits';
+export type { RetentionSeason, SquadPlayer, StoredPicks } from './retention';
+export {
+  currentSquads,
+  dueRetentions,
+  humanOwners,
+  markRetentionClosed,
+  retentionPicks,
+  retentionSeason,
+  savePicks,
+} from './retention';
 export type { NewSeason } from './rollover';
 export { endSeasonWithoutMatches, startNextSeason } from './rollover';
 export type { LeagueDetail, RoomRoster } from './room';

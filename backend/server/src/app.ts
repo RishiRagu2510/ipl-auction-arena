@@ -178,6 +178,7 @@ export async function startServer(
           engine,
           roomEvents,
           admins,
+          boss,
           googleEnabled: Boolean(authConfig?.google),
         }),
       { prefix: '/api' },
@@ -226,6 +227,7 @@ export async function startServer(
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
     await boss.schedule('auction.retry-held', '41 * * * *'); // every hour
     await boss.schedule('chat.purge', '23 3 * * *'); // daily: chat is kept 30 days
+    await boss.schedule('retention.sweep', '* * * * *'); // every minute: no window outlives its deadline
   }
 
   const url = await app.listen({ host: settings.host, port: settings.port });

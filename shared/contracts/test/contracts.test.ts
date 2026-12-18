@@ -210,7 +210,6 @@ describe('client commands', () => {
   const examples: Record<string, unknown> = {
     bid: { lotId: LOT, amount: 220, seenSeq: 7 },
     'rtm.decide': { lotId: LOT, use: true },
-    'retention.submit': { seasonNo: 2, playerIds: [CONWAY.playerId] },
     'chat.send': { body: 'Well bid' },
     ping: { clientTime: 1797599999990 },
     'room.enter': { seatToken: 'x'.repeat(43), lastSeq: 41 },
@@ -226,20 +225,16 @@ describe('client commands', () => {
       expect([type, ClientCommand.safeParse(cmd(type, payload)).success]).toEqual([type, true]);
   });
 
-  it('refuses a command without an id, a chat message over 300 characters and repeated retention picks', () => {
+  it('refuses a command without an id, a chat message over 300 characters and a retention command', () => {
     const { commandId: _id, ...noId } = cmd('ping', { clientTime: 1 });
     expect(ClientCommand.safeParse(noId).success).toBe(false);
     expect(ClientCommand.safeParse(cmd('chat.send', { body: 'x'.repeat(301) })).success).toBe(
       false,
     );
     expect(ClientCommand.safeParse(cmd('chat.send', { body: '' })).success).toBe(false);
+    // Retention picks go over HTTP (P2-02); the WebSocket has no retention command.
     expect(
-      ClientCommand.safeParse(cmd('retention.submit', { seasonNo: 2, playerIds: [1, 1] })).success,
-    ).toBe(false);
-    expect(
-      ClientCommand.safeParse(
-        cmd('retention.submit', { seasonNo: 2, playerIds: [1, 2, 3, 4, 5, 6, 7] }),
-      ).success,
+      ClientCommand.safeParse(cmd('retention.submit', { seasonNo: 2, playerIds: [1] })).success,
     ).toBe(false);
   });
 });

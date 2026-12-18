@@ -107,6 +107,7 @@ export interface LeagueDetail {
   seasonNo: number;
   phase: string;
   seasonKind: 'MEGA' | 'MINI';
+  seasonId: string;
   bidTimerSeconds: number;
   lotGapSeconds: number;
   seats: { franchiseId: number; ownerUserId: string | null }[];
@@ -124,10 +125,11 @@ export async function leagueDetail(db: SqlClient, leagueId: string): Promise<Lea
       season_no: number;
       status: string;
       kind: 'MEGA' | 'MINI';
+      season_id: string;
     }>(
-      `SELECT l.name, l.room_code, l.owner_id, l.bid_timer_seconds, l.lot_gap_seconds, s.season_no, s.status, s.kind
+      `SELECT l.name, l.room_code, l.owner_id, l.bid_timer_seconds, l.lot_gap_seconds, s.season_no, s.status, s.kind, s.id AS season_id
          FROM league.leagues l
-         JOIN LATERAL (SELECT season_no, status, kind FROM league.seasons WHERE league_id = l.id ORDER BY season_no DESC LIMIT 1) s ON true
+         JOIN LATERAL (SELECT id, season_no, status, kind FROM league.seasons WHERE league_id = l.id ORDER BY season_no DESC LIMIT 1) s ON true
         WHERE l.id = $1`,
       [leagueId],
     )
@@ -145,6 +147,7 @@ export async function leagueDetail(db: SqlClient, leagueId: string): Promise<Lea
     seasonNo: l.season_no,
     phase: l.status,
     seasonKind: l.kind,
+    seasonId: l.season_id,
     bidTimerSeconds: l.bid_timer_seconds,
     lotGapSeconds: l.lot_gap_seconds,
     seats: seats.rows.map((r) => ({ franchiseId: r.franchise_id, ownerUserId: r.owner_user_id })),

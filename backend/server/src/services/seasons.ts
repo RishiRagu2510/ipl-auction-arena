@@ -2,8 +2,10 @@
 // ratings version from the catalog for the frozen ruleset, and the room told with the new purses.
 import { ratingsVersion } from '@arena/catalog';
 import { endSeasonWithoutMatches, type NewSeason, startNextSeason } from '@arena/league';
+import type { PgBoss } from 'pg-boss';
 import type { Db } from '../db/client';
 import type { RoomEvents } from '../ws/room-events';
+import { announceRetention } from './retention';
 import { roomState } from './room-state';
 
 export async function endSeasonEarly(
@@ -16,7 +18,7 @@ export async function endSeasonEarly(
 }
 
 export async function nextSeason(
-  d: { db: Db; events: RoomEvents },
+  d: { db: Db; events: RoomEvents; boss: PgBoss },
   creatorId: string,
   leagueId: string,
 ): Promise<NewSeason> {
@@ -29,5 +31,13 @@ export async function nextSeason(
     phase: s.phase,
     ...(state ? { franchises: state.franchises } : {}),
   });
+  // The retention window opens with the season (P2-02): closed by a job at the deadline (and by
+  // the once-a-minute sweep, should this job be lost).
+  await d.boss.send(
+    'retention.close',
+    { seasonId: s.seasonId },
+    { startAfter: new Date(s.retentionDeadline), singletonKey: s.seasonId },
+  );
+  await announceRetention(d, { ...s, leagueId });
   return s;
 }

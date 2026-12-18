@@ -3,6 +3,7 @@ import { roomOfSeason } from '@arena/auction';
 import { heldSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
 import { type FinishDeps, finishAuction } from '../services/finish';
+import { closeDueRetentions, closeRetention } from '../services/retention';
 import type { Handlers } from './queues';
 
 export function appHandlers(deps: FinishDeps & { db: Db }): Handlers {
@@ -20,6 +21,14 @@ export function appHandlers(deps: FinishDeps & { db: Db }): Handlers {
       await finishAuction(deps, roomId);
     },
     // Seasons held for short squads finish once the reserve list allows (owner decision).
+    'retention.close': async ([job]) => {
+      const seasonId = (job?.data as { seasonId?: string } | undefined)?.seasonId;
+      if (!seasonId) throw new Error('retention.close needs a seasonId');
+      await closeRetention({ db, events: deps.roomEvents }, seasonId);
+    },
+    'retention.sweep': async () => {
+      await closeDueRetentions({ db, events: deps.roomEvents });
+    },
     'chat.purge': async () => {
       await purgeOldChat(db);
     },

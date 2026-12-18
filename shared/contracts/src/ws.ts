@@ -186,16 +186,7 @@ export const ClientCommand = z.discriminatedUnion('type', [
   // seenSeq: the last event the client saw, so a stale click is refused with the new price.
   command('bid', z.strictObject({ lotId: LotId, amount: Lakh, seenSeq: z.int().nonnegative() })),
   command('rtm.decide', z.strictObject({ lotId: LotId, use: z.boolean() })),
-  command(
-    'retention.submit',
-    z.strictObject({
-      seasonNo: SeasonNo,
-      playerIds: z
-        .array(PlayerId)
-        .max(6)
-        .refine((ids) => new Set(ids).size === ids.length, 'a player can be picked once'),
-    }),
-  ),
+  // Retention picks are sent over HTTP: PUT /api/seasons/:id/retention (P2-02).
   command('chat.send', z.strictObject({ body: z.string().min(1).max(300) })),
   command('ping', z.strictObject({ clientTime: EpochMs })),
   // Enter a league's room with a seat token from POST /leagues/:id/seat. lastSeq: the last room

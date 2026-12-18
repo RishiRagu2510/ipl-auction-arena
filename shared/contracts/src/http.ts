@@ -98,6 +98,8 @@ export const LeagueDetailResponse = z.strictObject({
   seasonNo: SeasonNo,
   phase: SeasonPhase,
   seasonKind: z.enum(['MEGA', 'MINI']),
+  /** The current season's id (for /api/seasons/:id/...). */
+  seasonId: Uuid,
   isCreator: z.boolean(),
   bidTimerSeconds: z.int().min(5).max(60),
   lotGapSeconds: z.int().min(0).max(30),
@@ -282,6 +284,39 @@ export const NextSeasonResponse = z.strictObject({
   phase: SeasonPhase,
 });
 
+/** GET /api/seasons/:id/retention (P2-02): the window, my squad and my picks; others' only once revealed. */
+const RetainedPlayer = z.strictObject({ playerId: PlayerId, price: Lakh });
+export const RetentionView = z.strictObject({
+  seasonNo: SeasonNo,
+  kind: z.enum(['MEGA', 'MINI']),
+  status: z.enum(['OPEN', 'CLOSED']),
+  deadline: EpochMs,
+  maxRetentions: z.int().min(0).max(25),
+  rtmInMini: z.boolean(),
+  /** The season purse in lakh, before retained prices come off. */
+  purse: Lakh,
+  /** How many franchises' owners have submitted (count only while open). */
+  submitted: z.int().min(0).max(10),
+  /** My franchise's squad: who I can keep, at what last price. Empty for a member watching. */
+  squad: z.array(
+    z.strictObject({
+      playerId: PlayerId,
+      name: z.string(),
+      role: Role,
+      isOverseas: z.boolean(),
+      isCapped: z.boolean(),
+      lastPrice: Lakh,
+    }),
+  ),
+  mine: z.strictObject({ playerIds: z.array(PlayerId), cost: Lakh }).nullable(),
+  /** Everyone's picks, once the window has closed. */
+  revealed: z
+    .array(z.strictObject({ franchiseId: FranchiseId, players: z.array(RetainedPlayer) }))
+    .nullable(),
+});
+export const RetentionSubmitRequest = z.strictObject({ playerIds: z.array(PlayerId).max(25) });
+export const RetentionSubmitResponse = z.strictObject({ playerIds: z.array(PlayerId), cost: Lakh });
+
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
 export type CreateLeagueResponse = z.infer<typeof CreateLeagueResponse>;
 export type JoinLeagueRequest = z.infer<typeof JoinLeagueRequest>;
@@ -308,3 +343,5 @@ export type AdminPlayersResponse = z.infer<typeof AdminPlayersResponse>;
 export type ImportPreview = z.infer<typeof ImportPreview>;
 export type AuditResponse = z.infer<typeof AuditResponse>;
 export type NextSeasonResponse = z.infer<typeof NextSeasonResponse>;
+export type RetentionView = z.infer<typeof RetentionView>;
+export type RetentionSubmitRequest = z.infer<typeof RetentionSubmitRequest>;

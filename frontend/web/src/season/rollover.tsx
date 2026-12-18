@@ -4,11 +4,13 @@
 import { seasonKind, seasonPurse } from '@arena/rules';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card } from '@arena/ui';
-import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { api, formatLakh } from '../client';
 
 export function SeasonCard({
   leagueId,
+  seasonId,
   seasonNo,
   phase,
   isCreator,
@@ -19,6 +21,7 @@ export function SeasonCard({
   phase: string;
   isCreator: boolean;
   live: boolean;
+  seasonId: string | null;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,15 +94,69 @@ export function SeasonCard({
         )}
       </Card>
     );
-  if (phase === 'RETENTION')
-    return (
-      <Card>
-        <h2 className="mb-2 text-lg font-bold">Season {seasonNo}: retention</h2>
-        <p className="text-sm text-ink-muted">
-          Each franchise will choose the players it keeps here. Squads below are carried over from
-          last season; purses are this season's.
-        </p>
-      </Card>
-    );
+  if (phase === 'RETENTION') return <RetentionStatus seasonId={seasonId} seasonNo={seasonNo} />;
   return null;
+}
+
+/**
+ * The retention window as everyone sees it (P2-02): when it closes, how many owners have
+ * submitted, and everyone's picks once revealed. Choosing players comes with P2-03.
+ */
+function RetentionStatus({ seasonId, seasonNo }: { seasonId: string | null; seasonNo: number }) {
+  const q = useQuery({
+    queryKey: ['retention', seasonId],
+    queryFn: () => api.retention(seasonId as string),
+    enabled: Boolean(seasonId),
+  });
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const v = q.data;
+  const left = v ? Math.max(0, v.deadline - now) : 0;
+  const mm = Math.floor(left / 60_000);
+  const ss = Math.floor((left % 60_000) / 1000);
+  return (
+    <Card>
+      <h2 className="mb-2 text-lg font-bold">Season {seasonNo}: retention</h2>
+      {!v ? (
+        <p className="text-sm text-ink-muted">Loading…</p>
+      ) : v.status === 'OPEN' ? (
+        <div className="flex flex-col gap-1 text-sm" data-testid="retention-status">
+          <p>
+            Each owner keeps up to {v.maxRetentions} players. Picks stay hidden until the window
+            closes.
+          </p>
+          <p>
+            Closes in{' '}
+            <span className="font-mono font-bold" aria-live="off">
+              {mm}:{String(ss).padStart(2, '0')}
+            </span>{' '}
+            · {v.submitted} {v.submitted === 1 ? 'owner has' : 'owners have'} submitted
+          </p>
+          {v.mine ? (
+            <p className="text-ink-muted">
+              You keep {v.mine.playerIds.length} for {formatLakh(v.mine.cost)}.
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="text-sm" data-testid="retention-revealed">
+          <p className="mb-2">The window has closed. Everyone's picks:</p>
+          <ul className="flex flex-col gap-1 text-ink-muted">
+            {(v.revealed ?? []).map((r) => (
+              <li key={r.franchiseId}>
+                Franchise {r.franchiseId}: {r.players.length}{' '}
+                {r.players.length === 1 ? 'player' : 'players'} kept
+                {r.players.length
+                  ? ` (${formatLakh(r.players.reduce((s, p) => s + p.price, 0))})`
+                  : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
 }

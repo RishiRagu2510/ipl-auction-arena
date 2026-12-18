@@ -70,6 +70,9 @@ export interface NewSeason {
   kind: 'MEGA' | 'MINI';
   purse: number;
   phase: 'RETENTION';
+  /** When the retention window closes (epoch ms). */
+  retentionDeadline: number;
+  maxRetentions: number;
 }
 
 /**
@@ -108,11 +111,22 @@ export function startNextSeason(
       minBasePrice: AUCTION_DEFAULTS.minBasePrice,
       ...extra,
     };
-    const { rows } = await tx.query<{ id: string }>(
-      `INSERT INTO league.seasons (league_id, season_no, kind, status, purse, ruleset)
-       VALUES ($1, $2, $3, 'RETENTION', $4, $5) RETURNING id`,
-      [leagueId, seasonNo, kind, purse, JSON.stringify(ruleset)],
+    const { rows } = await tx.query<{ id: string; retention_deadline: Date }>(
+      `INSERT INTO league.seasons (league_id, season_no, kind, status, purse, ruleset, retention_deadline)
+       VALUES ($1, $2, $3, 'RETENTION', $4, $5, now() + make_interval(mins => $6))
+       RETURNING id, retention_deadline`,
+      [leagueId, seasonNo, kind, purse, JSON.stringify(ruleset), l.retention_minutes],
     );
-    return { seasonId: (rows[0] as { id: string }).id, seasonNo, kind, purse, phase: 'RETENTION' };
+    const row = rows[0] as { id: string; retention_deadline: Date };
+    // The retention window opens with the season (P2-02).
+    return {
+      seasonId: row.id,
+      seasonNo,
+      kind,
+      purse,
+      phase: 'RETENTION',
+      retentionDeadline: row.retention_deadline.getTime(),
+      maxRetentions: kind === 'MINI' ? l.mini_max_retentions : 6,
+    };
   });
 }
