@@ -19,6 +19,7 @@ export function SeasonCard({
   phase,
   isCreator,
   live,
+  onStartAuction,
 }: {
   leagueId: string;
   seasonNo: number;
@@ -26,6 +27,8 @@ export function SeasonCard({
   isCreator: boolean;
   live: boolean;
   seasonId: string | null;
+  /** The creator starts this season's auction once retention has closed (P2-05). */
+  onStartAuction: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,7 +101,16 @@ export function SeasonCard({
         )}
       </Card>
     );
-  if (phase === 'RETENTION') return <RetentionStatus seasonId={seasonId} seasonNo={seasonNo} />;
+  if (phase === 'RETENTION')
+    return (
+      <RetentionStatus
+        seasonId={seasonId}
+        seasonNo={seasonNo}
+        isCreator={isCreator}
+        live={live}
+        onStartAuction={onStartAuction}
+      />
+    );
   return null;
 }
 
@@ -107,7 +119,19 @@ export function SeasonCard({
  * owner, their squad to choose from (checked with the same rules as the server); after the
  * close, everyone's picks.
  */
-function RetentionStatus({ seasonId, seasonNo }: { seasonId: string | null; seasonNo: number }) {
+function RetentionStatus({
+  seasonId,
+  seasonNo,
+  isCreator,
+  live,
+  onStartAuction,
+}: {
+  seasonId: string | null;
+  seasonNo: number;
+  isCreator: boolean;
+  live: boolean;
+  onStartAuction: () => void;
+}) {
   const q = useQuery({
     queryKey: ['retention', seasonId],
     queryFn: () => api.retention(seasonId as string),
@@ -158,6 +182,16 @@ function RetentionStatus({ seasonId, seasonNo }: { seasonId: string | null; seas
               </li>
             ))}
           </ul>
+          <p className="mt-3 text-ink-muted">
+            The auction offers every released player, earlier unsold players and new players.
+          </p>
+          {isCreator ? (
+            <Button className="mt-3" disabled={!live} onClick={onStartAuction}>
+              Start the season {seasonNo} auction
+            </Button>
+          ) : (
+            <p className="mt-3 text-ink-faint">Waiting for the creator to start the auction.</p>
+          )}
         </div>
       )}
     </Card>

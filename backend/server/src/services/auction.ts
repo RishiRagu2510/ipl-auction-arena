@@ -4,9 +4,9 @@
 // the franchises bots run.
 import { randomInt, randomUUID } from 'node:crypto';
 import { type AuctionEngine, type AuctionSetup, createRoom, roomRecord } from '@arena/auction';
-import { auctionPool, ratingsVersion } from '@arena/catalog';
+import { auctionPool, catalogPlayers, playerSummaries, ratingsVersion } from '@arena/catalog';
 import { auctionSettings, releasedPlayers, roomRoster, startSeasonAuction } from '@arena/league';
-import { AUCTION_DEFAULTS, auctionOrder } from '@arena/rules';
+import { AUCTION_DEFAULTS, auctionOrder, seasonPool } from '@arena/rules';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import { seasonRtmCards } from './retention';
@@ -36,7 +36,12 @@ async function setupFromDb(
   const record = await roomRecord(db, seasonId);
   const roster = await roomRoster(db, leagueId);
   if (!settings || !record || !roster) return null;
-  const summaries = new Map((await auctionPool(db)).map((p) => [p.playerId, p.summary]));
+  // The lots' players and the squads carried in, whatever their pool flags are now.
+  const carriedIds = roster.franchises.flatMap((f) => f.players.map((p) => p.playerId));
+  const summaries = await playerSummaries(db, [
+    ...record.lots.map((l) => l.playerId),
+    ...carriedIds,
+  ]);
   const overseas = new Set(
     [...summaries.values()].filter((p) => p.isOverseas).map((p) => p.playerId),
   );
@@ -78,6 +83,11 @@ async function setupFromDb(
       };
     }),
     released,
+    // Bots value their squads with the players carried in too.
+    carried: carriedIds.flatMap((id) => {
+      const p = summaries.get(id);
+      return p ? [p] : [];
+    }),
     lots: record.lots.map((l) => {
       const player = summaries.get(l.playerId);
       if (!player) throw new Error(`player ${l.playerId} is no longer in the catalog`);
@@ -103,14 +113,17 @@ export async function startAuction(
     await engine.init(leagueId, setup);
     return 'started';
   }
-  // Season 1 is a mega auction with nothing to retain. Later seasons start after retention.
-  if (s.status !== 'SETUP' || s.kind !== 'MEGA' || s.seasonNo !== 1)
-    throw new HttpError('FORBIDDEN');
+  // Season 1 starts from SETUP; later seasons once their retention window has closed (P2-05).
+  const ready =
+    (s.status === 'SETUP' && s.seasonNo === 1) ||
+    (s.status === 'RETENTION' && s.seasonNo > 1 && s.retentionClosed);
+  if (!ready) throw new HttpError('FORBIDDEN');
 
-  const pool = await auctionPool(db);
+  const pool = await auctionPlayers(db, leagueId, s.seasonNo);
   const seed = randomInt(0, 2 ** 32);
   const order = auctionOrder(pool, seed);
   const started = await db.transaction(async (tx) => {
+    // Later seasons keep their frozen rules (P2-01); this adds the seed and fills any gaps.
     const ok = await startSeasonAuction(tx, s.seasonId, {
       seed,
       bidTimerSeconds: s.bidTimerSeconds,
@@ -121,7 +134,7 @@ export async function startAuction(
       maxSquad: AUCTION_DEFAULTS.maxSquad,
       maxOverseas: AUCTION_DEFAULTS.maxOverseas,
       minBasePrice: AUCTION_DEFAULTS.minBasePrice,
-      ratingsVersion: await ratingsVersion(tx),
+      ratingsVersion: s.ruleset.ratingsVersion ?? (await ratingsVersion(tx)),
     });
     if (!ok) return false; // someone else started it a moment ago
     await createRoom(
@@ -161,4 +174,17 @@ export async function resumeAuction(
 ): Promise<void> {
   await creatorSettings(db, leagueId, userId);
   await engine.resume(leagueId);
+}
+
+/**
+ * A season's auction pool (README "Who is in a mini-auction pool"; P2-05; docs/adr/0034). Season 1:
+ * the 2027 pool. Later seasons: every active, visible, non-reserve catalog player not under contract
+ * in this league (released, earlier unsold, and new entrants from the admin import).
+ */
+export async function auctionPlayers(db: Db, leagueId: string, seasonNo: number) {
+  if (seasonNo === 1) return auctionPool(db);
+  const roster = await roomRoster(db, leagueId);
+  if (!roster) throw new HttpError('NOT_FOUND');
+  const contracted = new Set(roster.franchises.flatMap((f) => f.players.map((p) => p.playerId)));
+  return seasonPool(await catalogPlayers(db), contracted, seasonNo);
 }

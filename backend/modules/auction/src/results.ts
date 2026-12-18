@@ -105,14 +105,15 @@ export async function roomOfSeason(db: SqlClient, seasonId: string): Promise<str
 export async function soldLots(
   db: SqlClient,
   seasonId: string,
-): Promise<{ playerId: number; franchiseId: number; price: number; round: 1 | 2 }[]> {
+): Promise<{ playerId: number; franchiseId: number; price: number; round: 1 | 2; rtm: boolean }[]> {
   const { rows } = await db.query<{
     player_id: string;
     franchise_id: number;
     price: number;
     round: 1 | 2;
+    rtm: boolean;
   }>(
-    `SELECT l.player_id, l.franchise_id, l.price, l.round FROM auction.lots l JOIN auction.rooms r ON r.id = l.room_id
+    `SELECT l.player_id, l.franchise_id, l.price, l.round, l.rtm FROM auction.lots l JOIN auction.rooms r ON r.id = l.room_id
       WHERE r.season_id = $1 AND l.status = 'SOLD' ORDER BY l.lot_no`,
     [seasonId],
   );
@@ -121,5 +122,6 @@ export async function soldLots(
     franchiseId: r.franchise_id,
     price: r.price,
     round: r.round,
+    rtm: r.rtm,
   }));
 }

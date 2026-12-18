@@ -128,7 +128,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 | **Purse** | `seasonPurse` as above. Every season starts from a fresh purse minus retained prices. Unspent money does not carry over, and a mega season does not reset the growth. `purse_base` and `purse_growth` are league settings. |
 | **Player ratings** | Ratings start from the owner-approved default for the player's role (no real IPL history is used per player). After each season, the rollover updates every player's rating **for that league** from how he played in that league (see "Ratings after each season"). The new ratings are frozen when the next season is created, and past seasons never change. `ratings_version` in the season's ruleset records which ratings were used. |
 | **New players each year** | A yearly import adds entrants and updates `is_capped` and `is_active` (retired players are removed from future pools). A player's capped status changes only through an import, never from play inside a league. |
-| **Who is in a mini-auction pool** | Players released by teams, players who went unsold before and are still active, and new entrants. Nobody who is currently under contract is in the pool. |
+| **Who is in a mini-auction pool** | Players released by teams, players who went unsold before and are still active, and new entrants. Nobody who is currently under contract is in the pool. In practice (owner decisions, 19 December 2026; `docs/adr/0034`): every active, visible catalog player not under contract in the league, including players outside the 2027 list; reserve-list players never (they only complete short squads). The creator starts each later auction with a button once the retention window has closed. |
 | **Retention window** | Opens when the creator starts the next season in the live room and lasts `retention_minutes` (default 10) or until every owner has submitted. Picks stay hidden until the window closes, then all are revealed together. |
 | **Owner misses the deadline** | `retention_default` (default `AUTO_TOP`): the owner keeps their highest-rated players, up to the cap and within purse and overseas limits. The other value, `NONE`, releases everyone. |
 | **Bots** | Keep players automatically, but only good value (owner review, 17 December 2026; `docs/adr/0013`): a bot keeps a player only if his fair price to it is at least his retention price, so bots sometimes keep fewer and earn RTM cards. They spend most of their purse (85–95% in the rules lab). In a live auction a bot raises after a random 1 to 2 second pause (owner decision), so people can join in; a person who takes over a bot's franchise bids from the next player on, and the bot hands back the same way. |
@@ -216,7 +216,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 **No player's rating comes from his real IPL history.** Real statistics are never used per player, in the app or in the simulator. The real ball-by-ball history (Cricsheet) is used only for league-wide base rates (see below).
 
 **Two inputs decide a player's rating in a league:**
-1. **His starting value (the anchor).** Every player starts from the default for his `role` in `players.csv` (BAT, WK, AR, PACE, SPIN): one `bat` and one `bowl` value per role, with `vs_pace` and `vs_spin` equal to `bat`. **Approved 17 December 2026** (`docs/adr/0010`, `data/out/role-ratings-v1.json`): BAT and WK 53 bat / 13 bowl, AR 51 / 40, PACE and SPIN 34 / 55. Approved model strengths, in parts per thousand per point of edge: boundary 27, wicket 10, dot 0. A player who enters the pool in a later season (from `yearly_entrants.csv`) starts the same way.
+1. **His starting value (the anchor).** Every player starts from the default for his `role` in `players.csv` (BAT, WK, AR, PACE, SPIN): one `bat` and one `bowl` value per role, with `vs_pace` and `vs_spin` equal to `bat`. **Approved 17 December 2026** (`docs/adr/0010`, `data/out/role-ratings-v1.json`): BAT and WK 53 bat / 13 bowl, AR 51 / 40, PACE and SPIN 34 / 55. Approved model strengths, in parts per thousand per point of edge: boundary 27, wicket 10, dot 0. A player who enters the pool in a later season (added through the admin players import) starts the same way.
 2. **How he plays in your league (the league adjustment).** After every season, his stats in your league's matches move a small, capped adjustment up or down.
 
 **His rating in your league is the starting value plus the league adjustment**, kept between 0 and 99. In season 1 every adjustment is 0, so players of the same role are rated alike, and results come from squad make-up, tactics and the seeded simulation.
@@ -395,7 +395,7 @@ stateDiagram-v2
     [*] --> SETUP
     SETUP --> AUCTION : season 1 has nothing to retain
     SETUP --> RETENTION : later seasons
-    RETENTION --> AUCTION : all submitted or deadline
+    RETENTION --> AUCTION : window closed, then the creator starts it
     AUCTION --> LEAGUE_STAGE : squads valid
     LEAGUE_STAGE --> PLAYOFFS : 20 league matches done
     PLAYOFFS --> COMPLETE : final played
@@ -936,10 +936,9 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 | `teams.csv` | `franchise_id` (1 to 10), `team_name`, `short_code`, `primary_colour` and `secondary_colour` (hex, such as #1A2B3C). Generated from the owner's official team list plus `data/input/team_colours.csv` (colours approved by the owner; see `docs/adr/0005`) | The 10 franchises' names and colours, shown with the "unofficial" disclaimer |
 | Cricsheet IPL ball-by-ball files | `ipl_male_json.zip` as downloaded from cricsheet.org (1,243 matches, 2008 to 2026, JSON 1.3.0); kept in `data/raw/`, out of git | League-wide base rates per phase only, from the 2023 to 2026 seasons (owner decision; `docs/adr/0007`) |
 | `reserve_players.csv` | `player_id` (100001 upward), `player_name`, `country` (India), `is_overseas` (N), `is_capped` (N), `role`, `bowling_style`, `batting_hand`, `domestic_team`, `source`, `base_price_lakh` (30); at least 60 real uncapped Indian domestic players, none in the auction list or a current IPL squad. Full rules: `docs/data/reserve-players.md` | Completing squads still below 18 after the auction (decision D1) |
-| `yearly_entrants.csv` | The same columns |
+| ~~`yearly_entrants.csv`~~ | Not used (owner decision, 19 December 2026; `docs/adr/0034`): new players are added by uploading an updated `players.csv` on the admin page | New players for each season's pool |
 
 `players.csv` is **generated** from the official auction list the owner supplies (`data/raw/`, kept out of git); the mapping is in `docs/adr/0003`. Since 18 December 2026 it comes from the updated list (515 entries) through `uv run python -m arena_data.ingest.selected_list`, with the owner's decisions in `docs/adr/0030`. Second listings of the same player are dropped (the first is kept), players missing a batting hand or pace/spin are left out until known, and owner-approved corrections are applied from `data/input/list_corrections.csv`. The result is 463 players in 40 sets, and `docs/data/players-2027-report.md` lists every drop, omission and correction. (The 16 December list gave 295 players; its reader, `arena_data.ingest.auction_list`, is kept.) Dates of birth, caps and other real statistics are never written out.
- New players added to the pool each year, updated before each new season |
 
 ---
 
@@ -984,7 +983,7 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 | Mega cycle length | 3 seasons is a game setting (`mega_every`), which matches the gap between the real mega auctions of 2022 and 2025. |
 | Player ratings across seasons | **Decided (17 December 2026):** no rating comes from real IPL history. A rating is the owner-approved starting value for the player's role plus a capped league adjustment, updated after each season from the league's own stats (at most 5 points a season, within ±15 of the starting value). Newcomers start from their role's value. Cricsheet is used only for league-wide base rates. **Open:** the starting values themselves (proposed in an ADR in P0-06 for the owner's approval), the tuning of K and the limits, and whether to split the update by pace and spin. |
 | Purse growth | **Decided:** ₹120 Cr plus ₹5 Cr per season, no reset at mega seasons, no carry-over of unspent money. Both numbers are league settings. |
-| New players each season | **Decided:** yearly import job with `is_capped` and `is_active` flags. The data source for entrants is still to choose (see section 10). |
+| New players each season | **Decided:** yearly import job with `is_capped` and `is_active` flags. New entrants come from the admin players import (owner decision, 19 December 2026; `docs/adr/0034`). |
 | History size | Archive finished seasons to R2 and keep summaries in PostgreSQL. |
 | TypeScript 7 tooling support | Check Biome, Vite plugins and type-aware lint early. Fall back to 6.0. |
 | Cross-browser determinism | No longer needed for live 3D, because the server sends the ball path. It matters only if browsers must replay or predict ball paths. Then remove transcendental functions from the shared packages. |

@@ -237,8 +237,17 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
             });
             return r.kind === 'rejected' ? fail(r.code) : undefined;
           }
-          if (c.type === 'auction.start')
-            return void (await startAuction(auction, room.leagueId, room.userId));
+          if (c.type === 'auction.start') {
+            const started = await startAuction(auction, room.leagueId, room.userId);
+            // Everyone sees the phase change at once (the first lot opens after the lot gap).
+            const state = started === 'started' ? await roomState(db, room.leagueId) : null;
+            if (state && state.phase === 'AUCTION')
+              await events.publish(room.leagueId, 'season.phase', {
+                seasonNo: state.seasonNo,
+                phase: 'AUCTION',
+              });
+            return;
+          }
           if (c.type === 'auction.pause') return pauseAuction(auction, room.leagueId, room.userId);
           if (c.type === 'auction.resume')
             return resumeAuction(auction, room.leagueId, room.userId);

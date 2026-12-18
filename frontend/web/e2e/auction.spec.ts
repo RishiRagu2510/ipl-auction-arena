@@ -113,4 +113,10 @@ test('a complete auction, played with the keyboard only', async ({ page }, info)
   expect(rr.players).toHaveLength(3);
   expect(rr.players.every((p: { source: string }) => p.source === 'RETAINED')).toBe(true);
   await expect(page.getByTestId('purse-8')).not.toHaveText('₹125 Cr');
+
+  // P2-05: the creator starts the season 2 auction; its pool never offers a kept player.
+  await page.getByRole('button', { name: 'Start the season 2 auction' }).click();
+  await expect(page.getByTestId('lot-player')).toBeVisible({ timeout: 15_000 });
+  const keptNames = rr.players.map((p: { name: string }) => p.name);
+  expect(keptNames).not.toContain(await page.getByTestId('lot-player').textContent());
 });

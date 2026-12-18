@@ -604,7 +604,12 @@ describe('the accelerated round (P1-09)', () => {
   it('with the setting off there is no accelerated round', async () => {
     const { leagueId } = await auction({ gap: 0 });
     await db.query('UPDATE league.leagues SET accelerated_round = false WHERE id = $1', [leagueId]);
-    // Rebuild with the setting off (the setting is read at start).
+    // The season froze the setting when its auction started (P2-05: a rebuild keeps the frozen
+    // rules), so turn it off there too, then rebuild.
+    await db.query(
+      `UPDATE league.seasons SET ruleset = ruleset || '{"acceleratedRound": false}' WHERE league_id = $1`,
+      [leagueId],
+    );
     await valkey.del(...(await valkey.keys(`${prefix}:auc:${leagueId}:*`)));
     const creator = (
       await db.query<{ owner_id: string }>('SELECT owner_id FROM league.leagues WHERE id = $1', [

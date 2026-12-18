@@ -47,6 +47,8 @@ export interface AuctionSetup {
     /** RTM cards left this season (0 in mega seasons or with rtm_in_mini off). */
     rtmCards: number;
   }[];
+  /** Players carried in under contract (retained), so bots count them in their squads (P2-05). */
+  carried?: PlayerSummary[];
   /** Players released this season, with the franchise that released them (for RTM offers). */
   released: { playerId: number; franchiseId: number }[];
   /** Every lot in order, closed ones included. accId: the lot id for the accelerated round ('' in it). */
@@ -117,7 +119,7 @@ export interface BotState {
     rtm: RtmState | null;
   };
   franchises: { franchiseId: number; purse: number; players: number[]; isBot: boolean }[];
-  /** Every player in this auction, by id (to read squads). */
+  /** Every player in this auction and every squad player carried in, by id (to read squads). */
   players: Map<number, PlayerSummary>;
   /** The average base price of this auction's pool (bots value players against it). */
   poolAverageBase: number;
@@ -224,6 +226,12 @@ export class AuctionEngine {
       ].join('|'),
     );
     this.lotCache.delete(leagueId);
+    const carriedKey = `${this.prefix}:auc:${leagueId}:carried`;
+    if (!(await this.exists(leagueId))) {
+      await this.valkey.del(carriedKey);
+      const carried = (s.carried ?? []).map((p) => JSON.stringify(p));
+      if (carried.length) await this.valkey.rpush(carriedKey, ...carried);
+    }
     return (await this.run(INIT, this.keys(leagueId), [
       leagueId,
       this.keep,
@@ -373,9 +381,15 @@ export class AuctionEngine {
         players.set(p.playerId, p);
       }
       const total = [...players.values()].reduce((t, p) => t + p.basePrice, 0);
+      const pooled = players.size;
+      // Squads carried in (bots count them); not part of the pool's average.
+      for (const e of await this.valkey.lrange(`${this.prefix}:auc:${leagueId}:carried`, 0, -1)) {
+        const p = JSON.parse(e) as PlayerSummary;
+        if (!players.has(p.playerId)) players.set(p.playerId, p);
+      }
       cached = {
         players,
-        poolAverageBase: Math.max(1, Math.round(total / Math.max(1, players.size))),
+        poolAverageBase: Math.max(1, Math.round(total / Math.max(1, pooled))),
       };
       this.lotCache.set(leagueId, cached);
     }
@@ -415,7 +429,16 @@ export class AuctionEngine {
   /** Removes a finished auction's live state (the room's event stream stays). */
   async clear(leagueId: string): Promise<void> {
     const k = this.keys(leagueId);
-    const live = [k[0], k[1], k[2], k[7], k[8], k[9], k[11]] as string[];
+    const live = [
+      k[0],
+      k[1],
+      k[2],
+      k[7],
+      k[8],
+      k[9],
+      k[11],
+      `${this.prefix}:auc:${leagueId}:carried`,
+    ] as string[];
     await this.valkey.del(...live);
     await this.valkey.zrem(this.dueKey, leagueId);
     await this.valkey.zrem(this.botDueKey, leagueId);

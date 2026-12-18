@@ -27,38 +27,81 @@ export interface PoolEntry {
   };
 }
 
+type PlayerRow = {
+  id: string;
+  name: string;
+  display_name_override: string | null;
+  role: PoolEntry['summary']['role'];
+  country: string;
+  is_overseas: boolean;
+  is_capped: boolean;
+  base_price_lakh: number;
+  auction_set: number;
+  set_code: string;
+  is_active: boolean;
+  hidden: boolean;
+  is_reserve: boolean;
+  in_2027_pool: boolean;
+};
+const PLAYER_COLUMNS =
+  'id, name, display_name_override, role, country, is_overseas, is_capped, base_price_lakh, auction_set, set_code, is_active, hidden, is_reserve, in_2027_pool';
+const summaryOf = (r: PlayerRow): PoolEntry['summary'] => ({
+  playerId: Number(r.id),
+  name: r.display_name_override ?? r.name,
+  role: r.role,
+  country: r.country,
+  isOverseas: r.is_overseas,
+  isCapped: r.is_capped,
+  basePrice: r.base_price_lakh,
+  auctionSet: r.auction_set,
+  setCode: r.set_code,
+});
+
 /** The players this auction offers: in the 2027 pool, active and not hidden (README "Data files"). */
 export async function auctionPool(db: SqlClient): Promise<PoolEntry[]> {
-  const { rows } = await db.query<{
-    id: string;
-    name: string;
-    display_name_override: string | null;
-    role: PoolEntry['summary']['role'];
-    country: string;
-    is_overseas: boolean;
-    is_capped: boolean;
-    base_price_lakh: number;
-    auction_set: number;
-    set_code: string;
-  }>(
-    `SELECT id, name, display_name_override, role, country, is_overseas, is_capped, base_price_lakh, auction_set, set_code
-       FROM catalog.players WHERE in_2027_pool AND is_active AND NOT hidden ORDER BY id`,
+  const { rows } = await db.query<PlayerRow>(
+    `SELECT ${PLAYER_COLUMNS} FROM catalog.players WHERE in_2027_pool AND is_active AND NOT hidden ORDER BY id`,
   );
   return rows.map((r) => ({
     playerId: Number(r.id),
     auctionSet: r.auction_set,
-    summary: {
-      playerId: Number(r.id),
-      name: r.display_name_override ?? r.name,
-      role: r.role,
-      country: r.country,
-      isOverseas: r.is_overseas,
-      isCapped: r.is_capped,
-      basePrice: r.base_price_lakh,
-      auctionSet: r.auction_set,
-      setCode: r.set_code,
-    },
+    summary: summaryOf(r),
   }));
+}
+
+/** Every catalog player with the flags the pool builder needs (P2-05; seasonPool in @arena/rules). */
+export interface CatalogPlayer extends PoolEntry {
+  isActive: boolean;
+  hidden: boolean;
+  isReserve: boolean;
+  inFirstPool: boolean;
+}
+export async function catalogPlayers(db: SqlClient): Promise<CatalogPlayer[]> {
+  const { rows } = await db.query<PlayerRow>(
+    `SELECT ${PLAYER_COLUMNS} FROM catalog.players ORDER BY id`,
+  );
+  return rows.map((r) => ({
+    playerId: Number(r.id),
+    auctionSet: r.auction_set,
+    summary: summaryOf(r),
+    isActive: r.is_active,
+    hidden: r.hidden,
+    isReserve: r.is_reserve,
+    inFirstPool: r.in_2027_pool,
+  }));
+}
+
+/** These players as the room shows them, whatever their pool flags (lots already made, squads). */
+export async function playerSummaries(
+  db: SqlClient,
+  playerIds: number[],
+): Promise<Map<number, PoolEntry['summary']>> {
+  if (playerIds.length === 0) return new Map();
+  const { rows } = await db.query<PlayerRow>(
+    `SELECT ${PLAYER_COLUMNS} FROM catalog.players WHERE id = ANY($1::bigint[])`,
+    [playerIds],
+  );
+  return new Map(rows.map((r) => [Number(r.id), summaryOf(r)]));
 }
 
 /** The approved ratings version seasons freeze into their rules. */

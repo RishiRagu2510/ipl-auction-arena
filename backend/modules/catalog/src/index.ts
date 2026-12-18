@@ -17,12 +17,14 @@ export {
   restorePlayer,
   saveImport,
 } from './import';
-export type { FranchiseInfo, PoolEntry, RoleRatings } from './players';
+export type { CatalogPlayer, FranchiseInfo, PoolEntry, RoleRatings } from './players';
 export {
   auctionPool,
   catalogNames,
+  catalogPlayers,
   franchises,
   overseasPlayerIds,
+  playerSummaries,
   playersById,
   ratingsVersion,
   reservePlayers,

@@ -351,7 +351,13 @@ export function apiRoutes(
             ...f.players.map((p) => describe(p.playerId, p.price, p.source)),
             ...sales
               .filter((s) => s.franchiseId === f.franchiseId)
-              .map((s) => describe(s.playerId, s.price, s.round === 2 ? 'ACCELERATED' : 'AUCTION')),
+              .map((s) =>
+                describe(
+                  s.playerId,
+                  s.price,
+                  s.rtm ? 'RTM' : s.round === 2 ? 'ACCELERATED' : 'AUCTION',
+                ),
+              ),
           ],
         })),
       };
