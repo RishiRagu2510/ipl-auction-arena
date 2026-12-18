@@ -1,17 +1,23 @@
 // The HTTP API (README "Planned API"; ROADMAP P1-05). Bodies are checked with the Zod contracts,
 // which also produce the OpenAPI document.
 
+import { readFileSync } from 'node:fs';
 import type { AuctionEngine } from '@arena/auction';
+import { franchises } from '@arena/catalog';
 import {
   ChangePasswordRequest,
   CompleteProfileRequest,
   CreateLeagueRequest,
   CreateLeagueResponse,
   ErrorResponse,
+  FranchisesResponse,
   JoinLeagueRequest,
   JoinLeagueResponse,
+  LeagueDetailResponse,
+  LegalDocResponse,
   MeResponse,
   MyLeaguesResponse,
+  PublicConfigResponse,
   RotateRoomCodeResponse,
   SeatResponse,
   Uuid,
@@ -28,6 +34,7 @@ import {
   createLeague,
   joinLeague,
   type LeagueDeps,
+  leagueDetail,
   leaveLeague,
   memberFranchise,
   myLeagues,
@@ -51,6 +58,7 @@ export interface ApiDeps {
   seats: { valkey: ValkeyClient; prefix: string };
   /** Told when a franchise changes hands, so a running auction hands it over at the next lot. */
   engine: AuctionEngine;
+  googleEnabled: boolean;
 }
 
 const errors = {
@@ -62,13 +70,62 @@ const errors = {
   429: ErrorResponse,
 };
 const LeagueParams = z.strictObject({ id: Uuid });
+
+/** The plain-language drafts at the top of the project (lawyer review pending, README section 10). */
+function legalDoc(file: string) {
+  const text = readFileSync(new URL(`../../../../${file}`, import.meta.url), 'utf8');
+  const version = /Version: \[?([0-9.]+)\]?/.exec(text)?.[1] ?? '0';
+  return { version, draft: /draft/i.test(text.slice(0, 400)), text };
+}
+const LEGAL = {
+  terms: legalDoc('TERMS_OF_USE_DRAFT.md'),
+  privacy: legalDoc('PRIVACY_POLICY_DRAFT.md'),
+};
 const Empty = z.null();
 
 export function apiRoutes(
   api: FastifyInstance,
-  { db, auth, league, seats, engine }: ApiDeps,
+  { db, auth, league, seats, engine, googleEnabled }: ApiDeps,
 ): void {
   const app = api.withTypeProvider<ZodTypeProvider>();
+
+  // Public: what the web app needs before anyone signs in.
+  app.get(
+    '/config',
+    {
+      schema: {
+        tags: ['public'],
+        summary: 'Sign-in options and the current terms version',
+        response: { 200: PublicConfigResponse },
+      },
+    },
+    async () => ({ googleEnabled, termsVersion: TERMS_VERSION }),
+  );
+
+  app.get(
+    '/franchises',
+    {
+      schema: {
+        tags: ['public'],
+        summary: 'The ten franchises and their colours',
+        response: { 200: FranchisesResponse },
+      },
+    },
+    async () => ({ franchises: await franchises(db) }),
+  );
+
+  app.get(
+    '/legal/:doc',
+    {
+      schema: {
+        tags: ['public'],
+        summary: 'Terms of use or privacy policy',
+        params: z.strictObject({ doc: z.enum(['terms', 'privacy']) }),
+        response: { 200: LegalDocResponse, ...errors },
+      },
+    },
+    async (req) => ({ doc: req.params.doc, ...LEGAL[req.params.doc] }),
+  );
 
   app.get(
     '/me',
@@ -169,6 +226,43 @@ export function apiRoutes(
       const joined = await joinLeague(league, userId, req.ip, req.body);
       await engine.handover(joined.leagueId, joined.franchiseId, 'human');
       return joined;
+    },
+  );
+
+  app.get(
+    '/leagues/:id',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: "A league's lobby (members only)",
+        params: LeagueParams,
+        response: { 200: LeagueDetailResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      const d = await leagueDetail(db, req.params.id);
+      if (!d) throw new HttpError('NOT_FOUND');
+      if (!d.seats.some((s) => s.ownerUserId === userId)) throw new HttpError('NOT_A_MEMBER');
+      return {
+        leagueId: d.leagueId,
+        name: d.name,
+        roomCode: d.roomCode,
+        seasonNo: d.seasonNo,
+        phase: d.phase as LeagueDetailResponse['phase'],
+        isCreator: d.ownerId === userId,
+        bidTimerSeconds: d.bidTimerSeconds,
+        lotGapSeconds: d.lotGapSeconds,
+        franchises: await Promise.all(
+          d.seats.map(async (s) => ({
+            franchiseId: s.franchiseId,
+            owner: s.ownerUserId
+              ? { userId: s.ownerUserId, displayName: await displayName(db, s.ownerUserId) }
+              : null,
+            isYou: s.ownerUserId === userId,
+          })),
+        ),
+      };
     },
   );
 

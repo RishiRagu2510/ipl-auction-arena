@@ -79,8 +79,9 @@ export async function startServer(
     o.botThinkMs ? { thinkMs: o.botThinkMs } : {},
   );
   const needsAuth = roles.includes('http') || roles.includes('ws');
+  const authConfig = needsAuth ? authConfigFromEnv(env, db.kyselyDialect(), o.email) : undefined;
   const auth: Auth | undefined = needsAuth
-    ? createAuth(authConfigFromEnv(env, db.kyselyDialect(), o.email))
+    ? createAuth(authConfig as NonNullable<typeof authConfig>)
     : undefined;
 
   const app = Fastify({
@@ -143,17 +144,20 @@ export async function startServer(
     await app.register(swaggerUi, { routePrefix: '/docs' });
     app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
     mountAuth(app, auth, env.AUTH_URL as string);
-    await app.register(async (api) =>
-      apiRoutes(api, {
-        db,
-        auth,
-        league: {
+    await app.register(
+      async (api) =>
+        apiRoutes(api, {
           db,
-          attempts: valkeyJoinAttempts(valkey, undefined, `${settings.valkeyPrefix}:join`),
-        },
-        seats: { valkey, prefix: settings.valkeyPrefix },
-        engine,
-      }),
+          auth,
+          league: {
+            db,
+            attempts: valkeyJoinAttempts(valkey, undefined, `${settings.valkeyPrefix}:join`),
+          },
+          seats: { valkey, prefix: settings.valkeyPrefix },
+          engine,
+          googleEnabled: Boolean(authConfig?.google),
+        }),
+      { prefix: '/api' },
     );
   }
   let gateway: Gateway | undefined;

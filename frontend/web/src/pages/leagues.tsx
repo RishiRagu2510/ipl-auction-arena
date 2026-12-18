@@ -1,0 +1,212 @@
+// My leagues (P1-11): the list with status and a badge when a league needs you, plus creating a
+// league and joining one with its room code and password.
+import { ApiFailure } from '@arena/sdk';
+import { Alert, Button, Card, FranchiseBadge, TextField } from '@arena/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Crown } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { api, PHASE_WORDS } from '../client';
+import { useFranchises } from '../queries';
+import { Loading, Title } from '../shell';
+import { FranchisePicker } from './franchise-picker';
+
+export function LeaguesPage() {
+  const leagues = useQuery({ queryKey: ['my-leagues'], queryFn: api.myLeagues });
+  const teams = useFranchises();
+  const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
+  return (
+    <div className="flex flex-col gap-8">
+      <section aria-labelledby="mine">
+        <Title>
+          <span id="mine">My leagues</span>
+        </Title>
+        {leagues.isPending ? (
+          <Loading />
+        ) : leagues.data?.leagues.length ? (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {leagues.data.leagues.map((l) => {
+              const t = team(l.franchiseId);
+              return (
+                <li key={l.leagueId}>
+                  <Link
+                    to={`/league/${l.leagueId}`}
+                    className="flex items-center gap-4 rounded-2xl bg-night-900 p-4 ring-1 ring-night-700 hover:ring-gold-400"
+                  >
+                    {t ? (
+                      <FranchiseBadge
+                        shortCode={t.shortCode}
+                        name={t.name}
+                        colour={t.primaryColour}
+                      />
+                    ) : null}
+                    <span className="flex-1">
+                      <span className="flex items-center gap-2 font-semibold text-ink">
+                        {l.name}
+                        {l.isCreator ? (
+                          <Crown
+                            size={16}
+                            className="text-gold-400"
+                            aria-label="You created this league"
+                          />
+                        ) : null}
+                      </span>
+                      <span className="text-sm text-ink-muted">
+                        Season {l.seasonNo} · {PHASE_WORDS[l.phase] ?? l.phase}
+                      </span>
+                    </span>
+                    {l.needsYou ? (
+                      <span className="rounded-full bg-gold-400 px-2 py-0.5 text-xs font-bold text-night-950">
+                        Needs you
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-ink-muted">
+            You are not in a league yet. Create one for your friends, or join one with its room
+            code.
+          </p>
+        )}
+      </section>
+      <div className="grid gap-6 md:grid-cols-2">
+        <CreateLeague />
+        <JoinLeague />
+      </div>
+    </div>
+  );
+}
+
+function CreateLeague() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [franchiseId, setFranchiseId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (franchiseId === null) return setError('Pick the franchise you will run.');
+    setBusy(true);
+    setError(null);
+    try {
+      const { leagueId } = await api.createLeague({ name: name.trim(), password, franchiseId });
+      await qc.invalidateQueries({ queryKey: ['my-leagues'] });
+      navigate(`/league/${leagueId}`);
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : 'Please check the details.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <h2 className="mb-4 text-xl font-bold">Create a league</h2>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <TextField
+          label="League name"
+          required
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <TextField
+          label="Room password"
+          type="password"
+          autoComplete="new-password"
+          minLength={8}
+          required
+          hint="At least 8 characters. Friends join with the room code and this password."
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <FranchisePicker legend="Your franchise" value={franchiseId} onChange={setFranchiseId} />
+        <p className="text-sm text-ink-muted">Bots run the other nine until friends join.</p>
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        <Button type="submit" busy={busy}>
+          Create league
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+function JoinLeague() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [roomCode, setRoomCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [free, setFree] = useState<number[] | null>(null);
+  const [franchiseId, setFranchiseId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const joined = await api.joinLeague({
+        roomCode: roomCode.trim().toUpperCase(),
+        password,
+        ...(franchiseId === null ? {} : { franchiseId }),
+      });
+      await qc.invalidateQueries({ queryKey: ['my-leagues'] });
+      navigate(`/league/${joined.leagueId}`);
+    } catch (err) {
+      if (
+        err instanceof ApiFailure &&
+        (err.code === 'FRANCHISE_CHOICE_NEEDED' || err.code === 'FRANCHISE_TAKEN')
+      ) {
+        setFree(err.freeFranchises ?? []);
+        setFranchiseId(null);
+      }
+      setError(err instanceof ApiFailure ? err.message : 'Please check the details.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <h2 className="mb-4 text-xl font-bold">Join a league</h2>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <TextField
+          label="Room code"
+          required
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={8}
+          value={roomCode}
+          onChange={(e) => {
+            setRoomCode(e.target.value.toUpperCase());
+            setFree(null);
+          }}
+        />
+        <TextField
+          label="Room password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        {free ? (
+          <FranchisePicker
+            legend="Pick a free franchise"
+            value={franchiseId}
+            onChange={setFranchiseId}
+            only={free}
+          />
+        ) : null}
+        {error ? <Alert tone={free ? 'info' : 'error'}>{error}</Alert> : null}
+        <Button type="submit" busy={busy} disabled={free !== null && franchiseId === null}>
+          Join league
+        </Button>
+      </form>
+    </Card>
+  );
+}

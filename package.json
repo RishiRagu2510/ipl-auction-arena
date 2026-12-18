@@ -18,7 +18,8 @@
     "db:seed": "tsx backend/server/src/db/cli.ts seed",
     "auth:check-google": "tsx backend/server/scripts/check-google.ts",
     "server": "tsx backend/server/src/main.ts",
-    "dev": "tsx watch backend/server/src/main.ts --role=all"
+    "dev": "turbo run dev --filter=@arena/server --filter=@arena/web",
+    "e2e": "pnpm --filter @arena/web e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

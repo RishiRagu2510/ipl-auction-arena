@@ -43,7 +43,7 @@ const api = () => httpClient(server.url, inbox);
 const ws = () => server.url.replace('http', 'ws');
 async function seated(cookie: string, leagueId: string): Promise<{ s: Socket; state: Msg }> {
   const s = await openSocket(ws(), cookie);
-  const { seatToken } = (await api().call('POST', `/leagues/${leagueId}/seat`, cookie)).body;
+  const { seatToken } = (await api().call('POST', `/api/leagues/${leagueId}/seat`, cookie)).body;
   s.send('room.enter', { seatToken });
   return { s, state: await s.nextOf('room.state') };
 }
@@ -52,14 +52,14 @@ describe('the auction over the WebSocket', () => {
   it('creator starts; members bid; everyone sees accepted bids; a refused bid answers its bidder only', async () => {
     const creator = await api().player('auction.creator@example.test', 'Creator');
     const { leagueId, roomCode } = (
-      await api().call('POST', '/leagues', creator, {
+      await api().call('POST', '/api/leagues', creator, {
         name: 'Live auction',
         password: 'room password',
         franchiseId: 1,
       })
     ).body;
     const member = await api().player('auction.member@example.test', 'Member');
-    await api().call('POST', '/leagues/join', member, {
+    await api().call('POST', '/api/leagues/join', member, {
       roomCode,
       password: 'room password',
       franchiseId: 6,
@@ -118,7 +118,7 @@ describe('the auction over the WebSocket', () => {
   it('an auction Valkey lost is rebuilt from PostgreSQL: sold lots stay sold, purses follow', async () => {
     const creator = await api().player('rebuild.creator@example.test', 'Rebuilder');
     const { leagueId } = (
-      await api().call('POST', '/leagues', creator, {
+      await api().call('POST', '/api/leagues', creator, {
         name: 'Rebuilt auction',
         password: 'room password',
         franchiseId: 2,

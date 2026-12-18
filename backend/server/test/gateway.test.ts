@@ -51,7 +51,7 @@ async function member(name: string) {
   return api().player(`${name.toLowerCase().replace(/\W/g, '')}.${++n}@example.test`, name);
 }
 async function league(creator: string, name: string, franchiseId = 1) {
-  const r = await api().call('POST', '/leagues', creator, {
+  const r = await api().call('POST', '/api/leagues', creator, {
     name,
     password: 'room password',
     franchiseId,
@@ -59,7 +59,7 @@ async function league(creator: string, name: string, franchiseId = 1) {
   return r.body as { leagueId: string; roomCode: string };
 }
 async function seat(cookie: string, leagueId: string): Promise<string> {
-  const r = await api().call('POST', `/leagues/${leagueId}/seat`, cookie);
+  const r = await api().call('POST', `/api/leagues/${leagueId}/seat`, cookie);
   expect(r.status).toBe(200);
   return r.body.seatToken;
 }
@@ -101,9 +101,9 @@ describe('entering a room', () => {
     const creator = await member('Owner');
     const { leagueId } = await league(creator, 'Token league');
     const outsider = await member('Outsider');
-    expect((await api().call('POST', `/leagues/${leagueId}/seat`, outsider)).body.error.code).toBe(
-      'NOT_A_MEMBER',
-    );
+    expect(
+      (await api().call('POST', `/api/leagues/${leagueId}/seat`, outsider)).body.error.code,
+    ).toBe('NOT_A_MEMBER');
 
     const token = await seat(creator, leagueId);
     const s = await openSocket(wsOf(one), outsider);
@@ -196,7 +196,7 @@ describe('one live room at a time (P1-06 "done when")', () => {
     const first = await league(me, 'Friday League');
     const host = await member('Host');
     const second = await league(host, 'Sunday League');
-    await api().call('POST', '/leagues/join', me, {
+    await api().call('POST', '/api/leagues/join', me, {
       roomCode: second.roomCode,
       password: 'room password',
       franchiseId: 2,
@@ -248,7 +248,7 @@ describe('one live room at a time (P1-06 "done when")', () => {
     const first = await league(me, 'Crash league');
     const host = await member('Other host');
     const second = await league(host, 'Other league');
-    await api().call('POST', '/leagues/join', me, {
+    await api().call('POST', '/api/leagues/join', me, {
       roomCode: second.roomCode,
       password: 'room password',
       franchiseId: 3,

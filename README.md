@@ -164,7 +164,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 | **Usage analytics** | First-party events stored in our own database, with a pseudonymous user id and no IP address, chat text or room password. A fixed event list (sign-up, league created or joined, session scheduled or started, auction started or finished, retention submitted, match played in simulated or 3D mode, match paused, errors). Shown on a simple admin dashboard. It is **opt-in** (a switch at first sign-in, which a lawyer should confirm), kept for 12 months, and never shared or used for advertising. Error and performance monitoring is separate and always on. |
 | **Terms and privacy** | Plain-language drafts are in `TERMS_OF_USE_DRAFT.md` and `PRIVACY_POLICY_DRAFT.md`. They need review by a lawyer before launch. Acceptance of the terms (with a version) is recorded at sign-up. |
 
-**Planned API for leagues, seasons and history** (all require sign-in):
+**Planned API for leagues, seasons and history** (all require sign-in; every path below sits under `/api`, next to sign-in at `/api/auth`, so the web app's own page addresses never clash with the API):
 
 | Method and path | Purpose |
 |---|---|
@@ -274,7 +274,7 @@ One language (TypeScript) covers the browser, the server, the simulation and the
 | UI framework | React 19.3 with React Compiler | The 3D ecosystem is React-first |
 | Language | TypeScript 7 (fall back to 6.0 if tooling lags) | Shared types everywhere |
 | Build | Vite 8 | Fast builds, simple code splitting; no server rendering needed |
-| Routing | React Router 7 (library mode, lazy routes) | The 3D chunk loads only on the match route |
+| Routing | React Router 8 (library mode, lazy routes; 7 at design time, 8.5 is current) | The 3D chunk loads only on the match route |
 | State | Zustand 5 (client), TanStack Query 5 (server) | Small, and works outside React for the HUD bridge |
 | Styling | Tailwind CSS 4, Radix UI, lucide-react | Accessible primitives, no runtime cost |
 | Phone install (PWA) | vite-plugin-pwa (Workbox service worker and web app manifest; version not checked) | Installable from the browser with no app store. Live rooms need the network, so offline play is not a goal. |
@@ -791,9 +791,9 @@ docker compose -f infra/compose/dev.yml --env-file .env up -d
 pnpm db:migrate
 pnpm db:seed
 
-# 4. Run the server with all three roles (HTTP, WebSocket, worker) on http://localhost:3000;
-#    API docs at /docs. Sign-in codes print in this terminal until an email provider is set.
-#    One role alone: pnpm server --role=http (or ws, worker). The web app comes in P1-11.
+# 4. Run the web app (http://localhost:5173) and the server with all three roles (HTTP,
+#    WebSocket, worker) on http://localhost:3000; API docs at /docs. Sign-in codes print in this
+#    terminal until an email provider is set. One role alone: pnpm server --role=http (or ws, worker).
 pnpm dev
 
 # 5. Run all tests and checks

@@ -15,3 +15,6 @@ data/raw/
 
 # Local PGlite database (pnpm db:migrate)
 .data/
+
+# Packed copies of the project for browser tests elsewhere (no secrets, no raw data)
+.e2e/

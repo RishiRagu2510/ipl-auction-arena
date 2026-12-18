@@ -1,0 +1,142 @@
+// Sign in (P1-11): an emailed 6-digit code, or Google when the server has a Google client.
+import { Alert, Button, Card, TextField } from '@arena/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useState } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { auth } from '../client';
+import { useConfig, useMe } from '../queries';
+import { Loading, Title } from '../shell';
+
+export function SignInPage() {
+  const me = useMe();
+  const config = useConfig();
+  const [params] = useSearchParams();
+  const next = params.get('next')?.startsWith('/') ? (params.get('next') as string) : '/home';
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  if (me.isPending) return <Loading />;
+  if (me.data)
+    return (
+      <Navigate
+        to={me.data.state === 'READY' ? next : `/welcome?next=${encodeURIComponent(next)}`}
+        replace
+      />
+    );
+
+  const send = async (e?: FormEvent) => {
+    e?.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await auth.sendCode(email.trim());
+      setStep('code');
+      setNotice(`We sent a 6-digit code to ${email.trim()}. It works for 5 minutes.`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verify = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await auth.verifyCode(email.trim(), code.trim());
+      await qc.invalidateQueries({ queryKey: ['me'] });
+      navigate(next, { replace: true });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const google = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      window.location.assign(await auth.googleUrl(`${window.location.origin}${next}`));
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-md pt-6">
+      <Title sub="Run a franchise, bid live with friends, play the season. Virtual money only.">
+        Sign in
+      </Title>
+      <Card>
+        {step === 'email' ? (
+          <form onSubmit={send} className="flex flex-col gap-4">
+            <TextField
+              label="Email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <Button type="submit" busy={busy}>
+              Email me a code
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={verify} className="flex flex-col gap-4">
+            {notice ? <Alert>{notice}</Alert> : null}
+            <TextField
+              label="6-digit code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              hint={
+                import.meta.env.DEV
+                  ? 'In development the code is printed in the terminal running the server.'
+                  : undefined
+              }
+            />
+            <Button type="submit" busy={busy}>
+              Sign in
+            </Button>
+            <div className="flex justify-between">
+              <Button variant="ghost" onClick={() => setStep('email')}>
+                Use another email
+              </Button>
+              <Button variant="ghost" onClick={() => send()} disabled={busy}>
+                Send a new code
+              </Button>
+            </div>
+          </form>
+        )}
+        {error ? (
+          <div className="mt-4">
+            <Alert tone="error">{error}</Alert>
+          </div>
+        ) : null}
+        {config.data?.googleEnabled ? (
+          <>
+            <div className="my-5 flex items-center gap-3 text-xs text-ink-faint" aria-hidden="true">
+              <span className="h-px flex-1 bg-night-700" /> or{' '}
+              <span className="h-px flex-1 bg-night-700" />
+            </div>
+            <Button variant="secondary" className="w-full" onClick={google} disabled={busy}>
+              Continue with Google
+            </Button>
+          </>
+        ) : null}
+      </Card>
+    </div>
+  );
+}

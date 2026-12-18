@@ -4,9 +4,10 @@ export const MIGRATIONS = {
   module: 'catalog',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
-export type { PoolEntry, RoleRatings } from './players';
+export type { FranchiseInfo, PoolEntry, RoleRatings } from './players';
 export {
   auctionPool,
+  franchises,
   overseasPlayerIds,
   playersById,
   ratingsVersion,

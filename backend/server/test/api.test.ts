@@ -83,7 +83,7 @@ async function player(email: string, name: string): Promise<string> {
   const cookie = await signIn(email);
   expect(
     (
-      await call('PUT', '/me/profile', cookie, {
+      await call('PUT', '/api/me/profile', cookie, {
         displayName: name,
         ageConfirmed: true,
         termsVersion: '0.1',
@@ -95,17 +95,19 @@ async function player(email: string, name: string): Promise<string> {
 
 describe('sign-in and sign-up over HTTP', () => {
   it('signs in with an email code; the game waits for the 18+ box and the terms', async () => {
-    expect((await call('GET', '/me')).body.error.code).toBe('NOT_SIGNED_IN');
+    expect((await call('GET', '/api/me')).body.error.code).toBe('NOT_SIGNED_IN');
     const cookie = await signIn('http.owner@example.test');
-    const me = await call('GET', '/me', cookie);
+    const me = await call('GET', '/api/me', cookie);
     expect(me.body).toMatchObject({
       email: 'http.owner@example.test',
       state: 'NEEDS_PROFILE',
       termsVersion: '0.1',
       displayName: null,
     });
-    expect((await call('GET', '/me/leagues', cookie)).body.error.code).toBe('AGE_NOT_CONFIRMED');
-    const noBox = await call('PUT', '/me/profile', cookie, {
+    expect((await call('GET', '/api/me/leagues', cookie)).body.error.code).toBe(
+      'AGE_NOT_CONFIRMED',
+    );
+    const noBox = await call('PUT', '/api/me/profile', cookie, {
       displayName: 'Owner',
       ageConfirmed: false,
       termsVersion: '0.1',
@@ -113,23 +115,23 @@ describe('sign-in and sign-up over HTTP', () => {
     expect([noBox.status, noBox.body.error.code]).toEqual([403, 'AGE_NOT_CONFIRMED']);
     expect(
       (
-        await call('PUT', '/me/profile', cookie, {
+        await call('PUT', '/api/me/profile', cookie, {
           displayName: 'Owner',
           ageConfirmed: true,
           termsVersion: '0.1',
         })
       ).status,
     ).toBe(204);
-    expect((await call('GET', '/me', cookie)).body).toMatchObject({
+    expect((await call('GET', '/api/me', cookie)).body).toMatchObject({
       state: 'READY',
       displayName: 'Owner',
     });
-    expect((await call('GET', '/me/leagues', cookie)).body).toEqual({ leagues: [] });
+    expect((await call('GET', '/api/me/leagues', cookie)).body).toEqual({ leagues: [] });
   });
 
   it('refuses a body that does not match the contract, with a plain reply', async () => {
     const cookie = await player('validation@example.test', 'Checker');
-    const r = await call('POST', '/leagues', cookie, { name: 'No password', franchiseId: 1 });
+    const r = await call('POST', '/api/leagues', cookie, { name: 'No password', franchiseId: 1 });
     expect([r.status, r.body.error.code]).toEqual([400, 'VALIDATION_FAILED']);
     expect(JSON.stringify(r.body)).not.toMatch(/zod|stack|SELECT/i);
   });
@@ -138,7 +140,7 @@ describe('sign-in and sign-up over HTTP', () => {
 describe('leagues over HTTP', () => {
   it('create, join with a franchise choice, same reply for wrong code or password, leave', async () => {
     const creator = await player('creator@example.test', 'Creator');
-    const created = await call('POST', '/leagues', creator, {
+    const created = await call('POST', '/api/leagues', creator, {
       name: 'HTTP league',
       password: 'league password',
       franchiseId: 3,
@@ -147,7 +149,7 @@ describe('leagues over HTTP', () => {
     const { leagueId, roomCode } = created.body;
 
     const joiner = await player('joiner@example.test', 'Joiner');
-    const choose = await call('POST', '/leagues/join', joiner, {
+    const choose = await call('POST', '/api/leagues/join', joiner, {
       roomCode,
       password: 'league password',
     });
@@ -155,7 +157,7 @@ describe('leagues over HTTP', () => {
     expect(choose.body.error.freeFranchises).toEqual([1, 2, 4, 5, 6, 7, 8, 9, 10]);
     expect(
       (
-        await call('POST', '/leagues/join', joiner, {
+        await call('POST', '/api/leagues/join', joiner, {
           roomCode,
           password: 'league password',
           franchiseId: 7,
@@ -164,11 +166,11 @@ describe('leagues over HTTP', () => {
     ).toEqual({ leagueId, franchiseId: 7 });
 
     const stranger = await player('stranger@example.test', 'Stranger');
-    const wrongPassword = await call('POST', '/leagues/join', stranger, {
+    const wrongPassword = await call('POST', '/api/leagues/join', stranger, {
       roomCode,
       password: 'not the password',
     });
-    const wrongCode = await call('POST', '/leagues/join', stranger, {
+    const wrongCode = await call('POST', '/api/leagues/join', stranger, {
       roomCode: roomCode === 'ABCDEFGH' ? 'HGFEDCBA' : 'ABCDEFGH',
       password: 'league password',
     });
@@ -176,19 +178,22 @@ describe('leagues over HTTP', () => {
     expect(wrongPassword.body.error.code).toBe('INVALID_ROOM_CODE_OR_PASSWORD');
 
     expect(
-      (await call('PUT', `/leagues/${leagueId}/password`, joiner, { password: 'members cannot' }))
-        .body.error.code,
+      (
+        await call('PUT', `/api/leagues/${leagueId}/password`, joiner, {
+          password: 'members cannot',
+        })
+      ).body.error.code,
     ).toBe('NOT_CREATOR');
-    const rotated = await call('POST', `/leagues/${leagueId}/room-code/rotate`, creator);
+    const rotated = await call('POST', `/api/leagues/${leagueId}/room-code/rotate`, creator);
     expect(rotated.body.roomCode).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
-    expect((await call('POST', `/leagues/${leagueId}/leave`, joiner)).status).toBe(204);
-    expect((await call('GET', '/me/leagues', joiner)).body).toEqual({ leagues: [] });
+    expect((await call('POST', `/api/leagues/${leagueId}/leave`, joiner)).status).toBe(204);
+    expect((await call('GET', '/api/me/leagues', joiner)).body).toEqual({ leagues: [] });
   });
 
   it('counts failures by the real client address; a forged X-Forwarded-For is ignored', async () => {
     const creator = await player('ip.creator@example.test', 'IP creator');
     const { roomCode } = (
-      await call('POST', '/leagues', creator, {
+      await call('POST', '/api/leagues', creator, {
         name: 'IP league',
         password: 'league password',
         franchiseId: 1,
@@ -199,7 +204,7 @@ describe('leagues over HTTP', () => {
       Number((await server.valkey.get(`${prefix}:join:ip:${net}:n`)) ?? 0);
     const before = await networkCount('127.0.0.1');
     for (let i = 0; i < 5; i++) {
-      const r = await fetch(`${base}/leagues/join`, {
+      const r = await fetch(`${base}/api/leagues/join`, {
         method: 'POST',
         headers: {
           ...ORIGIN,
@@ -213,7 +218,7 @@ describe('leagues over HTTP', () => {
     }
     expect(await networkCount('127.0.0.1')).toBe(before + 5); // counted against the real address
     for (let i = 0; i < 5; i++) expect(await networkCount(`203.0.113.${i}`)).toBe(0); // not the forged ones
-    const blocked = await call('POST', '/leagues/join', guesser, {
+    const blocked = await call('POST', '/api/leagues/join', guesser, {
       roomCode,
       password: 'league password',
       franchiseId: 2,
@@ -224,30 +229,119 @@ describe('leagues over HTTP', () => {
   it('deleting an account signs it out and frees its franchise', async () => {
     const creator = await player('delete.creator@example.test', 'Stays');
     const { leagueId, roomCode } = (
-      await call('POST', '/leagues', creator, {
+      await call('POST', '/api/leagues', creator, {
         name: 'Delete league',
         password: 'league password',
         franchiseId: 1,
       })
     ).body;
     const leaver = await player('delete.me@example.test', 'Leaves');
-    await call('POST', '/leagues/join', leaver, {
+    await call('POST', '/api/leagues/join', leaver, {
       roomCode,
       password: 'league password',
       franchiseId: 2,
     });
-    expect((await call('DELETE', '/me', leaver)).status).toBe(204);
-    expect((await call('GET', '/me', leaver)).body.error.code).toBe('NOT_SIGNED_IN');
+    expect((await call('DELETE', '/api/me', leaver)).status).toBe(204);
+    expect((await call('GET', '/api/me', leaver)).body.error.code).toBe('NOT_SIGNED_IN');
     const newcomer = await player('newcomer@example.test', 'Newcomer');
     expect(
       (
-        await call('POST', '/leagues/join', newcomer, {
+        await call('POST', '/api/leagues/join', newcomer, {
           roomCode,
           password: 'league password',
           franchiseId: 2,
         })
       ).body,
     ).toEqual({ leagueId, franchiseId: 2 });
+  });
+});
+
+describe('public endpoints and the lobby (P1-11)', () => {
+  it('settings, the ten real franchises in their colours, and the legal drafts', async () => {
+    expect((await call('GET', '/api/config')).body).toEqual({
+      googleEnabled: false,
+      termsVersion: '0.1',
+    });
+    const { franchises } = (await call('GET', '/api/franchises')).body;
+    expect(franchises.map((f: { shortCode: string }) => f.shortCode)).toEqual([
+      'CSK',
+      'DC',
+      'GT',
+      'KKR',
+      'LSG',
+      'MI',
+      'PBKS',
+      'RR',
+      'RCB',
+      'SRH',
+    ]);
+    expect(
+      franchises.every((f: { primaryColour: string }) => /^#[0-9A-F]{6}$/.test(f.primaryColour)),
+    ).toBe(true);
+    const terms = (await call('GET', '/api/legal/terms')).body;
+    expect([terms.version, terms.draft]).toEqual(['0.1', true]);
+    expect((await call('GET', '/api/legal/privacy')).body.text).toMatch(/Privacy/);
+    expect((await call('GET', '/api/legal/cookies')).status).toBe(400);
+  });
+
+  it('a league lobby for members only, with owner names and bots; never the password', async () => {
+    const creator = await player('lobby.creator@example.test', 'Lobby Creator');
+    const { leagueId, roomCode } = (
+      await call('POST', '/api/leagues', creator, {
+        name: 'Lobby league',
+        password: 'lobby password',
+        franchiseId: 2,
+      })
+    ).body;
+    const member = await player('lobby.member@example.test', 'Lobby Member');
+    await call('POST', '/api/leagues/join', member, {
+      roomCode,
+      password: 'lobby password',
+      franchiseId: 9,
+    });
+    const lobby = await call('GET', `/api/leagues/${leagueId}`, member);
+    expect(lobby.body).toMatchObject({
+      leagueId,
+      name: 'Lobby league',
+      roomCode,
+      seasonNo: 1,
+      phase: 'SETUP',
+      isCreator: false,
+      bidTimerSeconds: 10,
+      lotGapSeconds: 3,
+    });
+    expect(lobby.body.franchises.filter((f: { owner: unknown }) => f.owner)).toEqual([
+      {
+        franchiseId: 2,
+        owner: { userId: expect.any(String), displayName: 'Lobby Creator' },
+        isYou: false,
+      },
+      {
+        franchiseId: 9,
+        owner: { userId: expect.any(String), displayName: 'Lobby Member' },
+        isYou: true,
+      },
+    ]);
+    expect(JSON.stringify(lobby.body)).not.toContain('lobby password');
+    const outsider = await player('lobby.outsider@example.test', 'Outsider');
+    expect((await call('GET', `/api/leagues/${leagueId}`, outsider)).body.error.code).toBe(
+      'NOT_A_MEMBER',
+    );
+  });
+
+  it("a signed-in request from another site is refused; the web app's origin is trusted", async () => {
+    // Better Auth checks the origin of requests that carry a session cookie (cross-site request forgery).
+    const cookie = await player('origin.check@example.test', 'Origin');
+    const signOut = (origin: string) =>
+      fetch(`${base}/api/auth/sign-out`, {
+        method: 'POST',
+        headers: { origin, cookie, 'content-type': 'application/json' },
+        body: '{}',
+      }).then((r) => r.status);
+    expect(await signOut('https://evil.example')).toBe(403);
+    expect((await call('GET', '/api/me', cookie)).status).toBe(200); // still signed in
+    expect(await signOut('http://localhost:5173')).toBe(200);
+    expect((await call('GET', '/api/me', cookie)).status).toBe(401);
   });
 });
 
@@ -265,18 +359,22 @@ describe('API documentation', () => {
     };
     expect(doc.openapi).toMatch(/^3\./);
     expect(Object.keys(doc.paths).sort()).toEqual([
-      '/leagues',
-      '/leagues/join',
-      '/leagues/{id}/leave',
-      '/leagues/{id}/members/{userId}',
-      '/leagues/{id}/password',
-      '/leagues/{id}/room-code/rotate',
-      '/leagues/{id}/seat',
-      '/me',
-      '/me/leagues',
-      '/me/profile',
+      '/api/config',
+      '/api/franchises',
+      '/api/leagues',
+      '/api/leagues/join',
+      '/api/leagues/{id}',
+      '/api/leagues/{id}/leave',
+      '/api/leagues/{id}/members/{userId}',
+      '/api/leagues/{id}/password',
+      '/api/leagues/{id}/room-code/rotate',
+      '/api/leagues/{id}/seat',
+      '/api/legal/{doc}',
+      '/api/me',
+      '/api/me/leagues',
+      '/api/me/profile',
     ]);
-    const create = doc.paths['/leagues']?.post?.requestBody.content['application/json']?.schema;
+    const create = doc.paths['/api/leagues']?.post?.requestBody.content['application/json']?.schema;
     expect(create?.required.sort()).toEqual(['franchiseId', 'name', 'password']);
     expect((await fetch(`${base}/docs/`)).status).toBe(200);
   });

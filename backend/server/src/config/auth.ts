@@ -26,7 +26,23 @@ export function authConfigFromEnv(env: Env, dialect: Dialect, email?: EmailSende
     baseURL,
     email: email ?? consoleEmailSender(env),
     ...(id && googleSecret ? { google: { clientId: id, clientSecret: googleSecret } } : {}),
+    trustedOrigins: webOrigins(env),
   };
+}
+
+/**
+ * Where the web app runs, if not on AUTH_URL itself (WEB_ORIGIN, a comma list). In development the
+ * Vite server (http://localhost:5173) is trusted by default; production must name its origin.
+ */
+export function webOrigins(env: Env): string[] {
+  const list = (env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173'))
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  for (const o of list)
+    if (!/^https?:\/\/[^/]+$/.test(o))
+      throw new Error(`WEB_ORIGIN must be origins such as http://localhost:5173, got ${o}`);
+  return list;
 }
 
 /** The address Google must list as an authorised redirect URI. */

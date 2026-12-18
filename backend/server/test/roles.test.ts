@@ -61,9 +61,9 @@ describe('roles', () => {
     for (const port of [3110, 3111, 3112])
       expect(await status(`http://127.0.0.1:${port}/readyz`)).toBe(200);
 
-    expect(await status('http://127.0.0.1:3110/me')).toBe(401); // http has the API
-    expect(await status('http://127.0.0.1:3111/me')).toBe(404); // ws does not
-    expect(await status('http://127.0.0.1:3112/me')).toBe(404); // nor the worker
+    expect(await status('http://127.0.0.1:3110/api/me')).toBe(401); // http has the API
+    expect(await status('http://127.0.0.1:3111/api/me')).toBe(404); // ws does not
+    expect(await status('http://127.0.0.1:3112/api/me')).toBe(404); // nor the worker
     expect(await wsClose('ws://127.0.0.1:3111/ws')).toBe(4401); // ws has the gateway (not signed in)
     expect(await status('http://127.0.0.1:3110/ws')).toBe(404);
 
@@ -78,7 +78,7 @@ describe('roles', () => {
       status: 'ok',
       roles: ['http', 'ws', 'worker'],
     });
-    expect(await status('http://127.0.0.1:3113/me')).toBe(401);
+    expect(await status('http://127.0.0.1:3113/api/me')).toBe(401);
     expect(await wsClose('ws://127.0.0.1:3113/ws')).toBe(4401);
     expect(await status('http://127.0.0.1:3113/docs/')).toBe(200);
     all.child.kill('SIGTERM');

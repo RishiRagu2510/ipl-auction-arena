@@ -153,3 +153,31 @@ export async function playersById(
     ]),
   );
 }
+
+export interface FranchiseInfo {
+  franchiseId: number;
+  name: string;
+  shortCode: string;
+  primaryColour: string | null;
+  secondaryColour: string | null;
+}
+
+/** The ten franchises in teams.csv order, with their colours. */
+export async function franchises(db: SqlClient): Promise<FranchiseInfo[]> {
+  const { rows } = await db.query<{
+    id: number;
+    team_name: string;
+    short_code: string;
+    primary_colour: string | null;
+    secondary_colour: string | null;
+  }>(
+    'SELECT id, team_name, short_code, primary_colour, secondary_colour FROM catalog.franchises ORDER BY id',
+  );
+  return rows.map((r) => ({
+    franchiseId: r.id,
+    name: r.team_name,
+    shortCode: r.short_code,
+    primaryColour: r.primary_colour,
+    secondaryColour: r.secondary_colour,
+  }));
+}

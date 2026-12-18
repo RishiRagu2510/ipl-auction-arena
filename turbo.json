@@ -9,6 +9,10 @@
       "dependsOn": ["^test"],
       "outputs": [],
       "passThroughEnv": ["DATABASE_URL", "VALKEY_URL"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
     }
   }
 }

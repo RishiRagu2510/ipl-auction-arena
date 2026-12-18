@@ -1,0 +1,92 @@
+// Typed calls to the server's API (/api). Every reply is checked against the shared contract, so a
+// server that sends something unexpected fails loudly here rather than deep in a screen.
+import {
+  ApiError,
+  ChangePasswordRequest,
+  CompleteProfileRequest,
+  CreateLeagueRequest,
+  CreateLeagueResponse,
+  type ErrorCode,
+  FranchisesResponse,
+  JoinLeagueRequest,
+  JoinLeagueResponse,
+  LeagueDetailResponse,
+  LegalDocResponse,
+  MeResponse,
+  MyLeaguesResponse,
+  PublicConfigResponse,
+  RotateRoomCodeResponse,
+  SeatResponse,
+} from '@arena/contracts';
+import type { z } from 'zod';
+
+/** A refused request: the contract's error code and plain words for the person. */
+export class ApiFailure extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: ErrorCode,
+    message: string,
+    readonly freeFranchises?: number[],
+  ) {
+    super(message);
+  }
+}
+
+export interface ApiOptions {
+  /** Where the API is; '' for the same origin as the page. */
+  base?: string;
+  fetch?: typeof fetch;
+}
+
+export function createApi(o: ApiOptions = {}) {
+  const base = o.base ?? '';
+  const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+
+  async function call<S extends z.ZodType>(
+    method: string,
+    path: string,
+    schema: S | null,
+    body?: unknown,
+  ): Promise<z.infer<S>> {
+    const res = await doFetch(`${base}/api${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    const json: unknown = text ? JSON.parse(text) : null;
+    if (!res.ok) {
+      const e = ApiError.safeParse((json as { error?: unknown } | null)?.error);
+      if (e.success)
+        throw new ApiFailure(res.status, e.data.code, e.data.message, e.data.freeFranchises);
+      throw new ApiFailure(res.status, 'INTERNAL_ERROR', 'Something went wrong. Please try again.');
+    }
+    return (schema ? schema.parse(json) : null) as z.infer<S>;
+  }
+
+  return {
+    config: () => call('GET', '/config', PublicConfigResponse),
+    franchises: () => call('GET', '/franchises', FranchisesResponse),
+    legal: (doc: 'terms' | 'privacy') => call('GET', `/legal/${doc}`, LegalDocResponse),
+    me: () => call('GET', '/me', MeResponse),
+    completeProfile: (b: z.infer<typeof CompleteProfileRequest>) =>
+      call('PUT', '/me/profile', null, CompleteProfileRequest.parse(b)),
+    deleteAccount: () => call('DELETE', '/me', null),
+    myLeagues: () => call('GET', '/me/leagues', MyLeaguesResponse),
+    createLeague: (b: z.infer<typeof CreateLeagueRequest>) =>
+      call('POST', '/leagues', CreateLeagueResponse, CreateLeagueRequest.parse(b)),
+    joinLeague: (b: z.infer<typeof JoinLeagueRequest>) =>
+      call('POST', '/leagues/join', JoinLeagueResponse, JoinLeagueRequest.parse(b)),
+    league: (id: string) => call('GET', `/leagues/${id}`, LeagueDetailResponse),
+    leave: (id: string) => call('POST', `/leagues/${id}/leave`, null),
+    changePassword: (id: string, password: string) =>
+      call('PUT', `/leagues/${id}/password`, null, ChangePasswordRequest.parse({ password })),
+    rotateRoomCode: (id: string) =>
+      call('POST', `/leagues/${id}/room-code/rotate`, RotateRoomCodeResponse),
+    removeMember: (id: string, userId: string) =>
+      call('DELETE', `/leagues/${id}/members/${userId}`, null),
+    seat: (id: string) => call('POST', `/leagues/${id}/seat`, SeatResponse),
+  };
+}
+export type Api = ReturnType<typeof createApi>;

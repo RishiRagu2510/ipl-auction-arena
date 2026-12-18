@@ -44,6 +44,60 @@ export const SeatResponse = z.strictObject({
   expiresAt: z.int().positive(),
 });
 
+/** Public settings the web app needs before sign-in (P1-11). */
+export const PublicConfigResponse = z.strictObject({
+  googleEnabled: z.boolean(),
+  termsVersion: z.string(),
+});
+/** The ten franchises in their colours, from teams.csv (no official logos). */
+export const FranchisesResponse = z.strictObject({
+  franchises: z
+    .array(
+      z.strictObject({
+        franchiseId: FranchiseId,
+        name: z.string().min(1).max(60),
+        shortCode: z.string().min(2).max(5),
+        primaryColour: z
+          .string()
+          .regex(/^#[0-9A-F]{6}$/)
+          .nullable(),
+        secondaryColour: z
+          .string()
+          .regex(/^#[0-9A-F]{6}$/)
+          .nullable(),
+      }),
+    )
+    .length(10),
+});
+/** The terms of use or privacy policy, as plain-language text (drafts until legal review). */
+export const LegalDocResponse = z.strictObject({
+  doc: z.enum(['terms', 'privacy']),
+  version: z.string(),
+  draft: z.boolean(),
+  text: z.string().min(1),
+});
+/** A league's lobby, for its members (P1-11). The password is never sent. */
+export const LeagueDetailResponse = z.strictObject({
+  leagueId: Uuid,
+  name: z.string(),
+  roomCode: RoomCode,
+  seasonNo: SeasonNo,
+  phase: SeasonPhase,
+  isCreator: z.boolean(),
+  bidTimerSeconds: z.int().min(5).max(60),
+  lotGapSeconds: z.int().min(0).max(30),
+  franchises: z
+    .array(
+      z.strictObject({
+        franchiseId: FranchiseId,
+        /** Null: a bot runs it. */
+        owner: z.strictObject({ userId: Uuid, displayName: z.string() }).nullable(),
+        isYou: z.boolean(),
+      }),
+    )
+    .length(10),
+});
+
 /** The signed-in person (P1-05): what the app needs to decide which screen to show. */
 export const MeResponse = z.strictObject({
   userId: Uuid,
@@ -72,4 +126,8 @@ export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
 export type RotateRoomCodeResponse = z.infer<typeof RotateRoomCodeResponse>;
 export type MeResponse = z.infer<typeof MeResponse>;
 export type SeatResponse = z.infer<typeof SeatResponse>;
+export type PublicConfigResponse = z.infer<typeof PublicConfigResponse>;
+export type FranchisesResponse = z.infer<typeof FranchisesResponse>;
+export type LegalDocResponse = z.infer<typeof LegalDocResponse>;
+export type LeagueDetailResponse = z.infer<typeof LeagueDetailResponse>;
 export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;

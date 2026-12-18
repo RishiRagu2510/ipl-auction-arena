@@ -37,7 +37,7 @@ export function httpClient(base: string, inbox: Map<string, string>) {
   }
   async function player(email: string, name: string): Promise<string> {
     const cookie = await signIn(email);
-    const r = await call('PUT', '/me/profile', cookie, {
+    const r = await call('PUT', '/api/me/profile', cookie, {
       displayName: name,
       ageConfirmed: true,
       termsVersion: '0.1',

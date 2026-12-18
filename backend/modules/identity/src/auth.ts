@@ -15,6 +15,8 @@ export interface AuthConfig {
   email: EmailSender;
   /** Only when the owner has created a Google client (decision D5). */
   google?: { clientId: string; clientSecret: string };
+  /** Other origins allowed to call sign-in, such as the web app's dev server (P1-11). */
+  trustedOrigins?: string[];
 }
 
 const at = { createdAt: 'created_at', updatedAt: 'updated_at' } as const;
@@ -25,7 +27,13 @@ export function createAuth(c: AuthConfig) {
     database: { dialect: c.dialect, type: 'postgres' },
     secret: c.secret,
     baseURL: c.baseURL,
-    advanced: { database: { generateId: 'uuid' } },
+    trustedOrigins: c.trustedOrigins ?? [],
+    advanced: {
+      database: { generateId: 'uuid' },
+      // Always check the origin of signed-in requests (cross-site request forgery). Better Auth
+      // turns this off by itself under a test runner; we keep it on so tests prove it (ADR 0024).
+      disableOriginCheck: false,
+    },
     user: { modelName: 'identity.users', fields: { emailVerified: 'email_verified', ...at } },
     session: {
       modelName: 'identity.sessions',

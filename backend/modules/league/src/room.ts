@@ -75,3 +75,52 @@ export async function roomRoster(db: SqlClient, leagueId: string): Promise<RoomR
     })),
   };
 }
+
+export interface LeagueDetail {
+  leagueId: string;
+  name: string;
+  roomCode: string;
+  ownerId: string;
+  seasonNo: number;
+  phase: string;
+  bidTimerSeconds: number;
+  lotGapSeconds: number;
+  seats: { franchiseId: number; ownerUserId: string | null }[];
+}
+
+/** A league's lobby facts (never its password hash). */
+export async function leagueDetail(db: SqlClient, leagueId: string): Promise<LeagueDetail | null> {
+  const l = (
+    await db.query<{
+      name: string;
+      room_code: string;
+      owner_id: string;
+      bid_timer_seconds: number;
+      lot_gap_seconds: number;
+      season_no: number;
+      status: string;
+    }>(
+      `SELECT l.name, l.room_code, l.owner_id, l.bid_timer_seconds, l.lot_gap_seconds, s.season_no, s.status
+         FROM league.leagues l
+         JOIN LATERAL (SELECT season_no, status FROM league.seasons WHERE league_id = l.id ORDER BY season_no DESC LIMIT 1) s ON true
+        WHERE l.id = $1`,
+      [leagueId],
+    )
+  ).rows[0];
+  if (!l) return null;
+  const seats = await db.query<{ franchise_id: number; owner_user_id: string | null }>(
+    'SELECT franchise_id, owner_user_id FROM league.league_franchises WHERE league_id = $1 ORDER BY franchise_id',
+    [leagueId],
+  );
+  return {
+    leagueId,
+    name: l.name,
+    roomCode: l.room_code,
+    ownerId: l.owner_id,
+    seasonNo: l.season_no,
+    phase: l.status,
+    bidTimerSeconds: l.bid_timer_seconds,
+    lotGapSeconds: l.lot_gap_seconds,
+    seats: seats.rows.map((r) => ({ franchiseId: r.franchise_id, ownerUserId: r.owner_user_id })),
+  };
+}
