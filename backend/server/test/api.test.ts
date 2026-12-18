@@ -381,13 +381,17 @@ describe('API documentation', () => {
     };
     expect(doc.openapi).toMatch(/^3\./);
     expect(Object.keys(doc.paths).sort()).toEqual([
+      '/api/chat/{id}/report',
       '/api/config',
       '/api/franchises',
       '/api/leagues',
       '/api/leagues/join',
       '/api/leagues/{id}',
+      '/api/leagues/{id}/chat',
       '/api/leagues/{id}/leave',
       '/api/leagues/{id}/members/{userId}',
+      '/api/leagues/{id}/mutes',
+      '/api/leagues/{id}/mutes/{userId}',
       '/api/leagues/{id}/password',
       '/api/leagues/{id}/room-code/rotate',
       '/api/leagues/{id}/seat',

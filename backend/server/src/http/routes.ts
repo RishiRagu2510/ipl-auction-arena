@@ -6,6 +6,8 @@ import { type AuctionEngine, soldLots } from '@arena/auction';
 import { franchises, playersById } from '@arena/catalog';
 import {
   ChangePasswordRequest,
+  ChatHistoryQuery,
+  ChatHistoryResponse,
   CompleteProfileRequest,
   CreateLeagueRequest,
   CreateLeagueResponse,
@@ -16,8 +18,11 @@ import {
   LeagueDetailResponse,
   LegalDocResponse,
   MeResponse,
+  MuteRequest,
+  MutesResponse,
   MyLeaguesResponse,
   PublicConfigResponse,
+  ReportMessageRequest,
   RotateRoomCodeResponse,
   SeatResponse,
   SquadsResponse,
@@ -28,28 +33,37 @@ import {
   accountState,
   completeProfile,
   displayName,
+  displayNames,
   TERMS_VERSION,
 } from '@arena/identity';
 import {
+  activeMute,
+  activeMutes,
   auctionSettings,
   changePassword,
+  chatHistory,
   createLeague,
   joinLeague,
   type LeagueDeps,
   leagueDetail,
   leaveLeague,
   memberFranchise,
+  muteMember,
   myLeagues,
   removeMember,
+  reportMessage,
   roomRoster,
   rotateRoomCode,
+  unmuteMember,
 } from '@arena/league';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
+import { withNames } from '../services/chat';
 import type { ValkeyClient } from '../valkey/client';
+import type { RoomEvents } from '../ws/room-events';
 import { issueSeatToken } from '../ws/seats';
 import { player, signedIn } from './auth';
 import { HttpError } from './errors';
@@ -61,6 +75,8 @@ export interface ApiDeps {
   seats: { valkey: ValkeyClient; prefix: string };
   /** Told when a franchise changes hands, so a running auction hands it over at the next lot. */
   engine: AuctionEngine;
+  /** The room streams: mutes are announced in the league's room. */
+  roomEvents: RoomEvents;
   googleEnabled: boolean;
 }
 
@@ -88,7 +104,7 @@ const Empty = z.null();
 
 export function apiRoutes(
   api: FastifyInstance,
-  { db, auth, league, seats, engine, googleEnabled }: ApiDeps,
+  { db, auth, league, seats, engine, roomEvents, googleEnabled }: ApiDeps,
 ): void {
   const app = api.withTypeProvider<ZodTypeProvider>();
 
@@ -404,6 +420,120 @@ export function apiRoutes(
         req.params.userId,
       );
       await engine.handover(req.params.id, franchiseId, 'bot');
+      return reply.status(204).send(null);
+    },
+  );
+  // League chat (P1-13; docs/adr/0026). Sending is over the room WebSocket (chat.send).
+  const member = async (leagueId: string, userId: string) => {
+    if ((await memberFranchise(db, leagueId, userId)) === null) throw new HttpError('NOT_A_MEMBER');
+  };
+  app.get(
+    '/leagues/:id/chat',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Members: the latest chat messages (50, oldest first), and whether I am muted',
+        params: LeagueParams,
+        querystring: ChatHistoryQuery,
+        response: { 200: ChatHistoryResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      await member(req.params.id, userId);
+      const page = await chatHistory(db, req.params.id, userId, req.query.before);
+      return {
+        messages: await withNames(db, page.messages),
+        more: page.more,
+        myMute: await activeMute(db, req.params.id, userId),
+      };
+    },
+  );
+
+  app.post(
+    '/chat/:id/report',
+    {
+      schema: {
+        tags: ['chat'],
+        summary:
+          'Members: report a message with a reason; it is hidden for you until an admin decides',
+        params: z.strictObject({ id: z.coerce.number().int().positive() }),
+        body: ReportMessageRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      await reportMessage(db, userId, req.params.id, req.body.category, req.body.note ?? '');
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.get(
+    '/leagues/:id/mutes',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Creator: the mutes in force',
+        params: LeagueParams,
+        response: { 200: MutesResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const mutes = await activeMutes(db, await player(auth, db, req), req.params.id);
+      const names = await displayNames(
+        db,
+        mutes.map((m) => m.userId),
+      );
+      return {
+        mutes: mutes.map((m) => ({ ...m, userName: names.get(m.userId) as string })),
+      };
+    },
+  );
+
+  app.post(
+    '/leagues/:id/mutes',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Creator: mute a member for 10, 60 or 1440 minutes, or until unmuted (null)',
+        params: LeagueParams,
+        body: MuteRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { until } = await muteMember(
+        db,
+        await player(auth, db, req),
+        req.params.id,
+        req.body.userId,
+        req.body.minutes,
+      );
+      await roomEvents.publish(req.params.id, 'chat.muted', { userId: req.body.userId, until });
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.delete(
+    '/leagues/:id/mutes/:userId',
+    {
+      schema: {
+        tags: ['chat'],
+        summary: 'Creator: unmute a member',
+        params: z.strictObject({ id: Uuid, userId: Uuid }),
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const ended = await unmuteMember(
+        db,
+        await player(auth, db, req),
+        req.params.id,
+        req.params.userId,
+      );
+      if (ended)
+        await roomEvents.publish(req.params.id, 'chat.unmuted', { userId: req.params.userId });
       return reply.status(204).send(null);
     },
   );

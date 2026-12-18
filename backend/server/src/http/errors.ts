@@ -22,6 +22,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   FRANCHISE_CHOICE_NEEDED: 409,
   TOO_MANY_ATTEMPTS: 429,
   RATE_LIMITED: 429,
+  MUTED: 403,
+  MESSAGE_TOO_LONG: 400,
   INTERNAL_ERROR: 500,
 };
 
@@ -43,6 +45,8 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   FRANCHISE_CHOICE_NEEDED: 'Several franchises are free. Pick one.',
   TOO_MANY_ATTEMPTS: 'Too many tries. Please wait 15 minutes and try again.',
   RATE_LIMITED: 'Too many requests. Please slow down.',
+  MUTED: "You are muted in this league's chat.",
+  MESSAGE_TOO_LONG: 'Messages can be up to 300 characters.',
   INTERNAL_ERROR: 'Something went wrong on our side. Please try again.',
 };
 

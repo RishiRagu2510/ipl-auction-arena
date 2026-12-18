@@ -18,6 +18,8 @@ export const QUEUES = {
     expireInSeconds: 600,
     heartbeatSeconds: 30,
   },
+  /** Daily: deletes chat messages older than 30 days (README "Chat"). */
+  'chat.purge': { retryLimit: 3, retryDelay: 300, expireInSeconds: 600, heartbeatSeconds: 30 },
 } as const satisfies Record<string, QueueOptions>;
 export type QueueName = keyof typeof QUEUES;
 

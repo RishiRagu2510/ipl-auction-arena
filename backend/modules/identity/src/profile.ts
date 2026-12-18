@@ -69,6 +69,20 @@ export async function displayName(db: SqlClient, userId: string): Promise<string
   return !r || r.deleted || !r.name ? FORMER_OWNER : r.name;
 }
 
+/** Display names for many users at once (as displayName gives them). */
+export async function displayNames(db: SqlClient, userIds: string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(userIds)];
+  const names = new Map<string, string>(ids.map((id) => [id, FORMER_OWNER]));
+  if (!ids.length) return names;
+  const { rows } = await db.query<{ id: string; name: string | null; deleted: boolean }>(
+    `SELECT u.id, p.display_name AS name, u.deleted_at IS NOT NULL AS deleted
+       FROM identity.users u LEFT JOIN identity.user_profiles p ON p.user_id = u.id WHERE u.id = ANY($1::uuid[])`,
+    [ids],
+  );
+  for (const r of rows) if (!r.deleted && r.name) names.set(r.id, r.name);
+  return names;
+}
+
 /**
  * The identity half of deleting an account (README "Account deletion"; privacy policy section 5):
  * removes the email, name, picture, sessions, sign-in methods, codes, push subscriptions, profile

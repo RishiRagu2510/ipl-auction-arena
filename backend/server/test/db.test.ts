@@ -71,6 +71,7 @@ describe('migrations', () => {
       'league/0001_league.sql',
       'league/0002_lot_gap.sql',
       'league/0003_season_hold.sql',
+      'league/0004_chat_moderation.sql',
       'auction/0001_auction.sql',
       'auction/0002_lots_and_bids.sql',
       'auction/0003_accelerated_round.sql',

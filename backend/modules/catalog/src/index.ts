@@ -7,6 +7,7 @@ export const MIGRATIONS = {
 export type { FranchiseInfo, PoolEntry, RoleRatings } from './players';
 export {
   auctionPool,
+  catalogNames,
   franchises,
   overseasPlayerIds,
   playersById,

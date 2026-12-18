@@ -13,6 +13,7 @@ import type { Db } from '../db/client';
 import { toHeaders } from '../http/auth';
 import { HttpError, replyFor } from '../http/errors';
 import { pauseAuction, resumeAuction, startAuction } from '../services/auction';
+import { ChatService } from '../services/chat';
 import { roomState } from '../services/room-state';
 import type { ValkeyClient } from '../valkey/client';
 import { LiveLock } from './live-lock';
@@ -43,6 +44,7 @@ export interface Gateway {
 export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Promise<Gateway> {
   const { db, auth, valkey, prefix } = deps;
   const events = new RoomEvents(valkey, prefix);
+  const chat = new ChatService({ db, valkey, prefix, events });
   const connected = async () => {
     const c = valkey.duplicate(); // a connection of its own: blocking reads and subscriptions hold it
     await c.connect();
@@ -193,6 +195,11 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           engine: deps.engine,
           ...(deps.timing ? { timing: deps.timing } : {}),
         };
+        if (c.type === 'chat.send') {
+          // Sent messages reach everyone (the sender too) as chat.message on the room stream.
+          const refused = await chat.send(room.leagueId, room.userId, c.payload.body);
+          return refused ? fail(refused) : undefined;
+        }
         try {
           if (c.type === 'bid') {
             const r = await deps.engine.bid(room.leagueId, {
@@ -216,7 +223,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           if (e instanceof HttpError) return fail(e.code);
           throw e;
         }
-        return fail('FORBIDDEN'); // retention, RTM and chat arrive with their tasks
+        return fail('FORBIDDEN'); // retention and RTM arrive with their tasks
       });
       queue.catch((e) => req.log.error(e));
     });

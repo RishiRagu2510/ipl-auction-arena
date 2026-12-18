@@ -34,6 +34,7 @@
   "devDependencies": {
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
+    "allprofanity": "2.4.0",
     "ws": "8.23.2"
   }
 }

@@ -39,3 +39,21 @@ export type Lakh = z.infer<typeof Lakh>;
 export type Role = z.infer<typeof Role>;
 export type SeasonPhase = z.infer<typeof SeasonPhase>;
 export type PlayerSummary = z.infer<typeof PlayerSummary>;
+
+/** A chat message as members see it (P1-13). userId and franchiseId are null for a left or removed sender's franchise. */
+export const ChatMessage = z.strictObject({
+  messageId: z.int().positive(),
+  userId: Uuid.nullable(),
+  franchiseId: FranchiseId.nullable(),
+  userName: z.string().min(1).max(60),
+  body: z.string().min(1).max(300),
+  sentAt: EpochMs,
+});
+export type ChatMessage = z.infer<typeof ChatMessage>;
+/** Why a member reports a message (owner decision, 18 December 2026). */
+export const REPORT_CATEGORIES = ['ABUSE', 'HATE', 'SEXUAL', 'SPAM', 'OTHER'] as const;
+export const ReportCategory = z.enum(REPORT_CATEGORIES);
+export type ReportCategory = z.infer<typeof ReportCategory>;
+/** A creator's mute: 10 minutes, 1 hour, 24 hours, or null for "until unmuted". */
+export const MUTE_MINUTES = [10, 60, 1440] as const;
+export const MuteMinutes = z.union([z.literal(10), z.literal(60), z.literal(1440)]).nullable();

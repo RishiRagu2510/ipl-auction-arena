@@ -181,3 +181,14 @@ export async function franchises(db: SqlClient): Promise<FranchiseInfo[]> {
     secondaryColour: r.secondary_colour,
   }));
 }
+
+/** Every real name in the catalog (players, reserves, teams and countries), for the chat filter's allow-list. */
+export async function catalogNames(db: SqlClient): Promise<string[]> {
+  const { rows } = await db.query<{ name: string }>(
+    `SELECT name FROM catalog.players
+     UNION SELECT display_name_override FROM catalog.players WHERE display_name_override IS NOT NULL
+     UNION SELECT country FROM catalog.players
+     UNION SELECT team_name FROM catalog.franchises`,
+  );
+  return rows.map((r) => r.name);
+}

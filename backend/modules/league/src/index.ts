@@ -5,6 +5,22 @@ export const MIGRATIONS = {
   dir: new URL('../migrations/', import.meta.url),
 } as const;
 export { onAccountDeleted } from './accounts';
+export type { ChatFilter, StoredMessage } from './chat';
+export {
+  activeMute,
+  activeMutes,
+  CHAT,
+  CHAT_FILTER_LANGUAGES,
+  chatBody,
+  chatHistory,
+  createChatFilter,
+  hideMessage,
+  muteMember,
+  purgeOldChat,
+  reportMessage,
+  saveMessage,
+  unmuteMember,
+} from './chat';
 export type { NewContract, SeasonRow } from './contracts';
 export {
   completeAuctionSeason,

@@ -160,6 +160,7 @@ export async function startServer(
           },
           seats: { valkey, prefix: settings.valkeyPrefix },
           engine,
+          roomEvents,
           googleEnabled: Boolean(authConfig?.google),
         }),
       { prefix: '/api' },
@@ -193,6 +194,7 @@ export async function startServer(
     await startWorkers(boss, o.handlers ? o.handlers(db) : appHandlers({ db, engine, roomEvents }));
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
     await boss.schedule('auction.retry-held', '41 * * * *'); // every hour
+    await boss.schedule('chat.purge', '23 3 * * *'); // daily: chat is kept 30 days
   }
 
   const url = await app.listen({ host: settings.host, port: settings.port });

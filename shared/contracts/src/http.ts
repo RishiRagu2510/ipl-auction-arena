@@ -1,10 +1,14 @@
 // HTTP bodies for leagues (README "Planned API"; ROADMAP P1-04). All routes need sign-in.
 import { z } from 'zod';
 import {
+  ChatMessage,
   ContractSource,
+  EpochMs,
   FranchiseId,
   Lakh,
+  MuteMinutes,
   PlayerId,
+  ReportCategory,
   Role,
   RoomCode,
   SeasonNo,
@@ -150,6 +154,32 @@ export const CompleteProfileRequest = z.strictObject({
   termsVersion: z.string().min(1).max(20),
 });
 
+/** GET /api/leagues/:id/chat: the latest messages, oldest first (P1-13). */
+export const ChatHistoryQuery = z.strictObject({
+  before: z.coerce.number().int().positive().optional(),
+});
+export const ChatHistoryResponse = z.strictObject({
+  messages: z.array(ChatMessage).max(50),
+  /** Older messages exist: ask again with before = the first messageId. */
+  more: z.boolean(),
+  /** Set while the caller is muted in this league (until: null = until the creator unmutes). */
+  myMute: z.strictObject({ until: EpochMs.nullable() }).nullable(),
+});
+export const ReportMessageRequest = z.strictObject({
+  category: ReportCategory,
+  note: z.string().trim().max(300).optional(),
+});
+export const MuteRequest = z.strictObject({ userId: Uuid, minutes: MuteMinutes });
+export const MutesResponse = z.strictObject({
+  mutes: z.array(
+    z.strictObject({
+      userId: Uuid,
+      userName: z.string().min(1).max(60),
+      until: EpochMs.nullable(),
+    }),
+  ),
+});
+
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
 export type CreateLeagueResponse = z.infer<typeof CreateLeagueResponse>;
 export type JoinLeagueRequest = z.infer<typeof JoinLeagueRequest>;
@@ -166,3 +196,7 @@ export type LegalDocResponse = z.infer<typeof LegalDocResponse>;
 export type LeagueDetailResponse = z.infer<typeof LeagueDetailResponse>;
 export type SquadsResponse = z.infer<typeof SquadsResponse>;
 export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;
+export type ChatHistoryResponse = z.infer<typeof ChatHistoryResponse>;
+export type ReportMessageRequest = z.infer<typeof ReportMessageRequest>;
+export type MuteRequest = z.infer<typeof MuteRequest>;
+export type MutesResponse = z.infer<typeof MutesResponse>;

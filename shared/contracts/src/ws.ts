@@ -3,6 +3,7 @@
 // a disconnect; client commands carry an id so a repeated command gets the first answer.
 import { z } from 'zod';
 import {
+  ChatMessage,
   ContractSource,
   EpochMs,
   FranchiseId,
@@ -151,16 +152,12 @@ export const ServerEvent = z.discriminatedUnion('type', [
       ),
     }),
   ),
-  event(
-    'chat.message',
-    z.strictObject({
-      messageId: z.int().positive(),
-      userName: z.string().min(1).max(60),
-      body: z.string().min(1).max(300),
-      sentAt: EpochMs,
-    }),
-  ),
+  event('chat.message', ChatMessage),
+  // An admin hid the message: it disappears for everyone.
   event('chat.deleted', z.strictObject({ messageId: z.int().positive() })),
+  // The creator muted or unmuted a member (until: null = until unmuted). Clients show it to that member.
+  event('chat.muted', z.strictObject({ userId: Uuid, until: EpochMs.nullable() })),
+  event('chat.unmuted', z.strictObject({ userId: Uuid })),
   // The seat moved to a newer tab or device; this connection closes next (README "One live room").
   event('seat.moved', z.strictObject({})),
   // liveLeague: with ALREADY_LIVE_ELSEWHERE, the room the account is live in (its own league only).

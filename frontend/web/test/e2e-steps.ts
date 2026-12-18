@@ -49,3 +49,23 @@ export async function createLeague(
   await expect(page.getByRole('heading', { name })).toBeVisible();
   return (await page.getByTestId('room-code').textContent())?.trim() as string;
 }
+
+/** Joins with a room code and password, choosing the given franchise when asked. */
+export async function joinLeague(page: Page, roomCode: string, password: string, team: string) {
+  const join = page
+    .getByRole('region')
+    .filter({ hasText: 'Join a league' })
+    .or(page.locator('section', { hasText: 'Join a league' }));
+  await join.getByLabel('Room code').fill(roomCode);
+  await join.getByLabel('Room password').fill(password);
+  await join.getByRole('button', { name: 'Join league' }).click();
+  const choice = join.getByRole('radio', { name: team });
+  const asked = await choice
+    .waitFor({ state: 'attached', timeout: 5000 })
+    .then(() => true)
+    .catch(() => false); // joined straight away when only one franchise was free
+  if (asked) {
+    await choice.check();
+    await join.getByRole('button', { name: 'Join league' }).click();
+  }
+}

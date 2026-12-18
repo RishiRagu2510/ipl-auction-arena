@@ -245,6 +245,9 @@ importers:
       '@arena/identity':
         specifier: workspace:*
         version: link:../identity
+      allprofanity:
+        specifier: 2.4.0
+        version: 2.4.0
 
   backend/modules/tournament: {}
 
@@ -314,6 +317,9 @@ importers:
       '@types/ws':
         specifier: 8.18.2
         version: 8.18.2
+      allprofanity:
+        specifier: 2.4.0
+        version: 2.4.0
       ws:
         specifier: 8.23.2
         version: 8.23.2
@@ -2015,6 +2021,10 @@ packages:
 
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+
+  allprofanity@2.4.0:
+    resolution: {integrity: sha512-g/B8nYSAQ/tXGMYatOAG3ZuGmMyKC1jOwxsQIquqxEPfy0LMeK3rmHPU3ZD6AJiQDYhEjDuMC8pbL6U+iKha7A==}
+    hasBin: true
 
   array-buffer-byte-length@1.0.2:
     resolution: {integrity: sha512-LHE+8BuR7RYGDKvnrmcuSq3tDcKv9OFEXQt/HpbZhY7V6h0zlUXutnAD82GiFx9rdieCMjkvtcsPqBwgUl1Iiw==}
@@ -5037,6 +5047,8 @@ snapshots:
       fast-uri: 3.1.9
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
+
+  allprofanity@2.4.0: {}
 
   array-buffer-byte-length@1.0.2:
     dependencies:

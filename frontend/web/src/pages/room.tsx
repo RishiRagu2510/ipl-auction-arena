@@ -1,5 +1,5 @@
-// The live room (P1-11, P1-12): enter with a seat token, see the auction live, bid with one press
-// (or B), and come back after a drop without missing anything (the client RESUMEs).
+// The live room (P1-11, P1-12, P1-13): enter with a seat token, see the auction live, bid with one
+// press (or B), chat with the league, and come back after a drop without missing anything (RESUME).
 import type { ErrorCode, ServerEvent, SquadsResponse } from '@arena/contracts';
 import { RoomConnection, type RoomStatus } from '@arena/sdk';
 import { Alert, Button, Card } from '@arena/ui';
@@ -10,8 +10,9 @@ import { LotPanel, type Team } from '../auction/panel';
 import { setSoundOn, soundOn, sounds } from '../auction/sound';
 import { SquadBoards } from '../auction/squads';
 import { type AuctionView, apply, setName } from '../auction/state';
+import { CHAT_REFUSALS, type ChatFeed, ChatPanel } from '../chat/panel';
 import { api, formatLakh, PHASE_WORDS } from '../client';
-import { useFranchises } from '../queries';
+import { useFranchises, useMe } from '../queries';
 import { Loading, Title } from '../shell';
 
 const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
@@ -43,6 +44,7 @@ export function RoomPage() {
   const league = useQuery({ queryKey: ['league', leagueId], queryFn: () => api.league(leagueId) });
   const squads = useQuery({ queryKey: ['squads', leagueId], queryFn: () => api.squads(leagueId) });
   const teams = useFranchises();
+  const me = useMe();
   const [status, setStatus] = useState<RoomStatus>({ kind: 'connecting' });
   const [view, setView] = useState<AuctionView | null>(null);
   const [feed, setFeed] = useState<{ id: number; text: string }[]>([]);
@@ -52,6 +54,14 @@ export function RoomPage() {
   const conn = useRef<RoomConnection | null>(null);
   const viewRef = useRef<AuctionView | null>(null);
   const lineId = useRef(0);
+  // Room events also go to the chat panel.
+  const chatListeners = useRef(new Set<(e: ServerEvent) => void>());
+  const chatFeed = useRef<ChatFeed>({
+    listen: (fn) => {
+      chatListeners.current.add(fn);
+      return () => chatListeners.current.delete(fn);
+    },
+  }).current;
   const soundRef = useRef(sound);
   soundRef.current = sound;
 
@@ -73,6 +83,7 @@ export function RoomPage() {
       seat: async () => (await api.seat(leagueId)).seatToken,
       onStatus: setStatus,
       onEvent: (e: ServerEvent) => {
+        for (const fn of chatListeners.current) fn(e);
         // The view before this event (the sold player's details come from the lot on show).
         const before = viewRef.current;
         const after =
@@ -163,7 +174,9 @@ export function RoomPage() {
             break;
           }
           case 'error':
-            if (e.payload.code !== 'ALREADY_LIVE_ELSEWHERE') setProblem(e.payload.message);
+            // Chat refusals show in the chat; others above the room.
+            if (e.payload.code !== 'ALREADY_LIVE_ELSEWHERE' && !CHAT_REFUSALS[e.payload.code])
+              setProblem(e.payload.message);
             break;
           default:
         }
@@ -280,6 +293,15 @@ export function RoomPage() {
                 <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
               </Card>
             ) : null}
+            <ChatPanel
+              leagueId={leagueId}
+              myUserId={me.data?.userId ?? null}
+              isCreator={Boolean(l?.isCreator)}
+              teams={teamList}
+              live={live}
+              feed={chatFeed}
+              onSend={(body) => conn.current?.send('chat.send', { body })}
+            />
             <Card>
               <h2 className="mb-2 text-lg font-bold">What is happening</h2>
               {feed.length ? (

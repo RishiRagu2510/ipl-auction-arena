@@ -191,7 +191,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `GET /leagues/:id/players/:playerId/career` | A player's career inside the league |
 | `GET /leagues/:id/head-to-head` | Owner versus owner records |
 
-WebSocket events for retention: `retention.opened`, `retention.submitted` (count only, no picks), `retention.closed` and `retention.revealed`. Chat uses `chat.send`, `chat.message` and `chat.deleted` on the room WebSocket, with `POST /chat/:id/report` and `POST /leagues/:id/mutes`. Live 3D matches add `match.field_set`, `match.tactics_set`, `match.paused`, `match.saved`, `match.resumed` and `spectator.joined`. Auction events follow as before.
+WebSocket events for retention: `retention.opened`, `retention.submitted` (count only, no picks), `retention.closed` and `retention.revealed`. Chat uses `chat.send`, `chat.message`, `chat.deleted`, `chat.muted` and `chat.unmuted` on the room WebSocket, with `GET /leagues/:id/chat` (the latest 50, oldest first, `?before=` for older), `POST /chat/:id/report` (a reason: abuse, hate, sexual content, spam or other, plus an optional note), and the creator's `GET` and `POST /leagues/:id/mutes` (10, 60 or 1,440 minutes, or `null` for until unmuted) and `DELETE /leagues/:id/mutes/:userId` (built in P1-13; docs/adr/0026). Live 3D matches add `match.field_set`, `match.tactics_set`, `match.paused`, `match.saved`, `match.resumed` and `spectator.joined`. Auction events follow as before.
 
 ### Player stats shown while bidding
 
@@ -279,7 +279,7 @@ One language (TypeScript) covers the browser, the server, the simulation and the
 | State | Zustand 5 (client), TanStack Query 5 (server) | Small, and works outside React for the HUD bridge |
 | Styling | Tailwind CSS 4, Radix UI, lucide-react | Accessible primitives, no runtime cost |
 | Phone install (PWA) | vite-plugin-pwa (Workbox service worker and web app manifest; version not checked) | Installable from the browser with no app store. Live rooms need the network, so offline play is not a goal. |
-| Chat | Messages over the same WebSocket, a profanity filter library (to be chosen), rate limits in Valkey | Moderation is built in from the start |
+| Chat | Messages over the same WebSocket, the `allprofanity` filter (English, Hindi in Devanagari and Roman script, Bengali, Tamil, Telugu; filtered words are masked, real player and team names never are), rate limits in Valkey | Moderation is built in from the start |
 | Reminders | Web Push through the PWA service worker, plus the same transactional email service, queued as jobs | No SMS in v1. The push library is to be chosen. |
 | Analytics | Our own `analytics_events` table and a small admin dashboard | No third-party tracker, so no data leaves the platform |
 | 3D | three.js 0.187 (WebGL 2), @react-three/fiber 9.8, drei 10 | Smallest serious option; WebGPU only behind a flag |

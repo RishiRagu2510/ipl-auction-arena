@@ -3,6 +3,7 @@
 import {
   ApiError,
   ChangePasswordRequest,
+  ChatHistoryResponse,
   CompleteProfileRequest,
   CreateLeagueRequest,
   CreateLeagueResponse,
@@ -13,8 +14,11 @@ import {
   LeagueDetailResponse,
   LegalDocResponse,
   MeResponse,
+  MuteRequest,
+  MutesResponse,
   MyLeaguesResponse,
   PublicConfigResponse,
+  ReportMessageRequest,
   RotateRoomCodeResponse,
   SeatResponse,
   SquadsResponse,
@@ -89,6 +93,14 @@ export function createApi(o: ApiOptions = {}) {
       call('DELETE', `/leagues/${id}/members/${userId}`, null),
     seat: (id: string) => call('POST', `/leagues/${id}/seat`, SeatResponse),
     squads: (id: string) => call('GET', `/leagues/${id}/squads`, SquadsResponse),
+    chat: (id: string, before?: number) =>
+      call('GET', `/leagues/${id}/chat${before ? `?before=${before}` : ''}`, ChatHistoryResponse),
+    report: (messageId: number, b: z.infer<typeof ReportMessageRequest>) =>
+      call('POST', `/chat/${messageId}/report`, null, ReportMessageRequest.parse(b)),
+    mutes: (id: string) => call('GET', `/leagues/${id}/mutes`, MutesResponse),
+    mute: (id: string, b: z.infer<typeof MuteRequest>) =>
+      call('POST', `/leagues/${id}/mutes`, null, MuteRequest.parse(b)),
+    unmute: (id: string, userId: string) => call('DELETE', `/leagues/${id}/mutes/${userId}`, null),
   };
 }
 export type Api = ReturnType<typeof createApi>;

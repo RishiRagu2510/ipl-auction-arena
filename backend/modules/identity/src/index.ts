@@ -14,6 +14,7 @@ export {
   completeProfile,
   deleteIdentity,
   displayName,
+  displayNames,
   FORMER_OWNER,
   IdentityError,
   requirePlayer,

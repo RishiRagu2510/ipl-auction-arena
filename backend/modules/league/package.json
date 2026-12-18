@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@arena/contracts": "workspace:*",
-    "@arena/identity": "workspace:*"
+    "@arena/identity": "workspace:*",
+    "allprofanity": "2.4.0"
   }
 }
