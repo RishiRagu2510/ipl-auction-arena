@@ -54,6 +54,7 @@ export {
   dueRetentions,
   humanOwners,
   markRetentionClosed,
+  releasedPlayers,
   retentionPicks,
   retentionSeason,
   savePicks,

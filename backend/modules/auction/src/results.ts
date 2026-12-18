@@ -11,7 +11,7 @@ export interface AuctionOutcome {
     playerId: number;
     franchiseId: number;
     price: number;
-    source: 'AUCTION' | 'ACCELERATED';
+    source: 'AUCTION' | 'ACCELERATED' | 'RTM';
   }[];
   /** Players offered but never sold (in either round). */
   unsoldPlayerIds: number[];
@@ -38,8 +38,9 @@ export async function auctionOutcome(
       status: string;
       franchise_id: number | null;
       price: number | null;
+      rtm: boolean;
     }>(
-      'SELECT lot_no, player_id, round, status, franchise_id, price FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
+      'SELECT lot_no, player_id, round, status, franchise_id, price, rtm FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
       [roomId],
     )
   ).rows;
@@ -56,9 +57,13 @@ export async function auctionOutcome(
   for (const l of lots) {
     const best = top.get(l.lot_no);
     if (l.status === 'SOLD') {
-      if (!best || best.franchise_id !== l.franchise_id || best.amount !== l.price) {
+      // An RTM sale is at the highest bid but to the franchise that released the player (ADR 0033).
+      const buyerOk = l.rtm
+        ? best?.franchise_id !== l.franchise_id
+        : best?.franchise_id === l.franchise_id;
+      if (!best || !buyerOk || best.amount !== l.price) {
         mismatches.push(
-          `lot ${l.lot_no}: sold to ${l.franchise_id} for ${l.price}, highest bid ${best ? `${best.franchise_id} for ${best.amount}` : 'none'}`,
+          `lot ${l.lot_no}: sold${l.rtm ? ' by RTM' : ''} to ${l.franchise_id} for ${l.price}, highest bid ${best ? `${best.franchise_id} for ${best.amount}` : 'none'}`,
         );
       }
       sold.push({
@@ -66,7 +71,7 @@ export async function auctionOutcome(
         playerId: Number(l.player_id),
         franchiseId: l.franchise_id as number,
         price: l.price as number,
-        source: l.round === 2 ? 'ACCELERATED' : 'AUCTION',
+        source: l.rtm ? 'RTM' : l.round === 2 ? 'ACCELERATED' : 'AUCTION',
       });
     } else if (l.status === 'UNSOLD' && best) {
       mismatches.push(`lot ${l.lot_no}: unsold, but ${best.franchise_id} bid ${best.amount}`);

@@ -5,10 +5,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { type AuctionEngine, type AuctionSetup, createRoom, roomRecord } from '@arena/auction';
 import { auctionPool, ratingsVersion } from '@arena/catalog';
-import { auctionSettings, roomRoster, startSeasonAuction } from '@arena/league';
+import { auctionSettings, releasedPlayers, roomRoster, startSeasonAuction } from '@arena/league';
 import { AUCTION_DEFAULTS, auctionOrder } from '@arena/rules';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
+import { seasonRtmCards } from './retention';
 
 export interface AuctionDeps {
   db: Db;
@@ -39,6 +40,9 @@ async function setupFromDb(
   const overseas = new Set(
     [...summaries.values()].filter((p) => p.isOverseas).map((p) => p.playerId),
   );
+  // RTM (P2-04): cards from the retention window, less those used in lots already closed.
+  const cards = await seasonRtmCards(db, seasonId);
+  const released = await releasedPlayers(db, leagueId, settings.seasonNo);
   // Lots already closed stay closed; the open lot (if any) starts again with no bids.
   const lotsClosed = record.lots.findIndex((l) => l.status === 'PENDING');
   return {
@@ -66,8 +70,14 @@ async function setupFromDb(
         overseas: players.filter((id) => overseas.has(id)).length,
         isBot: f.isBot,
         players,
+        rtmCards: Math.max(
+          0,
+          (cards.get(f.franchiseId) ?? 0) -
+            record.lots.filter((l) => l.rtm && l.franchiseId === f.franchiseId).length,
+        ),
       };
     }),
+    released,
     lots: record.lots.map((l) => {
       const player = summaries.get(l.playerId);
       if (!player) throw new Error(`player ${l.playerId} is no longer in the catalog`);

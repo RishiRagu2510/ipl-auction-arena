@@ -41,6 +41,16 @@ const FranchiseState = z.strictObject({
   squadSize: z.int().min(0).max(25),
   overseas: z.int().min(0).max(8),
   isBot: z.boolean(),
+  // RTM cards left during a mini auction (P2-04); absent outside the auction.
+  rtmCards: z.int().min(0).max(25).optional(),
+});
+// The RTM steps of a sold lot (P2-04; docs/adr/0033): the holder (who released the player) may
+// match; then the winner raises once; then the holder may match the raise. price: the bid on the table.
+const RtmState = z.strictObject({
+  step: z.enum(['OFFER', 'RAISE', 'MATCH']),
+  holderId: FranchiseId,
+  winnerId: FranchiseId,
+  price: Lakh,
 });
 
 export const ServerEvent = z.discriminatedUnion('type', [
@@ -57,6 +67,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
           player: PlayerSummary,
           current: z.strictObject({ franchiseId: FranchiseId, amount: Lakh }).nullable(),
           deadline: EpochMs,
+          rtm: RtmState.nullable(),
         })
         .nullable(),
     }),
@@ -95,10 +106,26 @@ export const ServerEvent = z.discriminatedUnion('type', [
     }),
   ),
   event('lot.unsold', z.strictObject({ lotId: LotId, playerId: PlayerId })),
+  // Bidding ended; franchiseId (the holder) may match winnerId's price until the deadline.
   event(
     'rtm.offered',
-    z.strictObject({ lotId: LotId, playerId: PlayerId, price: Lakh, deadline: EpochMs }),
+    z.strictObject({
+      lotId: LotId,
+      playerId: PlayerId,
+      franchiseId: FranchiseId,
+      winnerId: FranchiseId,
+      price: Lakh,
+      deadline: EpochMs,
+    }),
   ),
+  // The holder claimed: the winner may make one final raise until the deadline.
+  event('rtm.claimed', z.strictObject({ lotId: LotId, deadline: EpochMs })),
+  // The winner raised: the holder may match amount until the deadline.
+  event(
+    'rtm.raised',
+    z.strictObject({ lotId: LotId, franchiseId: FranchiseId, amount: Lakh, deadline: EpochMs }),
+  ),
+  // The RTM steps are over: used = the holder buys (lot.sold follows, source RTM).
   event('rtm.decided', z.strictObject({ lotId: LotId, used: z.boolean() })),
   event('auction.paused', z.strictObject({})),
   // deadline: the open lot's new deadline, or null between lots.
@@ -185,7 +212,10 @@ export const SERVER_EVENT_TYPES = ServerEvent.options.map((o) => o.shape.type.va
 export const ClientCommand = z.discriminatedUnion('type', [
   // seenSeq: the last event the client saw, so a stale click is refused with the new price.
   command('bid', z.strictObject({ lotId: LotId, amount: Lakh, seenSeq: z.int().nonnegative() })),
+  // The holder: use (claim, or match the raise) or pass.
   command('rtm.decide', z.strictObject({ lotId: LotId, use: z.boolean() })),
+  // The winner's one final raise; amount null = no raise.
+  command('rtm.raise', z.strictObject({ lotId: LotId, amount: Lakh.nullable() })),
   // Retention picks are sent over HTTP: PUT /api/seasons/:id/retention (P2-02).
   command('chat.send', z.strictObject({ body: z.string().min(1).max(300) })),
   command('ping', z.strictObject({ clientTime: EpochMs })),

@@ -2,7 +2,7 @@
 // due (going once, going twice, close, next lot), give bots their turns, and copy the ledger to
 // PostgreSQL. Several workers may run all three at once.
 import { randomUUID } from 'node:crypto';
-import { type AuctionEngine, decideBotBid, LedgerWriter } from '@arena/auction';
+import { type AuctionEngine, decideBotBid, decideBotRtm, LedgerWriter } from '@arena/auction';
 import { type RoleRatings, ratingsVersion, roleRatings } from '@arena/catalog';
 import type { Db } from '../db/client';
 import type { ValkeyClient } from '../valkey/client';
@@ -93,6 +93,17 @@ export class AuctionWorker {
       due.map(async (leagueId) => {
         const state = await this.engine.botState(leagueId);
         if (!state) return;
+        if (state.lot.rtm) {
+          // An RTM step, if it is a bot's to take (P2-04).
+          const r = decideBotRtm(state, roles);
+          if (r)
+            await this.engine.rtm(
+              leagueId,
+              { ...r, lotId: state.lot.lotId, commandId: randomUUID() },
+              true,
+            );
+          return;
+        }
         const d = decideBotBid(state, roles);
         if (!d) return; // no bot wants to raise: the timer runs on
         // If a person bid meanwhile this is stale and refused; their bid gave the bots a new turn.

@@ -161,3 +161,23 @@ export async function applyRetentions(
         [leagueId, p.franchiseId, playerId, seasonNo, p.prices[i]],
       );
 }
+
+/**
+ * Players released going into season `seasonNo` (RTM, P2-04): their contract ended with the season
+ * before and they were not kept. Each comes with the franchise that released him.
+ */
+export async function releasedPlayers(
+  db: SqlClient,
+  leagueId: string,
+  seasonNo: number,
+): Promise<{ playerId: number; franchiseId: number }[]> {
+  const { rows } = await db.query<{ player_id: string; franchise_id: number }>(
+    `SELECT DISTINCT ON (c.player_id) c.player_id, c.franchise_id FROM league.contracts c
+      WHERE c.league_id = $1 AND c.to_season = $2 - 1
+        AND NOT EXISTS (SELECT 1 FROM league.contracts n
+                         WHERE n.league_id = c.league_id AND n.player_id = c.player_id AND n.from_season = $2)
+      ORDER BY c.player_id, c.from_season DESC`,
+    [leagueId, seasonNo],
+  );
+  return rows.map((r) => ({ playerId: Number(r.player_id), franchiseId: r.franchise_id }));
+}

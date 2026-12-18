@@ -35,6 +35,8 @@ export {
 } from './money';
 export type { SeededRandom } from './random';
 export { seededRandom } from './random';
+export type { RtmDecisions, RtmError, RtmHolder, RtmOutcome, RtmPlayer, RtmSide } from './rtm';
+export { finalRaiseRange, rtmMatchErrors, settleRtm } from './rtm';
 export type { RetentionError, RetentionPick, RetentionRules, SeasonKind } from './season';
 export {
   checkRetentions,

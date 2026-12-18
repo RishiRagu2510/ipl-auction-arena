@@ -4,7 +4,7 @@ export const MIGRATIONS = {
   module: 'auction',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
-export { asBotPlayer, decideBotBid } from './bots';
+export { asBotPlayer, decideBotBid, decideBotRtm } from './bots';
 export type {
   AuctionSetup,
   AuctionSnapshot,
@@ -13,6 +13,10 @@ export type {
   BotState,
   EngineOptions,
   RoomStreamKeys,
+  RtmCommand,
+  RtmResult,
+  RtmState,
+  RtmStep,
 } from './engine';
 export { AuctionEngine } from './engine';
 export { LEDGER_GROUP, LedgerWriter, writeEntry } from './ledger';

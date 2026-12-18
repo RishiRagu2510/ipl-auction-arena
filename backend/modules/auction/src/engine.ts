@@ -4,7 +4,18 @@ import { createHash, randomInt } from 'node:crypto';
 import type { ErrorCode, PlayerSummary } from '@arena/contracts';
 import { AUCTION_DEFAULTS } from '@arena/rules';
 import type Valkey from 'iovalkey';
-import { BID, BOT_TURNS, DUE_NOW, HANDOVER, INCREMENTS, INIT, PAUSE, RESUME, TICK } from './lua';
+import {
+  BID,
+  BOT_TURNS,
+  DUE_NOW,
+  HANDOVER,
+  INCREMENTS,
+  INIT,
+  PAUSE,
+  RESUME,
+  RTM,
+  TICK,
+} from './lua';
 
 export interface RoomStreamKeys {
   stream(leagueId: string): string;
@@ -33,7 +44,11 @@ export interface AuctionSetup {
     overseas: number;
     isBot: boolean;
     players: number[];
+    /** RTM cards left this season (0 in mega seasons or with rtm_in_mini off). */
+    rtmCards: number;
   }[];
+  /** Players released this season, with the franchise that released them (for RTM offers). */
+  released: { playerId: number; franchiseId: number }[];
   /** Every lot in order, closed ones included. accId: the lot id for the accelerated round ('' in it). */
   lots: { lotId: string; accId: string; player: PlayerSummary }[];
 }
@@ -45,6 +60,27 @@ export interface BidCommand {
   commandId: string;
   lotId: string;
 }
+
+/** An RTM step: the holder uses or passes (offer and match), the winner raises (amount 0: no raise). */
+export interface RtmCommand {
+  franchiseId: number;
+  lotId: string;
+  commandId: string;
+  action: 'use' | 'pass' | 'raise';
+  amount?: number;
+}
+
+export type RtmStep = 'OFFER' | 'RAISE' | 'MATCH';
+
+/** The RTM steps of the open lot: holder = the franchise that released the player. */
+export interface RtmState {
+  step: RtmStep;
+  holderId: number;
+  winnerId: number;
+  price: number;
+}
+
+export type RtmResult = { kind: 'accepted' } | { kind: 'rejected'; code: ErrorCode };
 
 export type BidResult =
   | { kind: 'accepted'; seq: number }
@@ -58,14 +94,28 @@ export interface AuctionSnapshot {
     player: PlayerSummary;
     current: { franchiseId: number; amount: number } | null;
     deadline: number;
+    rtm: RtmState | null;
   } | null;
-  franchises: { franchiseId: number; purse: number; squad: number; overseas: number }[];
+  franchises: {
+    franchiseId: number;
+    purse: number;
+    squad: number;
+    overseas: number;
+    rtmCards: number;
+  }[];
 }
 
 /** What a bot needs to decide: the open lot, every franchise's purse and squad, which are bots. */
 export interface BotState {
   seed: number;
-  lot: { lotId: string; player: PlayerSummary; price: number; leader: number; priceSeq: number };
+  lot: {
+    lotId: string;
+    player: PlayerSummary;
+    price: number;
+    leader: number;
+    priceSeq: number;
+    rtm: RtmState | null;
+  };
   franchises: { franchiseId: number; purse: number; players: number[]; isBot: boolean }[];
   /** Every player in this auction, by id (to read squads). */
   players: Map<number, PlayerSummary>;
@@ -160,6 +210,7 @@ export class AuctionEngine {
       f.overseas,
       f.isBot ? 1 : 0,
       f.players.join(','),
+      f.rtmCards,
     ]);
     const lots = s.lots.map((l) =>
       [
@@ -185,6 +236,7 @@ export class AuctionEngine {
       s.accelerated ? 1 : 0,
       s.round,
       s.unsoldLots.join(','),
+      s.released.map((r) => `${r.playerId}:${r.franchiseId}`).join(','),
       s.franchises.length,
       ...fr,
       ...lots,
@@ -223,13 +275,43 @@ export class AuctionEngine {
     };
   }
 
-  /** Moves a room's auction on if its next step is due: going once/twice, close, next lot, finish. */
+  /** Moves a room's auction on if its next step is due: going once/twice, close, RTM, next lot, finish. */
   async tick(leagueId: string): Promise<string> {
     return (await this.run(TICK, this.keys(leagueId), [
       leagueId,
       this.keep,
       this.think(),
+      LIMITS.minSquad,
+      LIMITS.maxSquad,
+      LIMITS.maxOverseas,
+      LIMITS.minBasePrice,
     ])) as string;
+  }
+
+  /** An RTM step by a person (byBot false) or a bot (byBot true). A repeated commandId gets the first answer. */
+  async rtm(leagueId: string, c: RtmCommand, byBot = false): Promise<RtmResult> {
+    const raw = (await this.run(
+      RTM,
+      [...this.keys(leagueId), `${this.prefix}:auc:${leagueId}:cmd:${c.commandId}`],
+      [
+        leagueId,
+        this.keep,
+        c.franchiseId,
+        c.action,
+        c.amount ?? 0,
+        c.commandId,
+        c.lotId,
+        LIMITS.minSquad,
+        LIMITS.maxSquad,
+        LIMITS.maxOverseas,
+        LIMITS.minBasePrice,
+        ANSWER_TTL_SECONDS,
+        byBot ? 1 : 0,
+        this.think(),
+      ],
+    )) as string;
+    const [kind, code] = raw.split('|');
+    return kind === 'accepted' ? { kind } : { kind: 'rejected', code: code as ErrorCode };
   }
 
   async pause(leagueId: string): Promise<string> {
@@ -317,6 +399,7 @@ export class AuctionEngine {
         price: Number(st.price),
         leader: Number(st.leader),
         priceSeq: Number(st.priceSeq),
+        rtm: rtmOf(st),
       },
       franchises: ids.map((id) => ({
         franchiseId: id,
@@ -366,6 +449,7 @@ export class AuctionEngine {
         player: JSON.parse(entry.split('|').slice(6).join('|')) as PlayerSummary,
         current: leader > 0 ? { franchiseId: leader, amount: Number(st.price) } : null,
         deadline: st.status === 'PAUSED' ? Date.now() + Number(st.remaining) : Number(st.deadline),
+        rtm: rtmOf(st),
       };
     }
     return {
@@ -377,7 +461,18 @@ export class AuctionEngine {
         purse: Number(fr[`purse:${id}`]),
         squad: Number(fr[`squad:${id}`]),
         overseas: Number(fr[`os:${id}`]),
+        rtmCards: Number(fr[`cards:${id}`] ?? 0),
       })),
     };
   }
+}
+
+function rtmOf(st: Record<string, string>): RtmState | null {
+  if (!st.rtm) return null;
+  return {
+    step: st.rtm as RtmStep,
+    holderId: Number(st.rtmFr),
+    winnerId: Number(st.leader),
+    price: Number(st.price),
+  };
 }

@@ -92,7 +92,7 @@ export class LedgerWriter {
 
 /** One ledger entry into PostgreSQL. Every statement is safe to run twice. */
 export async function writeEntry(db: SqlClient, f: Record<string, string>): Promise<void> {
-  const data = JSON.parse(f.data ?? '{}') as Record<string, number | string>;
+  const data = JSON.parse(f.data ?? '{}') as Record<string, number | string | boolean>;
   const at = Number(f.at);
   switch (f.kind) {
     case 'bid':
@@ -104,9 +104,9 @@ export async function writeEntry(db: SqlClient, f: Record<string, string>): Prom
       return;
     case 'sold':
       await db.query(
-        `UPDATE auction.lots SET status = 'SOLD', franchise_id = $3, price = $4, closed_at = to_timestamp($5::bigint / 1000.0)
+        `UPDATE auction.lots SET status = 'SOLD', franchise_id = $3, price = $4, closed_at = to_timestamp($5::bigint / 1000.0), rtm = $6
           WHERE room_id = $1 AND lot_no = $2 AND status = 'PENDING'`,
-        [f.room, data.lot, data.franchise, data.price, at],
+        [f.room, data.lot, data.franchise, data.price, at, data.rtm === true],
       );
       return;
     case 'unsold':

@@ -43,6 +43,8 @@ export interface RoomRecord {
     status: 'PENDING' | 'SOLD' | 'UNSOLD';
     franchiseId: number | null;
     price: number | null;
+    /** Sold by right to match (P2-04). */
+    rtm: boolean;
   })[];
 }
 
@@ -65,8 +67,9 @@ export async function roomRecord(db: SqlClient, seasonId: string): Promise<RoomR
     franchise_id: number | null;
     price: number | null;
     round: 1 | 2;
+    rtm: boolean;
   }>(
-    'SELECT lot_no, lot_id, player_id, auction_set, base_price, status, franchise_id, price, round FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
+    'SELECT lot_no, lot_id, player_id, auction_set, base_price, status, franchise_id, price, round, rtm FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
     [room.id],
   );
   return {
@@ -82,6 +85,7 @@ export async function roomRecord(db: SqlClient, seasonId: string): Promise<RoomR
       status: r.status,
       franchiseId: r.franchise_id,
       price: r.price,
+      rtm: r.rtm,
     })),
   };
 }

@@ -38,7 +38,7 @@ export interface NewContract {
   franchiseId: number;
   playerId: number;
   price: number;
-  source: 'AUCTION' | 'ACCELERATED' | 'FILL';
+  source: 'AUCTION' | 'ACCELERATED' | 'RTM' | 'FILL';
 }
 
 /** Writes contracts from this season on. A player already under an active contract is left alone, so this is safe to repeat. */

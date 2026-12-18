@@ -225,6 +225,18 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
               send('bid.rejected', { commandId: c.commandId, code: r.code, current: r.current });
             return;
           }
+          if (c.type === 'rtm.decide' || c.type === 'rtm.raise') {
+            // An accepted step reaches everyone as rtm.* (and lot.sold) on the room stream.
+            const r = await deps.engine.rtm(room.leagueId, {
+              franchiseId: room.franchiseId,
+              lotId: c.payload.lotId,
+              commandId: c.commandId,
+              ...(c.type === 'rtm.decide'
+                ? { action: c.payload.use ? ('use' as const) : ('pass' as const) }
+                : { action: 'raise' as const, amount: c.payload.amount ?? 0 }),
+            });
+            return r.kind === 'rejected' ? fail(r.code) : undefined;
+          }
           if (c.type === 'auction.start')
             return void (await startAuction(auction, room.leagueId, room.userId));
           if (c.type === 'auction.pause') return pauseAuction(auction, room.leagueId, room.userId);
@@ -234,7 +246,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           if (e instanceof HttpError) return fail(e.code);
           throw e;
         }
-        return fail('FORBIDDEN'); // retention and RTM arrive with their tasks
+        return fail('FORBIDDEN');
       });
       queue.catch((e) => req.log.error(e));
     });

@@ -108,12 +108,28 @@ export function RoomPage() {
           case 'bid.placed':
             say(`${name(e.payload.franchiseId)} bids ${formatLakh(e.payload.amount)}.`);
             break;
+          case 'rtm.offered':
+            say(
+              `${name(e.payload.franchiseId)} may use a right-to-match card at ${formatLakh(e.payload.price)}.`,
+            );
+            break;
+          case 'rtm.claimed':
+            say('Right to match claimed. The winning bidder may raise once.');
+            break;
+          case 'rtm.raised':
+            say(`${name(e.payload.franchiseId)} raises to ${formatLakh(e.payload.amount)}.`);
+            break;
+          case 'rtm.decided':
+            say(e.payload.used ? 'Right to match used.' : 'No right to match.', false);
+            break;
           case 'lot.going':
             say(e.payload.stage === 'ONCE' ? 'Going once.' : 'Going twice.', false);
             if (soundRef.current) sounds.going();
             break;
           case 'lot.sold':
-            say(`Sold to ${name(e.payload.franchiseId)} for ${formatLakh(e.payload.price)}.`);
+            say(
+              `Sold to ${name(e.payload.franchiseId)} for ${formatLakh(e.payload.price)}${e.payload.source === 'RTM' ? ' by right to match' : ''}.`,
+            );
             if (soundRef.current) sounds.sold();
             if (before?.lot?.lotId === e.payload.lotId) {
               const p = before.lot.player;
@@ -292,6 +308,18 @@ export function RoomPage() {
                 onPause={() => conn.current?.send('auction.pause', {})}
                 onResume={() => conn.current?.send('auction.resume', {})}
                 sound={sound}
+                onRtmDecide={(use) => {
+                  const lot = view.lot;
+                  if (!lot || !conn.current) return;
+                  setProblem(null);
+                  conn.current.send('rtm.decide', { lotId: lot.lotId, use });
+                }}
+                onRtmRaise={(amount) => {
+                  const lot = view.lot;
+                  if (!lot || !conn.current) return;
+                  setProblem(null);
+                  conn.current.send('rtm.raise', { lotId: lot.lotId, amount });
+                }}
                 onSound={(on) => {
                   setSound(on);
                   setSoundOn(on);

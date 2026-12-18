@@ -12,13 +12,19 @@ export interface Lot {
   /** The seq of the price on show: a bid names it so a stale click is refused (ADR 0020). */
   priceSeq: number;
   stage: 'OPEN' | 'ONCE' | 'TWICE';
+  /** The right-to-match steps after bidding ends (P2-04), or null. */
+  rtm: RtmState | null;
 }
+
+export type RtmState = NonNullable<NonNullable<RoomState['lot']>['rtm']>;
 
 export interface Result {
   playerId: number;
   name: string;
   franchiseId: number | null;
   price: number | null;
+  /** Bought by right to match. */
+  rtm?: boolean;
 }
 
 export interface AuctionView {
@@ -43,7 +49,7 @@ export function fromSnapshot(seq: number, s: RoomState): AuctionView {
     seasonNo: s.seasonNo,
     phase: s.phase,
     franchises: s.franchises,
-    lot: s.lot ? { ...s.lot, priceSeq: seq, stage: 'OPEN' } : null,
+    lot: s.lot ? { ...s.lot, priceSeq: seq, stage: 'OPEN', rtm: s.lot.rtm ?? null } : null,
     paused: false,
     last: null,
     newSet: null,
@@ -82,6 +88,7 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
           deadline: e.payload.deadline,
           priceSeq: e.seq,
           stage: 'OPEN',
+          rtm: null,
         },
         newSet,
         currentSet: set,
@@ -98,8 +105,44 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
           deadline: e.payload.deadline,
           priceSeq: e.seq,
           stage: 'OPEN',
+          rtm: null,
         },
       };
+    case 'rtm.offered':
+      if (!v.lot || v.lot.lotId !== e.payload.lotId) return v;
+      return {
+        ...v,
+        lot: {
+          ...v.lot,
+          deadline: e.payload.deadline,
+          rtm: {
+            step: 'OFFER',
+            holderId: e.payload.franchiseId,
+            winnerId: e.payload.winnerId,
+            price: e.payload.price,
+          },
+        },
+      };
+    case 'rtm.claimed':
+      if (!v.lot?.rtm || v.lot.lotId !== e.payload.lotId) return v;
+      return {
+        ...v,
+        lot: { ...v.lot, deadline: e.payload.deadline, rtm: { ...v.lot.rtm, step: 'RAISE' } },
+      };
+    case 'rtm.raised':
+      if (!v.lot?.rtm || v.lot.lotId !== e.payload.lotId) return v;
+      return {
+        ...v,
+        lot: {
+          ...v.lot,
+          current: { franchiseId: e.payload.franchiseId, amount: e.payload.amount },
+          deadline: e.payload.deadline,
+          priceSeq: e.seq,
+          rtm: { ...v.lot.rtm, step: 'MATCH', price: e.payload.amount },
+        },
+      };
+    case 'rtm.decided':
+      return v.lot && v.lot.lotId === e.payload.lotId ? { ...v, lot: { ...v.lot, rtm: null } } : v;
     case 'lot.going':
       return v.lot && v.lot.lotId === e.payload.lotId
         ? { ...v, lot: { ...v.lot, stage: e.payload.stage } }
@@ -112,6 +155,9 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
         purse: f.purse - e.payload.price,
         squadSize: f.squadSize + 1,
         overseas: f.overseas + (overseas ? 1 : 0),
+        ...(e.payload.source === 'RTM' && f.rtmCards !== undefined
+          ? { rtmCards: Math.max(0, f.rtmCards - 1) }
+          : {}),
       }));
       return {
         ...after,
@@ -121,6 +167,7 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
           name,
           franchiseId: e.payload.franchiseId,
           price: e.payload.price,
+          ...(e.payload.source === 'RTM' ? { rtm: true } : {}),
         },
       };
     }

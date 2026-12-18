@@ -126,7 +126,8 @@ describe('fillSquads', () => {
       ),
       { numRuns: 100 },
     );
-  });
+    // About 4 s alone; slower when every package's checks run at once (it timed out at 5 s).
+  }, 30_000);
 
   it.todo(
     'fills from the reserve list at ₹30L when unsold players run out (needs data/input/reserve_players.csv)',

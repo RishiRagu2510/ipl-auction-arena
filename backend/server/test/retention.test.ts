@@ -365,9 +365,9 @@ describe('contracts and purses at the close (P2-03)', () => {
       await app.db.query('UPDATE league.leagues SET mega_every = 2 WHERE id = $1', [leagueId]);
     });
     const own = squads[1] ?? [];
-    const [c1, c2] = own.filter((p) => p.capped) as [{ id: number }, { id: number }];
-    const [u1] = own.filter((p) => !p.capped) as [{ id: number }];
-    await put(l.friend, l.seasonId, [c1.id, c2.id, u1.id]);
+    const [c1, c2] = own.filter((p) => p.capped).map((p) => p.id) as [number, number];
+    const [u1] = own.filter((p) => !p.capped).map((p) => p.id) as [number];
+    await put(l.friend, l.seasonId, [c1, c2, u1]);
     await put(l.creator, l.seasonId, []);
     await l.socket.nextOf('retention.revealed');
     await app.db.query(`UPDATE league.seasons SET status = 'LEAGUE_STAGE' WHERE id = $1`, [
@@ -380,7 +380,7 @@ describe('contracts and purses at the close (P2-03)', () => {
       .seasonId as string;
     const v = await view(l.friend, seasonId);
     expect([v.kind, v.maxRetentions, v.squad.length]).toEqual(['MEGA', 6, 3]);
-    const picks = [c2.id, u1.id, c1.id];
+    const picks = [c2, u1, c1];
     const r = await put(l.friend, seasonId, picks);
     expect(r.body).toEqual({ playerIds: picks, cost: 1800 + 400 + 1400 });
     await put(l.creator, seasonId, []);

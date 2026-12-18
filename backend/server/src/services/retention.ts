@@ -264,3 +264,16 @@ export async function announceRetention(
   });
   if ((await humanOwners(d.db, s.leagueId)).size === 0) await closeRetention(d, s.seasonId);
 }
+
+/** Each franchise's RTM cards for a season: 5 minus its retentions in a mini season, else none. */
+export async function seasonRtmCards(db: Db, seasonId: string): Promise<Map<number, number>> {
+  const s = await retentionSeason(db, seasonId);
+  if (!s) return new Map(); // season 1: no retention window, no cards
+  const rules = rulesOf(s);
+  return new Map(
+    (await retentionPicks(db, seasonId)).map((p) => [
+      p.franchiseId,
+      rtmCards(s.kind, p.playerIds.length, rules),
+    ]),
+  );
+}

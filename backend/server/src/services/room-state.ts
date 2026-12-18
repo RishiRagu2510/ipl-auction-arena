@@ -30,6 +30,7 @@ export async function roomState(db: Db, leagueId: string, engine?: AuctionEngine
         squadSize: f.squad,
         overseas: f.overseas,
         isBot: roster.franchises.find((r) => r.franchiseId === f.franchiseId)?.isBot ?? true,
+        rtmCards: f.rtmCards,
       })),
       lot: live.lot,
     };

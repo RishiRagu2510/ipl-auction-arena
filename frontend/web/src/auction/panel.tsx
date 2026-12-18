@@ -2,7 +2,7 @@
 // off. One press bids the amount shown on the button (owner decision); B does the same anywhere on
 // the page. The server decides every bid; a refused one says why.
 import { maxBid, nextBid } from '@arena/rules';
-import { Button, FranchiseBadge } from '@arena/ui';
+import { Button, FranchiseBadge, TextField } from '@arena/ui';
 import { Gavel, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatLakh } from '../client';
@@ -42,6 +42,7 @@ export function bidOption(
       reason: v.finished ? 'The auction is over' : 'Waiting for the next player',
     };
   const amount = lot.current ? nextBid(lot.current.amount) : lot.player.basePrice;
+  if (lot.rtm) return { amount: null, reason: 'Bidding is over: right to match' };
   if (myFranchise === null) return { amount, reason: 'You are watching' };
   if (!live) return { amount, reason: 'Reconnecting…' };
   if (v.paused) return { amount, reason: 'The auction is paused' };
@@ -56,6 +57,34 @@ export function bidOption(
   if (amount > maxBid({ purse: me.purse, squadSize: me.squadSize }))
     return { amount, reason: 'Above your maximum bid' };
   return { amount, reason: null };
+}
+
+export type RtmOption =
+  | { act: 'DECIDE'; step: 'OFFER' | 'MATCH'; price: number }
+  | { act: 'RAISE'; price: number; min: number; max: number }
+  | { act: 'WAIT'; step: 'OFFER' | 'RAISE' | 'MATCH'; price: number };
+
+/**
+ * What this franchise may do in the right-to-match steps (P2-04): the holder decides the offer and
+ * the match, the winner makes one final raise (from the next step to his maximum bid), everyone
+ * else waits. Null when no RTM step is running. The server checks every step again.
+ */
+export function rtmOption(v: AuctionView, myFranchise: number | null): RtmOption | null {
+  const r = v.lot?.rtm;
+  if (!r) return null;
+  const me = v.franchises.find((f) => f.franchiseId === myFranchise);
+  const wait = { act: 'WAIT' as const, step: r.step, price: r.price };
+  if (!me || me.isBot) return wait;
+  if (r.step !== 'RAISE' && me.franchiseId === r.holderId)
+    return { act: 'DECIDE', step: r.step, price: r.price };
+  if (r.step === 'RAISE' && me.franchiseId === r.winnerId)
+    return {
+      act: 'RAISE',
+      price: r.price,
+      min: nextBid(r.price),
+      max: maxBid({ purse: me.purse, squadSize: me.squadSize }),
+    };
+  return wait;
 }
 
 const ROLE_WORDS = {
@@ -78,6 +107,8 @@ export function LotPanel({
   onResume,
   sound,
   onSound,
+  onRtmDecide,
+  onRtmRaise,
 }: {
   view: AuctionView;
   teams: Team[];
@@ -90,6 +121,10 @@ export function LotPanel({
   onResume: () => void;
   sound: boolean;
   onSound: (on: boolean) => void;
+  /** The holder uses (claims, or matches the raise) or passes. */
+  onRtmDecide: (use: boolean) => void;
+  /** The winner's final raise; null for none. */
+  onRtmRaise: (amount: number | null) => void;
 }) {
   const lot = view.lot;
   const left = useCountdown(view.paused ? null : (lot?.deadline ?? null), msUntil);
@@ -204,6 +239,16 @@ export function LotPanel({
               style={{ width: `${Math.min(100, (left / 10_000) * 100)}%` }}
             />
           </div>
+          {lot.rtm ? (
+            <RtmBox
+              key={`${lot.lotId}-${lot.rtm.step}`}
+              view={view}
+              teams={teams}
+              myFranchise={myFranchise}
+              onDecide={onRtmDecide}
+              onRaise={onRtmRaise}
+            />
+          ) : null}
           <div className="flex flex-col gap-2">
             <Button
               className="min-h-14 text-lg"
@@ -239,7 +284,7 @@ export function LotPanel({
           {view.last ? (
             <p className="text-xl" data-testid="last-result">
               {view.last.franchiseId !== null && view.last.price !== null
-                ? `${view.last.name}: sold to ${team(view.last.franchiseId)?.name ?? 'a franchise'} for ${formatLakh(view.last.price)}.`
+                ? `${view.last.name}: sold to ${team(view.last.franchiseId)?.name ?? 'a franchise'} for ${formatLakh(view.last.price)}${view.last.rtm ? ' (right to match)' : ''}.`
                 : `${view.last.name}: unsold.`}
             </p>
           ) : null}
@@ -247,5 +292,85 @@ export function LotPanel({
         </div>
       )}
     </section>
+  );
+}
+
+/** The right-to-match steps (P2-04): what is happening, and the buttons for whoever acts now. */
+function RtmBox({
+  view,
+  teams,
+  myFranchise,
+  onDecide,
+  onRaise,
+}: {
+  view: AuctionView;
+  teams: Team[];
+  myFranchise: number | null;
+  onDecide: (use: boolean) => void;
+  onRaise: (amount: number | null) => void;
+}) {
+  const r = view.lot?.rtm;
+  const option = rtmOption(view, myFranchise);
+  const [amount, setAmount] = useState(option?.act === 'RAISE' ? String(option.min) : '');
+  if (!r || !option) return null;
+  const name = (id: number) => teams.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
+  const holder = name(r.holderId);
+  const winner = name(r.winnerId);
+  const text =
+    r.step === 'OFFER'
+      ? `${holder} released this player and may use a right-to-match card to match ${winner}’s ${formatLakh(r.price)}.`
+      : r.step === 'RAISE'
+        ? `${holder} will match. ${winner} may raise once.`
+        : `${winner} raised to ${formatLakh(r.price)}. ${holder} may match it.`;
+  const raise = Number(amount);
+  const raiseOk =
+    option.act === 'RAISE' && Number.isInteger(raise) && raise >= option.min && raise <= option.max;
+  return (
+    <fieldset
+      className="flex flex-col gap-3 rounded-xl bg-gold-400/10 p-4 ring-1 ring-gold-400/40"
+      data-testid="rtm-box"
+    >
+      <legend className="float-left mb-1 font-semibold text-gold-300">Right to match</legend>
+      <p data-testid="rtm-text">{text}</p>
+      {option.act === 'DECIDE' ? (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => onDecide(true)} data-testid="rtm-use">
+            {option.step === 'OFFER'
+              ? `Use RTM at ${formatLakh(option.price)}`
+              : `Match ${formatLakh(option.price)}`}
+          </Button>
+          <Button variant="secondary" onClick={() => onDecide(false)} data-testid="rtm-pass">
+            Pass
+          </Button>
+        </div>
+      ) : null}
+      {option.act === 'RAISE' ? (
+        <div className="flex flex-col gap-2">
+          <TextField
+            label="Your one final raise, in lakh"
+            type="number"
+            inputMode="numeric"
+            min={option.min}
+            max={option.max}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            hint={`From ${formatLakh(option.min)} to ${formatLakh(option.max)}. ${holder} can then match it.`}
+            data-testid="rtm-raise-input"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={!raiseOk}
+              onClick={() => raiseOk && onRaise(raise)}
+              data-testid="rtm-raise"
+            >
+              {raiseOk ? `Raise to ${formatLakh(raise)}` : 'Raise'}
+            </Button>
+            <Button variant="secondary" onClick={() => onRaise(null)} data-testid="rtm-no-raise">
+              No raise
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </fieldset>
   );
 }
