@@ -21,3 +21,9 @@ export async function onAccountDeleted(
     vacated.push({ leagueId: league_id, ...(await vacate(db, league_id, userId)) });
   return vacated;
 }
+
+/**
+ * The league half of a ban (P1-14; README "Moderation": its franchise goes to a bot): the same as
+ * leaving every league, with creator duty passing on. Unbanning does not give franchises back.
+ */
+export const onAccountBanned = onAccountDeleted;

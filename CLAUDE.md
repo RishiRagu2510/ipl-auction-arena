@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-08 and P1-10 to P1-13 done (18 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). P1-09 in progress: accelerated round and fill done; D1 = (A), waiting for the owner's data/input/reserve_players.csv (format in docs/data/reserve-players.md). Next: P1-14 admin page. (Update this line after every task.)
+Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-08 and P1-10 to P1-14 done (18 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). P1-09 in progress: accelerated round and fill done; D1 = (A), waiting for the owner's data/input/reserve_players.csv (format in docs/data/reserve-players.md). Next: P1-15 load and chaos tests. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 

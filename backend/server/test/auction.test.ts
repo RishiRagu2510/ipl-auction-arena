@@ -449,7 +449,10 @@ describe('the ledger', () => {
     }, 30_000);
     expect(accepted.length).toBe(1200);
     expect(Number(pendingAfterKill[0])).toBeGreaterThan(0); // it died holding entries it had not finished
-    expect((await valkey.xlen(eng.ledgerKey)) as number).toBe(0); // everything copied and cleared
+    // Everything copied and cleared. The worker clears an entry just after saving its row, so the
+    // last one may still be on its way out when the last row appears.
+    await waitFor(async () => ((await valkey.xlen(eng.ledgerKey)) as number) === 0, 5_000);
+    expect((await valkey.xlen(eng.ledgerKey)) as number).toBe(0);
     second.child.kill('SIGTERM');
     await second.exit();
   }, 90_000);

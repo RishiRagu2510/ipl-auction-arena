@@ -4,6 +4,20 @@ export const MIGRATIONS = {
   module: 'identity',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
+export type { AdminUser, AuditEntry } from './admin';
+export {
+  ADMIN_SIGN_IN_MAX_AGE_MS,
+  adminEmails,
+  audit,
+  auditLog,
+  banUser,
+  findUsers,
+  isAdmin,
+  isBanned,
+  requireAdmin,
+  syncAdmins,
+  unbanUser,
+} from './admin';
 export type { Auth, AuthConfig } from './auth';
 export { createAuth, missingSignInSchema } from './auth';
 export type { EmailSender } from './email';

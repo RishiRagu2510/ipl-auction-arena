@@ -18,7 +18,11 @@ export function createAuthClient(o: { base?: string; fetch?: typeof fetch } = {}
     }
     // 502 to 504: a proxy in front of the server could not reach it.
     if (res.status >= 502 && res.status <= 504) throw new Error(UNREACHABLE);
-    const json = (await res.json().catch(() => null)) as { message?: string; url?: string } | null;
+    const json = (await res.json().catch(() => null)) as {
+      code?: string;
+      message?: string;
+      url?: string;
+    } | null;
     return { ok: res.ok, status: res.status, json };
   };
   return {
@@ -34,6 +38,7 @@ export function createAuthClient(o: { base?: string; fetch?: typeof fetch } = {}
     },
     async verifyCode(email: string, code: string): Promise<void> {
       const r = await post('/sign-in/email-otp', { email, otp: code });
+      if (!r.ok && r.json?.code === 'BANNED') throw new Error('This account has been banned.');
       if (!r.ok) throw new Error('That code is wrong or has expired. Ask for a new one if needed.');
     },
     /** Starts Google sign-in: returns the address to send the browser to. */

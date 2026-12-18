@@ -47,6 +47,8 @@ export const ERROR_CODES = [
   'TERMS_NOT_ACCEPTED',
   'BANNED',
   'FORBIDDEN',
+  /** Admin pages need a sign-in under 12 hours old (owner decision, P1-14). */
+  'SIGN_IN_AGAIN',
   // Chat
   'MUTED',
   'MESSAGE_TOO_LONG',
@@ -55,6 +57,8 @@ export const ERROR_CODES = [
   'UNSUPPORTED_PROTOCOL_VERSION',
   'VALIDATION_FAILED',
   'NOT_FOUND',
+  /** The catalog changed after an import's preview: preview again (P1-14). */
+  'IMPORT_CHANGED',
   /** A fault on the server's side; the reply says nothing more. */
   'INTERNAL_ERROR',
 ] as const;

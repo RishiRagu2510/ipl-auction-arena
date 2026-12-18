@@ -380,7 +380,12 @@ describe('API documentation', () => {
       >;
     };
     expect(doc.openapi).toMatch(/^3\./);
-    expect(Object.keys(doc.paths).sort()).toEqual([
+    // The admin routes are listed and checked in admin.test.ts.
+    expect(
+      Object.keys(doc.paths)
+        .filter((p) => !p.startsWith('/api/admin'))
+        .sort(),
+    ).toEqual([
       '/api/chat/{id}/report',
       '/api/config',
       '/api/franchises',

@@ -1,5 +1,7 @@
 // Turns module errors into HTTP replies with a stable code and plain words (docs/adr/0018).
 // Replies never carry secrets, SQL or other people's data.
+
+import { CatalogError } from '@arena/catalog';
 import type { ApiError, ErrorCode } from '@arena/contracts';
 import { IdentityError } from '@arena/identity';
 import { LeagueError } from '@arena/league';
@@ -23,6 +25,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   TOO_MANY_ATTEMPTS: 429,
   RATE_LIMITED: 429,
   MUTED: 403,
+  SIGN_IN_AGAIN: 403,
+  IMPORT_CHANGED: 409,
   MESSAGE_TOO_LONG: 400,
   INTERNAL_ERROR: 500,
 };
@@ -44,6 +48,8 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   FRANCHISE_TAKEN: 'That franchise already has an owner. Pick a free one.',
   FRANCHISE_CHOICE_NEEDED: 'Several franchises are free. Pick one.',
   TOO_MANY_ATTEMPTS: 'Too many tries. Please wait 15 minutes and try again.',
+  SIGN_IN_AGAIN: 'For the admin pages, please sign out and sign in again.',
+  IMPORT_CHANGED: 'The catalog changed after this preview. Upload the file again.',
   RATE_LIMITED: 'Too many requests. Please slow down.',
   MUTED: "You are muted in this league's chat.",
   MESSAGE_TOO_LONG: 'Messages can be up to 300 characters.',
@@ -58,7 +64,14 @@ export class HttpError extends Error {
 
 /** The reply for a known error, or undefined for anything else (a 500). */
 export function toReply(e: unknown): { status: number; body: { error: ApiError } } | undefined {
-  if (!(e instanceof LeagueError || e instanceof IdentityError || e instanceof HttpError))
+  if (
+    !(
+      e instanceof LeagueError ||
+      e instanceof IdentityError ||
+      e instanceof CatalogError ||
+      e instanceof HttpError
+    )
+  )
     return undefined;
   const error: ApiError = { code: e.code, message: MESSAGES[e.code] ?? 'Something went wrong.' };
   if (e instanceof LeagueError && e.freeFranchises) error.freeFranchises = e.freeFranchises;

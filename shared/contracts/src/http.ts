@@ -145,6 +145,8 @@ export const MeResponse = z.strictObject({
   state: z.enum(['NEEDS_PROFILE', 'READY']),
   /** The terms version the profile form must send. */
   termsVersion: z.string(),
+  /** On the admin allow-list (ADMIN_EMAILS): the app shows the Admin link. */
+  isAdmin: z.boolean(),
 });
 
 /** Completing sign-up (P1-03): the 18+ box and the terms version shown to the person. */
@@ -180,6 +182,96 @@ export const MutesResponse = z.strictObject({
   ),
 });
 
+// The admin page (P1-14; README "Admin page"; docs/adr/0027). Every route needs an admin whose
+// sign-in is under 12 hours old, and every change writes an audit row.
+const Name = z.string().min(1).max(60);
+export const AdminReportsResponse = z.strictObject({
+  reports: z.array(
+    z.strictObject({
+      messageId: z.int().positive(),
+      leagueId: Uuid,
+      leagueName: z.string(),
+      body: z.string(),
+      sentAt: EpochMs,
+      senderId: Uuid.nullable(),
+      senderName: Name,
+      reports: z.array(
+        z.strictObject({
+          category: ReportCategory,
+          note: z.string(),
+          reporterName: Name,
+          at: EpochMs,
+        }),
+      ),
+    }),
+  ),
+});
+export const AdminSearchQuery = z.strictObject({ q: z.string().trim().min(1).max(100) });
+export const AdminUsersResponse = z.strictObject({
+  users: z.array(
+    z.strictObject({
+      userId: Uuid,
+      email: z.string().nullable(),
+      name: z.string().nullable(),
+      isAdmin: z.boolean(),
+      banned: z.strictObject({ reason: z.string(), at: EpochMs }).nullable(),
+    }),
+  ),
+});
+export const BanRequest = z.strictObject({ reason: z.string().trim().min(3).max(300) });
+export const AdminPlayersResponse = z.strictObject({
+  players: z.array(
+    z.strictObject({
+      playerId: PlayerId,
+      /** The real name from the data file. */
+      name: z.string(),
+      /** What members see (a placeholder or a corrected name, or the real name). */
+      shownAs: z.string(),
+      hidden: z.boolean(),
+      listed: z.boolean(),
+      role: Role,
+      country: z.string(),
+    }),
+  ),
+});
+export const RenamePlayerRequest = z.strictObject({ name: z.string().trim().min(2).max(60) });
+export const IMPORT_KINDS = ['players', 'teams'] as const;
+export const ImportRequest = z.strictObject({
+  kind: z.enum(IMPORT_KINDS),
+  /** The file's text (CSV with the header row described in README section 10). */
+  csv: z.string().min(1).max(2_000_000),
+});
+const Row = z.strictObject({ playerId: z.int(), name: z.string() });
+export const ImportPreview = z.strictObject({
+  importId: Uuid,
+  kind: z.enum(IMPORT_KINDS),
+  /** Data rows in the file. */
+  rows: z.int().nonnegative(),
+  added: z.array(Row),
+  changed: z.array(
+    Row.extend({
+      fields: z.array(z.strictObject({ field: z.string(), from: z.string(), to: z.string() })),
+    }),
+  ),
+  /** In the catalog but not in this file: they leave future pools when applied (players only). */
+  notListed: z.array(Row),
+  unchanged: z.int().nonnegative(),
+  errors: z.array(z.strictObject({ line: z.int().positive(), message: z.string() })).max(200),
+  canApply: z.boolean(),
+});
+export const AuditResponse = z.strictObject({
+  entries: z.array(
+    z.strictObject({
+      id: z.int().positive(),
+      at: EpochMs,
+      adminName: z.string(),
+      action: z.string(),
+      target: z.string(),
+      detail: z.record(z.string(), z.unknown()),
+    }),
+  ),
+});
+
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
 export type CreateLeagueResponse = z.infer<typeof CreateLeagueResponse>;
 export type JoinLeagueRequest = z.infer<typeof JoinLeagueRequest>;
@@ -200,3 +292,8 @@ export type ChatHistoryResponse = z.infer<typeof ChatHistoryResponse>;
 export type ReportMessageRequest = z.infer<typeof ReportMessageRequest>;
 export type MuteRequest = z.infer<typeof MuteRequest>;
 export type MutesResponse = z.infer<typeof MutesResponse>;
+export type AdminReportsResponse = z.infer<typeof AdminReportsResponse>;
+export type AdminUsersResponse = z.infer<typeof AdminUsersResponse>;
+export type AdminPlayersResponse = z.infer<typeof AdminPlayersResponse>;
+export type ImportPreview = z.infer<typeof ImportPreview>;
+export type AuditResponse = z.infer<typeof AuditResponse>;

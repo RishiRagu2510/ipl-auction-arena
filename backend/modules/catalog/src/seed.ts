@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { PlayerSummary } from '@arena/contracts';
+import { type Parsed, parsePlayers, parseTeams } from './csv';
 
 /** The database calls the seed needs; the server's client provides them. */
 export interface SqlClient {
@@ -22,49 +22,20 @@ export interface SeedSummary {
 const DATA = new URL('../../../../data/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, DATA), 'utf8');
 
-function csv(text: string): Array<Record<string, string>> {
-  const [header, ...lines] = text.trim().split(/\r?\n/);
-  const cols = (header ?? '').split(',');
-  return lines.map((l) => {
-    const c = l.split(',');
-    if (c.length !== cols.length) throw new Error(`wrong number of columns in: ${l}`);
-    return Object.fromEntries(cols.map((k, i) => [k, c[i] ?? '']));
-  });
-}
-
-const yn = (v: string | undefined, what: string) => {
-  if (v !== 'Y' && v !== 'N') throw new Error(`${what} must be Y or N, got ${v}`);
-  return v === 'Y';
+const parsed = <T>(file: string, r: Parsed<T>): T[] => {
+  if (r.errors.length)
+    throw new Error(
+      `${file}: ${r.errors
+        .slice(0, 5)
+        .map((e) => `line ${e.line}: ${e.message}`)
+        .join('; ')}`,
+    );
+  return r.rows;
 };
 
 export function readSeedFiles() {
-  const teams = csv(read('input/teams.csv')).map((r) => ({
-    id: Number(r.franchise_id),
-    teamName: r.team_name ?? '',
-    shortCode: r.short_code ?? '',
-    primary: r.primary_colour || null,
-    secondary: r.secondary_colour || null,
-  }));
-  const players = csv(read('input/players.csv')).map((r) => {
-    const summary = PlayerSummary.parse({
-      playerId: Number(r.player_id),
-      name: r.player_name,
-      role: r.role,
-      country: r.country,
-      isOverseas: yn(r.is_overseas, 'is_overseas'),
-      isCapped: yn(r.is_capped, 'is_capped'),
-      basePrice: Number(r.base_price_lakh),
-      auctionSet: Number(r.auction_set),
-      setCode: r.set_code,
-    });
-    return {
-      ...summary,
-      bowlingStyle: r.bowling_style || null,
-      battingHand: r.batting_hand ?? '',
-      currentIplTeam: r.current_ipl_team || null,
-      in2027Pool: yn(r.in_2027_pool, 'in_2027_pool'),
-    };
-  });
+  const teams = parsed('teams.csv', parseTeams(read('input/teams.csv')));
+  const players = parsed('players.csv', parsePlayers(read('input/players.csv')));
   const ratingsText = read('out/role-ratings-v1.json');
   const ratings = JSON.parse(ratingsText);
   if (ratings.status !== 'APPROVED')

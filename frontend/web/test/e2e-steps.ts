@@ -5,14 +5,21 @@ import { expect, type Page } from '@playwright/test';
 
 export const codes = process.env.DEV_EMAIL_LOG ?? '';
 
-export async function codeFor(email: string): Promise<string> {
+const codesOf = (email: string) =>
+  [
+    ...readFileSync(codes, 'utf8').matchAll(
+      new RegExp(`sign-in code for ${email.replace(/\./g, '\\.')}: (\\d{6})`, 'g'),
+    ),
+  ].map((m) => m[1] as string);
+
+/** How many codes this address has been sent so far. */
+export const codesSent = (email: string) => codesOf(email).length;
+
+/** The newest code for this address, once more than `after` codes have been sent. */
+export async function codeFor(email: string, after = 0): Promise<string> {
   for (let i = 0; i < 100; i++) {
-    const m = [
-      ...readFileSync(codes, 'utf8').matchAll(
-        new RegExp(`sign-in code for ${email.replace(/\./g, '\\.')}: (\\d{6})`, 'g'),
-      ),
-    ].at(-1);
-    if (m) return m[1] as string;
+    const all = codesOf(email);
+    if (all.length > after) return all.at(-1) as string;
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`no code for ${email}`);
@@ -68,4 +75,23 @@ export async function joinLeague(page: Page, roomCode: string, password: string,
     await choice.check();
     await join.getByRole('button', { name: 'Join league' }).click();
   }
+}
+
+/** Signs in with an email code; finishes sign-up the first time (for a fixed account, such as the admin). */
+export async function signInOrUp(page: Page, email: string, name: string) {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('6-digit code').fill(await codeFor(email));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  // A new account lands on Welcome (after passing through /home); a known one on My leagues.
+  const welcome = page.getByRole('heading', { name: 'Welcome' });
+  await expect(welcome.or(page.getByRole('heading', { name: 'My leagues' }))).toBeVisible();
+  if (await welcome.isVisible()) {
+    await page.getByLabel('Your name in leagues').fill(name);
+    await page.getByLabel(/I accept the/).check();
+    await page.getByLabel('I am 18 or older.').check();
+    await page.getByRole('button', { name: 'Start playing' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
 }

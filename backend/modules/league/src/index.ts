@@ -4,8 +4,8 @@ export const MIGRATIONS = {
   module: 'league',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
-export { onAccountDeleted } from './accounts';
-export type { ChatFilter, StoredMessage } from './chat';
+export { onAccountBanned, onAccountDeleted } from './accounts';
+export type { ChatFilter, OpenReport, StoredMessage } from './chat';
 export {
   activeMute,
   activeMutes,
@@ -13,9 +13,11 @@ export {
   CHAT_FILTER_LANGUAGES,
   chatBody,
   chatHistory,
+  closeReports,
   createChatFilter,
   hideMessage,
   muteMember,
+  openReports,
   purgeOldChat,
   reportMessage,
   saveMessage,

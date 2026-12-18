@@ -1,0 +1,553 @@
+// The admin page (P1-14; README "Admin page"; docs/adr/0027): chat reports, accounts and bans,
+// player names, data imports with a preview, and the audit log. The server checks every call;
+// this page only shows what an admin may do.
+import type { AdminUsersResponse, ImportPreview } from '@arena/contracts';
+import { ApiFailure } from '@arena/sdk';
+import { Alert, Button, Card, TextField } from '@arena/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
+import { api } from '../client';
+import { useMe } from '../queries';
+import { Loading, Title } from '../shell';
+
+const TABS = [
+  { id: 'reports', label: 'Reports' },
+  { id: 'accounts', label: 'Accounts' },
+  { id: 'players', label: 'Players' },
+  { id: 'import', label: 'Import' },
+  { id: 'audit', label: 'Audit log' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+
+const when = (ms: number) =>
+  new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const problemOf = (e: unknown) =>
+  e instanceof ApiFailure ? e.message : 'Something went wrong. Please try again.';
+
+export function AdminPage() {
+  const me = useMe();
+  const [tab, setTab] = useState<Tab>('reports');
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  if (me.isPending) return <Loading />;
+  if (!me.data?.isAdmin)
+    return (
+      <>
+        <Title>Admin</Title>
+        <Alert tone="error">This page is for admins only.</Alert>
+      </>
+    );
+  // Arrow keys move between tabs (WAI-ARIA tabs pattern).
+  const onKey = (e: KeyboardEvent, i: number) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    const next = (i + step + TABS.length) % TABS.length;
+    setTab(TABS[next]?.id ?? 'reports');
+    tabs.current[next]?.focus();
+  };
+  return (
+    <div className="flex flex-col gap-6">
+      <Title sub="Every action here is recorded in the audit log.">Admin</Title>
+      <div role="tablist" aria-label="Admin tools" className="flex flex-wrap gap-2">
+        {TABS.map((t, i) => (
+          <button
+            key={t.id}
+            ref={(el) => {
+              tabs.current[i] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => onKey(e, i)}
+            className={`min-h-11 rounded-xl px-4 font-semibold ring-1 ${tab === t.id ? 'bg-gold-400 text-night-950 ring-gold-400' : 'bg-night-800 text-ink-muted ring-night-600 hover:text-ink'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === 'reports' ? <Reports /> : null}
+        {tab === 'accounts' ? <Accounts /> : null}
+        {tab === 'players' ? <Players /> : null}
+        {tab === 'import' ? <Import /> : null}
+        {tab === 'audit' ? <Audit /> : null}
+      </section>
+    </div>
+  );
+}
+
+const REASONS: Record<string, string> = {
+  ABUSE: 'Abuse or harassment',
+  HATE: 'Hate',
+  SEXUAL: 'Sexual content',
+  SPAM: 'Spam',
+  OTHER: 'Something else',
+};
+
+function Reports() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['admin', 'reports'], queryFn: api.admin.reports });
+  const [problem, setProblem] = useState<string | null>(null);
+  const act = async (fn: () => Promise<unknown>) => {
+    setProblem(null);
+    try {
+      await fn();
+      await qc.invalidateQueries({ queryKey: ['admin'] });
+    } catch (e) {
+      setProblem(problemOf(e));
+    }
+  };
+  if (q.isPending) return <Loading />;
+  if (q.error) return <Alert tone="error">{problemOf(q.error)}</Alert>;
+  const list = q.data.reports;
+  return (
+    <div className="flex flex-col gap-4">
+      {problem ? <Alert tone="error">{problem}</Alert> : null}
+      {list.length === 0 ? <p className="text-ink-muted">No open reports.</p> : null}
+      <ul className="flex flex-col gap-4" data-testid="report-queue">
+        {list.map((m) => (
+          <li key={m.messageId}>
+            <Card>
+              <p className="text-xs text-ink-faint">
+                {m.leagueName} · {m.senderName} · {when(m.sentAt)}
+              </p>
+              <blockquote className="my-2 border-l-4 border-gold-500 pl-3 text-lg">
+                {m.body}
+              </blockquote>
+              <ul className="mb-3 flex flex-col gap-1 text-sm text-ink-muted">
+                {m.reports.map((r) => (
+                  <li key={`${r.reporterName}-${r.at}`}>
+                    {REASONS[r.category] ?? r.category}, reported by {r.reporterName}
+                    {r.note ? `: "${r.note}"` : ''}
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="danger"
+                  onClick={() => act(() => api.admin.hideMessage(m.messageId))}
+                >
+                  Hide for everyone
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => act(() => api.admin.dismissReports(m.messageId))}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Search({ label, onSearch }: { label: string; onSearch: (q: string) => void }) {
+  const [q, setQ] = useState('');
+  return (
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        if (q.trim()) onSearch(q.trim());
+      }}
+    >
+      <TextField
+        label={label}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        className="flex-1"
+      />
+      <Button type="submit">Search</Button>
+    </form>
+  );
+}
+
+function Accounts() {
+  const [q, setQ] = useState('');
+  const qc = useQueryClient();
+  const users = useQuery({
+    queryKey: ['admin', 'users', q],
+    queryFn: () => api.admin.users(q),
+    enabled: q.length > 0,
+  });
+  return (
+    <div className="flex flex-col gap-4">
+      <Search label="Email, name or account id" onSearch={setQ} />
+      {users.error ? <Alert tone="error">{problemOf(users.error)}</Alert> : null}
+      {users.data?.users.length === 0 ? <p className="text-ink-muted">No accounts found.</p> : null}
+      <ul className="flex flex-col gap-3" data-testid="account-results">
+        {users.data?.users.map((u) => (
+          <Account
+            key={u.userId}
+            u={u}
+            onChanged={() => qc.invalidateQueries({ queryKey: ['admin'] })}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Account({
+  u,
+  onChanged,
+}: {
+  u: AdminUsersResponse['users'][number];
+  onChanged: () => void;
+}) {
+  const [banning, setBanning] = useState(false);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await fn();
+      setBanning(false);
+      setReason('');
+      onChanged();
+    } catch (e) {
+      setProblem(problemOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li>
+      <Card>
+        <p className="font-semibold">
+          {u.name ?? '(sign-up not finished)'}{' '}
+          {u.isAdmin ? <span className="text-gold-300">· admin</span> : null}
+        </p>
+        <p className="text-sm text-ink-muted">{u.email}</p>
+        {u.banned ? (
+          <p className="mt-1 text-sm text-bad">
+            Banned {when(u.banned.at)}: {u.banned.reason}
+          </p>
+        ) : null}
+        {problem ? <Alert tone="error">{problem}</Alert> : null}
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          {u.banned ? (
+            <Button
+              variant="secondary"
+              busy={busy}
+              onClick={() => run(() => api.admin.unban(u.userId))}
+            >
+              Lift the ban
+            </Button>
+          ) : u.isAdmin ? null : banning ? (
+            <form
+              className="flex w-full flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(() => api.admin.ban(u.userId, reason.trim()));
+              }}
+            >
+              <TextField
+                label="Why (the reason is kept in the audit log)"
+                value={reason}
+                minLength={3}
+                maxLength={300}
+                required
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <p className="text-sm text-ink-muted">
+                They are signed out at once, cannot sign in, and bots take their franchises.
+              </p>
+              <div className="flex gap-2">
+                <Button type="submit" variant="danger" busy={busy}>
+                  Ban {u.name ?? u.email}
+                </Button>
+                <Button variant="secondary" onClick={() => setBanning(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button variant="danger" onClick={() => setBanning(true)}>
+              Ban…
+            </Button>
+          )}
+        </div>
+      </Card>
+    </li>
+  );
+}
+
+function Players() {
+  const [q, setQ] = useState('');
+  const qc = useQueryClient();
+  const players = useQuery({
+    queryKey: ['admin', 'players', q],
+    queryFn: () => api.admin.players(q),
+    enabled: q.length > 0,
+  });
+  const [problem, setProblem] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [name, setName] = useState('');
+  const act = async (fn: () => Promise<unknown>) => {
+    setProblem(null);
+    try {
+      await fn();
+      setRenaming(null);
+      await qc.invalidateQueries({ queryKey: ['admin'] });
+    } catch (e) {
+      setProblem(problemOf(e));
+    }
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <Search label="Player name or id" onSearch={setQ} />
+      {problem ? <Alert tone="error">{problem}</Alert> : null}
+      {players.data?.players.length === 0 ? (
+        <p className="text-ink-muted">No players found.</p>
+      ) : null}
+      <ul className="flex flex-col gap-3" data-testid="player-results">
+        {players.data?.players.map((p) => (
+          <li key={p.playerId}>
+            <Card>
+              <p className="font-semibold">
+                {p.name}{' '}
+                <span className="text-sm text-ink-faint">
+                  #{p.playerId} · {p.role} · {p.country}
+                </span>
+              </p>
+              <p className="text-sm text-ink-muted">
+                Shown as "{p.shownAs}"{p.hidden ? ' · hidden from future pools' : ''}
+                {p.listed ? '' : ' · not in the latest players.csv'}
+              </p>
+              {renaming === p.playerId ? (
+                <form
+                  className="mt-3 flex items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act(() => api.admin.renamePlayer(p.playerId, name.trim()));
+                  }}
+                >
+                  <TextField
+                    label="Show as"
+                    value={name}
+                    minLength={2}
+                    maxLength={60}
+                    required
+                    onChange={(e) => setName(e.target.value)}
+                    className="flex-1"
+                  />
+                  <Button type="submit">Save</Button>
+                  <Button variant="secondary" onClick={() => setRenaming(null)}>
+                    Cancel
+                  </Button>
+                </form>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {p.hidden ? null : (
+                    <Button
+                      variant="danger"
+                      onClick={() => act(() => api.admin.hidePlayer(p.playerId))}
+                    >
+                      Hide (show as "Player {p.playerId}")
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setRenaming(p.playerId);
+                      setName(p.shownAs);
+                    }}
+                  >
+                    Rename…
+                  </Button>
+                  {p.hidden || p.shownAs !== p.name ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => act(() => api.admin.restorePlayer(p.playerId))}
+                    >
+                      Restore
+                    </Button>
+                  ) : null}
+                </div>
+              )}
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Import() {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<'players' | 'teams'>('players');
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    setProblem(null);
+    setDone(null);
+    setPreview(null);
+    setBusy(true);
+    try {
+      setPreview(await api.admin.previewImport({ kind, csv: await file.text() }));
+    } catch (e) {
+      setProblem(problemOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const apply = async () => {
+    if (!preview) return;
+    setBusy(true);
+    try {
+      await api.admin.applyImport(preview.importId);
+      setDone(`${preview.kind === 'players' ? 'players.csv' : 'teams.csv'} applied.`);
+      setPreview(null);
+      await qc.invalidateQueries();
+    } catch (e) {
+      setProblem(problemOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <fieldset className="flex flex-wrap gap-4">
+        <legend className="mb-2 text-sm font-semibold">Which file?</legend>
+        {(['players', 'teams'] as const).map((k) => (
+          <label key={k} className="flex items-center gap-2">
+            <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
+            {k}.csv
+          </label>
+        ))}
+      </fieldset>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Choose the file (nothing changes until you press Apply)
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          data-testid="import-file"
+          onChange={(e) => void onFile(e.target.files?.[0])}
+          className="text-ink-muted"
+        />
+      </label>
+      {busy ? <Loading label="Working" /> : null}
+      {problem ? <Alert tone="error">{problem}</Alert> : null}
+      {done ? (
+        <Alert tone="success">
+          <span data-testid="import-done">{done}</span>
+        </Alert>
+      ) : null}
+      {preview ? (
+        <Card>
+          <h2 className="mb-2 text-lg font-bold">Preview</h2>
+          <ul className="mb-3 text-sm text-ink-muted" data-testid="import-summary">
+            <li>{preview.rows} rows in the file</li>
+            <li>{preview.added.length} new</li>
+            <li>{preview.changed.length} changed</li>
+            <li>{preview.unchanged} unchanged</li>
+            {preview.kind === 'players' ? (
+              <li>{preview.notListed.length} no longer listed (they leave future pools)</li>
+            ) : null}
+            <li>{preview.errors.length} errors</li>
+          </ul>
+          <Details
+            title="Errors"
+            items={preview.errors.map((e) => `Line ${e.line}: ${e.message}`)}
+          />
+          <Details title="New" items={preview.added.map((p) => `#${p.playerId} ${p.name}`)} />
+          <Details
+            title="Changed"
+            items={preview.changed.map(
+              (c) =>
+                `#${c.playerId} ${c.name}: ${c.fields.map((f) => `${f.field} ${f.from || '(blank)'} → ${f.to || '(blank)'}`).join('; ')}`,
+            )}
+          />
+          <Details
+            title="No longer listed"
+            items={preview.notListed.map((p) => `#${p.playerId} ${p.name}`)}
+          />
+          <div className="mt-3 flex gap-2">
+            <Button disabled={!preview.canApply} busy={busy} onClick={apply}>
+              Apply
+            </Button>
+            <Button variant="secondary" onClick={() => setPreview(null)}>
+              Discard
+            </Button>
+          </div>
+          {preview.canApply ? null : (
+            <p className="mt-2 text-sm text-bad">Fix the errors in the file and upload it again.</p>
+          )}
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function Details({ title, items }: { title: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <details className="mb-2">
+      <summary className="cursor-pointer font-semibold">
+        {title} ({items.length})
+      </summary>
+      <ul className="mt-1 max-h-60 overflow-y-auto text-sm text-ink-muted">
+        {items.map((x) => (
+          <li key={x}>{x}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function Audit() {
+  const q = useQuery({ queryKey: ['admin', 'audit'], queryFn: api.admin.audit });
+  if (q.isPending) return <Loading />;
+  if (q.error) return <Alert tone="error">{problemOf(q.error)}</Alert>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm" data-testid="audit-log">
+        <caption className="sr-only">The latest admin actions, newest first</caption>
+        <thead className="text-ink-faint">
+          <tr>
+            <th scope="col" className="py-2 pr-3">
+              When
+            </th>
+            <th scope="col" className="py-2 pr-3">
+              Admin
+            </th>
+            <th scope="col" className="py-2 pr-3">
+              Action
+            </th>
+            <th scope="col" className="py-2 pr-3">
+              Target
+            </th>
+            <th scope="col" className="py-2">
+              Details
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {q.data.entries.map((e) => (
+            <tr key={e.id} className="border-t border-night-700 align-top">
+              <td className="py-2 pr-3 whitespace-nowrap">{when(e.at)}</td>
+              <td className="py-2 pr-3">{e.adminName}</td>
+              <td className="py-2 pr-3 font-mono">{e.action}</td>
+              <td className="py-2 pr-3 font-mono break-all">{e.target}</td>
+              <td className="py-2 font-mono text-xs break-all text-ink-muted">
+                {JSON.stringify(e.detail)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

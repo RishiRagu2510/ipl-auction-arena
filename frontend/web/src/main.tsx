@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
+import { AdminPage } from './admin/page';
 import './app.css';
 import { LeaguePage } from './pages/league';
 import { LeaguesPage } from './pages/leagues';
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
           { path: 'home', element: <LeaguesPage /> },
           { path: 'league/:leagueId', element: <LeaguePage /> },
           { path: 'league/:leagueId/room', element: <RoomPage /> },
+          { path: 'admin', element: <AdminPage /> },
         ],
       },
       { path: '*', element: <NotFound /> },

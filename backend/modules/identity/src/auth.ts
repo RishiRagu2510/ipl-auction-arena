@@ -1,6 +1,7 @@
 // Better Auth set-up (P1-03; docs/adr/0016): sign-in by email code and by Google, sessions, all in
 // the identity schema with snake_case columns. Ids are UUIDs made by PostgreSQL.
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins';
 import type { Dialect } from 'kysely';
 import type { EmailSender } from './email';
@@ -17,6 +18,8 @@ export interface AuthConfig {
   google?: { clientId: string; clientSecret: string };
   /** Other origins allowed to call sign-in, such as the web app's dev server (P1-11). */
   trustedOrigins?: string[];
+  /** A banned account gets no session, so it cannot sign in (P1-14). */
+  isBanned?: (userId: string) => Promise<boolean>;
 }
 
 const at = { createdAt: 'created_at', updatedAt: 'updated_at' } as const;
@@ -62,6 +65,21 @@ export function createAuth(c: AuthConfig) {
     verification: {
       modelName: 'identity.verifications',
       fields: { expiresAt: 'expires_at', ...at },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          // A banned account cannot sign in (README "Moderation"): refused before a session exists.
+          before: async (session) => {
+            if (c.isBanned && (await c.isBanned(session.userId)))
+              throw new APIError('FORBIDDEN', {
+                code: 'BANNED',
+                message: 'This account has been banned.',
+              });
+            return { data: session };
+          },
+        },
+      },
     },
     emailAndPassword: { enabled: false },
     socialProviders: c.google

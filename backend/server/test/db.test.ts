@@ -66,8 +66,10 @@ describe('migrations', () => {
     expect(ran).toEqual([
       'identity/0001_identity.sql',
       'identity/0002_sign_in.sql',
+      'identity/0003_admin.sql',
       'catalog/0001_catalog.sql',
       'catalog/0002_reserve_players.sql',
+      'catalog/0003_imports.sql',
       'league/0001_league.sql',
       'league/0002_lot_gap.sql',
       'league/0003_season_hold.sql',

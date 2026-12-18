@@ -34,6 +34,7 @@ import {
   completeProfile,
   displayName,
   displayNames,
+  isAdmin,
   TERMS_VERSION,
 } from '@arena/identity';
 import {
@@ -77,6 +78,8 @@ export interface ApiDeps {
   engine: AuctionEngine;
   /** The room streams: mutes are announced in the league's room. */
   roomEvents: RoomEvents;
+  /** ADMIN_EMAILS, for /me's isAdmin. */
+  admins: Set<string>;
   googleEnabled: boolean;
 }
 
@@ -104,7 +107,7 @@ const Empty = z.null();
 
 export function apiRoutes(
   api: FastifyInstance,
-  { db, auth, league, seats, engine, roomEvents, googleEnabled }: ApiDeps,
+  { db, auth, league, seats, engine, roomEvents, admins, googleEnabled }: ApiDeps,
 ): void {
   const app = api.withTypeProvider<ZodTypeProvider>();
 
@@ -161,7 +164,14 @@ export function apiRoutes(
       if (state === 'BANNED') throw new HttpError('BANNED');
       if (state !== 'READY' && state !== 'NEEDS_PROFILE') throw new HttpError('NOT_SIGNED_IN');
       const name = state === 'READY' ? await displayName(db, userId) : null;
-      return { userId, email, displayName: name, state, termsVersion: TERMS_VERSION };
+      return {
+        userId,
+        email,
+        displayName: name,
+        state,
+        termsVersion: TERMS_VERSION,
+        isAdmin: await isAdmin(db, admins, userId),
+      };
     },
   );
 

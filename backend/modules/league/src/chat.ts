@@ -244,3 +244,80 @@ export async function purgeOldChat(db: SqlClient): Promise<number> {
   );
   return rows.length;
 }
+
+export interface OpenReport {
+  messageId: number;
+  leagueId: string;
+  leagueName: string;
+  body: string;
+  sentAt: number;
+  senderId: string | null;
+  reports: { category: ReportCategory; note: string; reporterId: string | null; at: number }[];
+}
+
+/** The admin queue: messages with open reports, oldest report first (P1-14). */
+export async function openReports(db: SqlClient, limit = 100): Promise<OpenReport[]> {
+  const { rows } = await db.query<{
+    message_id: string;
+    league_id: string;
+    league_name: string;
+    body: string;
+    sent_at: Date;
+    sender_id: string | null;
+    category: ReportCategory;
+    reason: string;
+    reporter_id: string | null;
+    reported_at: Date;
+  }>(
+    `SELECT m.id AS message_id, m.league_id, l.name AS league_name, m.body, m.created_at AS sent_at,
+            m.user_id AS sender_id, r.category, r.reason, r.reporter_id, r.created_at AS reported_at
+       FROM league.chat_reports r
+       JOIN league.chat_messages m ON m.id = r.message_id
+       JOIN league.leagues l ON l.id = m.league_id
+      WHERE r.status = 'OPEN' AND NOT m.hidden
+        AND m.id IN (SELECT message_id FROM league.chat_reports WHERE status = 'OPEN'
+                      GROUP BY message_id ORDER BY min(created_at) LIMIT $1)
+      ORDER BY r.created_at`,
+    [limit],
+  );
+  const byMessage = new Map<number, OpenReport>();
+  for (const r of rows) {
+    const id = Number(r.message_id);
+    const entry = byMessage.get(id) ?? {
+      messageId: id,
+      leagueId: r.league_id,
+      leagueName: r.league_name,
+      body: r.body,
+      sentAt: r.sent_at.getTime(),
+      senderId: r.sender_id,
+      reports: [],
+    };
+    entry.reports.push({
+      category: r.category,
+      note: r.reason,
+      reporterId: r.reporter_id,
+      at: r.reported_at.getTime(),
+    });
+    byMessage.set(id, entry);
+  }
+  return [...byMessage.values()];
+}
+
+/**
+ * Closes a message's open reports as ACTIONED (it was hidden) or DISMISSED (it stays; still
+ * hidden for whoever reported it). Throws NOT_FOUND when nothing is open.
+ */
+export async function closeReports(
+  db: SqlClient,
+  messageId: number,
+  status: 'ACTIONED' | 'DISMISSED',
+  adminId: string,
+): Promise<number> {
+  const { rows } = await db.query(
+    `UPDATE league.chat_reports SET status = $2, handled_by = $3
+      WHERE message_id = $1 AND status = 'OPEN' RETURNING 1`,
+    [messageId, status, adminId],
+  );
+  if (!rows.length) throw new LeagueError('NOT_FOUND');
+  return rows.length;
+}

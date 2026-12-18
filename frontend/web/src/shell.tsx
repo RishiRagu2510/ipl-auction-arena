@@ -46,6 +46,11 @@ export function Shell() {
             >
               My leagues
             </Link>
+            {me.data.isAdmin ? (
+              <Link to="/admin" className="rounded-lg px-3 py-2 text-ink-muted hover:text-ink">
+                Admin
+              </Link>
+            ) : null}
             <span className="hidden text-sm text-ink-faint sm:inline">{me.data.displayName}</span>
             <Button variant="ghost" onClick={signOut}>
               Sign out

@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/client';
 import { toHeaders } from '../http/auth';
 import { HttpError, replyFor } from '../http/errors';
+import { kickChannel } from '../services/admin';
 import { pauseAuction, resumeAuction, startAuction } from '../services/auction';
 import { ChatService } from '../services/chat';
 import { roomState } from '../services/room-state';
@@ -53,7 +54,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
   const hub = new RoomHub(await connected(), events);
   const lock = new LiveLock(valkey, prefix, deps.liveSeatTtlMs);
   /** Connections in a room in this process, by connection id. */
-  const seated = new Map<string, { userId: string; kick: () => void }>();
+  const seated = new Map<string, { userId: string; kick: () => void; ban: () => void }>();
   const pending = new Set<Promise<unknown>>();
   const track = <T>(p: Promise<T>) => {
     pending.add(p);
@@ -64,8 +65,14 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
   // A seat that moved to a connection in another process: that process tells us to let go.
   const movesChannel = `${prefix}:seat-moved`;
   const subscriber = await connected();
-  await subscriber.subscribe(movesChannel);
-  subscriber.on('message', (_channel, connId: string) => seated.get(connId)?.kick());
+  // A banned account (P1-14): every connection of that user in this process closes.
+  const kicks = kickChannel(prefix);
+  await subscriber.subscribe(movesChannel, kicks);
+  subscriber.on('message', (channel, value: string) => {
+    if (channel === kicks) {
+      for (const s of seated.values()) if (s.userId === value) s.ban();
+    } else seated.get(value)?.kick();
+  });
 
   // Keep live seats alive while their connections are open; drop any that moved elsewhere.
   const refresher = setInterval(
@@ -140,6 +147,10 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
         kick: () => {
           send('seat.moved', {});
           void leave().finally(() => socket.close(CLOSE_SEAT_MOVED, 'seat moved'));
+        },
+        ban: () => {
+          fail('BANNED');
+          void leave().finally(() => socket.close(CLOSE_NOT_SIGNED_IN, 'banned'));
         },
       });
       const missed =

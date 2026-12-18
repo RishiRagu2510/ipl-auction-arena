@@ -177,4 +177,21 @@ describe('createAuthClient', () => {
     });
     await expect(bad.sendCode('not-an-email')).rejects.toThrow(/check it/);
   });
+
+  it('a banned account is told so, not that the code was wrong (P1-14)', async () => {
+    const reply = (status: number, body: object) =>
+      createAuthClient({
+        fetch: (async () =>
+          new Response(JSON.stringify(body), { status })) as unknown as typeof fetch,
+      });
+    await expect(
+      reply(403, { code: 'BANNED', message: 'This account has been banned.' }).verifyCode(
+        'someone@example.test',
+        '123456',
+      ),
+    ).rejects.toThrow('This account has been banned.');
+    await expect(
+      reply(400, { code: 'INVALID_OTP' }).verifyCode('someone@example.test', '123456'),
+    ).rejects.toThrow(/wrong or has expired/);
+  });
 });

@@ -2,7 +2,14 @@
 // docs/adr/0018). Each process runs one or more roles: http (API and sign-in), ws (WebSocket
 // gateway), worker (background jobs).
 import { AuctionEngine } from '@arena/auction';
-import { type Auth, createAuth, type EmailSender } from '@arena/identity';
+import {
+  type Auth,
+  adminEmails,
+  createAuth,
+  type EmailSender,
+  isBanned,
+  syncAdmins,
+} from '@arena/identity';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -17,6 +24,7 @@ import { AuctionWorker } from './auction/worker';
 import { authConfigFromEnv } from './config/auth';
 import { devSpeed, type ServerSettings } from './config/env';
 import { type Db, openDb } from './db/client';
+import { adminRoutes } from './http/admin';
 import { mountAuth } from './http/auth';
 import { replyFor, toReply } from './http/errors';
 import { apiRoutes } from './http/routes';
@@ -84,7 +92,15 @@ export async function startServer(
         : {},
   );
   const needsAuth = roles.includes('http') || roles.includes('ws');
-  const authConfig = needsAuth ? authConfigFromEnv(env, db.kyselyDialect(), o.email) : undefined;
+  const authConfig = needsAuth
+    ? {
+        ...authConfigFromEnv(env, db.kyselyDialect(), o.email),
+        // A banned account gets no session (README "Moderation", P1-14).
+        isBanned: (userId: string) => isBanned(db, userId),
+      }
+    : undefined;
+  /** ADMIN_EMAILS (owner decision, P1-14): the admin allow-list. */
+  const admins = adminEmails(env.ADMIN_EMAILS);
   const auth: Auth | undefined = needsAuth
     ? createAuth(authConfig as NonNullable<typeof authConfig>)
     : undefined;
@@ -161,9 +177,24 @@ export async function startServer(
           seats: { valkey, prefix: settings.valkeyPrefix },
           engine,
           roomEvents,
+          admins,
           googleEnabled: Boolean(authConfig?.google),
         }),
       { prefix: '/api' },
+    );
+    await syncAdmins(db, admins);
+    await app.register(
+      async (api) =>
+        adminRoutes(api, {
+          db,
+          auth,
+          admins,
+          engine,
+          events: roomEvents,
+          valkey,
+          prefix: settings.valkeyPrefix,
+        }),
+      { prefix: '/api/admin' },
     );
   }
   let gateway: Gateway | undefined;

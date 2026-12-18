@@ -159,8 +159,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | **3D pause and resume** | Either owner can ask for a short pause (it starts at the end of the current over, twice per innings, up to 2 minutes). To **save and continue in a later session**, the owner asks and the other owner accepts; the match is then saved at an over end. The saved state is the seed, lineups, tactics and ball log, so the match can be rebuilt exactly. When both owners are back in the room and press ready, it continues from the saved ball. The league cannot move past that fixture until it is finished. If a match has been paused for more than 14 days (a planning value), the creator may let the simulator finish it from the saved state. |
 | **Spectators** | Members of the league who are not playing can watch a live 3D match. The spectator feed is read-only, receives each ball only after it is released, so it never shows a bowler's hidden pick, and is never available to anyone outside the league. |
 | **Scheduled sessions and reminders** | The creator can schedule a session (date, time and a short note). Members see it in their own time zone and get reminders by **email** 24 hours and 15 minutes before, and by **web push** (PWA) 15 minutes before if they allowed it. Each member can switch email or push reminders off. SMS is not in v1: it needs a paid provider, and I have not checked India's current sender and template registration rules for SMS. On iPhone, web push works only for an installed PWA. Reminders never contain the password. |
-| **Moderation** | Chat reports go to a review queue on the admin page. League creators can mute or remove people in their own league. An admin can hide messages, mute and ban accounts. A banned account cannot sign in, and its franchise goes to a bot. |
-| **Admin page (v1, minimal)** | Limited to an allow-list of admin accounts that signed in recently. It has four tools: import the player data files with a preview before applying; review chat reports; ban or unban an account; and remove or replace a player's name quickly (the app then shows a placeholder such as "Player 1234"). Every admin action is written to an audit log. |
+| **Moderation** | Chat reports go to a review queue on the admin page. League creators can mute or remove people in their own league. An admin can hide messages and ban accounts (an account-wide admin mute is not in v1; owner decision, 18 December 2026). A banned account cannot sign in, and its franchise goes to a bot. |
+| **Admin page (v1, minimal)** | Limited to an allow-list of admin accounts (the emails in `ADMIN_EMAILS`) whose sign-in is under 12 hours old. It has four tools: import the player data files with a preview before applying; review chat reports; ban or unban an account; and remove or replace a player's name quickly (the app then shows a placeholder such as "Player 1234"). Every admin action is written to an audit log. |
 | **Usage analytics** | First-party events stored in our own database, with a pseudonymous user id and no IP address, chat text or room password. A fixed event list (sign-up, league created or joined, session scheduled or started, auction started or finished, retention submitted, match played in simulated or 3D mode, match paused, errors). Shown on a simple admin dashboard. It is **opt-in** (a switch at first sign-in, which a lawyer should confirm), kept for 12 months, and never shared or used for advertising. Error and performance monitoring is separate and always on. |
 | **Terms and privacy** | Plain-language drafts are in `TERMS_OF_USE_DRAFT.md` and `PRIVACY_POLICY_DRAFT.md`. They need review by a lawyer before launch. Acceptance of the terms (with a version) is recorded at sign-up. |
 
@@ -179,7 +179,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `PUT /me/notification-preferences`, `POST /me/push-subscriptions` | Switch email or push reminders on or off; register a browser for web push |
 | `PUT /me/analytics-consent` | Give or withdraw consent for usage analytics |
 | `POST /matches/:id/pause`, `POST /matches/:id/save`, `POST /matches/:id/resume` | Short pause; save for a later session (the other owner must accept); continue |
-| `GET /admin/reports`, `POST /admin/users/:id/ban`, `POST /admin/players/:id/hide`, `POST /admin/imports` | Admin only: report queue, bans, hide or rename a player, data import |
+| `GET /admin/reports`, `POST /admin/reports/:messageId/hide` or `/dismiss`, `GET /admin/users?q=`, `POST` and `DELETE /admin/users/:id/ban`, `GET /admin/players?q=`, `POST /admin/players/:playerId/hide`, `/rename` or `/restore`, `POST /admin/imports` (upload players.csv or teams.csv: a preview), `POST /admin/imports/:importId/apply`, `GET /admin/audit` | Admin only (built in P1-14; docs/adr/0027): report queue, bans, hide or rename a player, data import, audit log |
 | `GET /leagues/:id`, `PATCH /leagues/:id/settings` | League details and settings (creator only) |
 | `GET /leagues/:id/squads` | Members: every franchise's purse, squad size, overseas count and players with price and source; during the auction it includes this auction's sales so far (built in P1-12) |
 | `POST /leagues/:id/seasons` | Create the next season |
@@ -780,7 +780,7 @@ None of the scripts below exist until Step 1 of the build plan is done.
 
 ```bash
 # 0. Configure the environment (sign-in needs a Google OAuth client and an email provider key)
-cp .env.example .env     # DATABASE_URL, VALKEY_URL, AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, EMAIL_API_KEY
+cp .env.example .env     # DATABASE_URL, VALKEY_URL, AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, EMAIL_API_KEY, ADMIN_EMAILS
 
 # 1. Install dependencies
 pnpm install
@@ -811,6 +811,7 @@ pnpm check:boundaries
 # 6. Browser tests (Playwright, installed Google Chrome). Needs the server with DEV_EMAIL_LOG set
 #    (and the fast DEV_ settings above for the complete-auction test) plus the built web app:
 pnpm --filter @arena/web build && pnpm --filter @arena/web preview &
+#    The admin test also needs the server started with ADMIN_EMAILS=<an address> and E2E_ADMIN_EMAIL=<the same address> here.
 DEV_EMAIL_LOG=<same file> pnpm --filter @arena/web exec playwright test
 ```
 

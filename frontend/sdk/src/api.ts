@@ -1,7 +1,12 @@
 // Typed calls to the server's API (/api). Every reply is checked against the shared contract, so a
 // server that sends something unexpected fails loudly here rather than deep in a screen.
 import {
+  AdminPlayersResponse,
+  AdminReportsResponse,
+  AdminUsersResponse,
   ApiError,
+  AuditResponse,
+  BanRequest,
   ChangePasswordRequest,
   ChatHistoryResponse,
   CompleteProfileRequest,
@@ -9,6 +14,8 @@ import {
   CreateLeagueResponse,
   type ErrorCode,
   FranchisesResponse,
+  ImportPreview,
+  ImportRequest,
   JoinLeagueRequest,
   JoinLeagueResponse,
   LeagueDetailResponse,
@@ -18,6 +25,7 @@ import {
   MutesResponse,
   MyLeaguesResponse,
   PublicConfigResponse,
+  RenamePlayerRequest,
   ReportMessageRequest,
   RotateRoomCodeResponse,
   SeatResponse,
@@ -101,6 +109,32 @@ export function createApi(o: ApiOptions = {}) {
     mute: (id: string, b: z.infer<typeof MuteRequest>) =>
       call('POST', `/leagues/${id}/mutes`, null, MuteRequest.parse(b)),
     unmute: (id: string, userId: string) => call('DELETE', `/leagues/${id}/mutes/${userId}`, null),
+    admin: {
+      reports: () => call('GET', '/admin/reports', AdminReportsResponse),
+      hideMessage: (messageId: number) => call('POST', `/admin/reports/${messageId}/hide`, null),
+      dismissReports: (messageId: number) =>
+        call('POST', `/admin/reports/${messageId}/dismiss`, null),
+      users: (q: string) =>
+        call('GET', `/admin/users?q=${encodeURIComponent(q)}`, AdminUsersResponse),
+      ban: (userId: string, reason: string) =>
+        call('POST', `/admin/users/${userId}/ban`, null, BanRequest.parse({ reason })),
+      unban: (userId: string) => call('DELETE', `/admin/users/${userId}/ban`, null),
+      players: (q: string) =>
+        call('GET', `/admin/players?q=${encodeURIComponent(q)}`, AdminPlayersResponse),
+      hidePlayer: (playerId: number) => call('POST', `/admin/players/${playerId}/hide`, null),
+      restorePlayer: (playerId: number) => call('POST', `/admin/players/${playerId}/restore`, null),
+      renamePlayer: (playerId: number, name: string) =>
+        call(
+          'POST',
+          `/admin/players/${playerId}/rename`,
+          null,
+          RenamePlayerRequest.parse({ name }),
+        ),
+      previewImport: (b: z.infer<typeof ImportRequest>) =>
+        call('POST', '/admin/imports', ImportPreview, ImportRequest.parse(b)),
+      applyImport: (importId: string) => call('POST', `/admin/imports/${importId}/apply`, null),
+      audit: () => call('GET', '/admin/audit', AuditResponse),
+    },
   };
 }
 export type Api = ReturnType<typeof createApi>;
