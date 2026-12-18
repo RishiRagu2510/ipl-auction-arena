@@ -33,3 +33,7 @@
 ## Not done here
 
 - Bots bidding (P1-08), the accelerated round and short squads (P1-09, decision D1), contracts and the season's next state (P1-10), and RTM in mini auctions (phase 2).
+
+## Change (18 December 2026, found during P1-15)
+
+Each entry is now acknowledged and deleted in one MULTI/EXEC transaction. With two separate commands, a worker killed between XACK and XDEL left an acknowledged entry in the stream that no worker would claim again. It was harmless for the data (the row was already written) but a leak. A regression test (`auction.test.ts`, "acknowledges and deletes each entry in one transaction") fails against the old code.

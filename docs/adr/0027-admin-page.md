@@ -35,4 +35,6 @@
     - The reserve list (`reserve_players.csv`) is not imported here yet; it comes with P1-09 once the owner's file exists.
     - Imports only change future pools: a running auction keeps the pool it started with.
 12. **`/api/me` says `isAdmin`**, so the app shows an Admin link. The page is a tab set (arrow keys move between tabs): Reports, Accounts, Players, Import, Audit log (the latest 100).
-13. **Test fix found on the way:** the P1-07 worker-kill test checked the ledger the moment the last row appeared. The worker saves the row first and clears the ledger entry just after, so the test now waits for the clear (failed about 1 run in 4 before).
+13. **Found on the way (corrected 18 December 2026):** the P1-07 worker-kill test failed now and then, for two reasons.
+    - The test checked the ledger the moment the last row appeared, but the worker clears an entry just after saving it. The test now waits for the clear.
+    - A real fault: the worker acknowledged and deleted each ledger entry in two separate commands, so a worker killed between them left an acknowledged entry that no worker would ever claim. No bid was lost, because the row was already saved, but the entry stayed in the ledger for good. Both commands now go in one Valkey transaction (MULTI/EXEC; see ADR 0020), and a regression test checks it.

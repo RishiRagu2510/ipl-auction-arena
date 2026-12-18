@@ -2,7 +2,7 @@
 // winner each, and killing a worker loses no accepted bid). Real Valkey, a real PostgreSQL with the
 // real 295-player pool. Users are throwaway accounts on the reserved example.test domain.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { AuctionEngine } from '@arena/auction';
+import { AuctionEngine, LedgerWriter } from '@arena/auction';
 import { auctionPool } from '@arena/catalog';
 import { ServerEvent } from '@arena/contracts';
 import { createLeague } from '@arena/league';
@@ -381,6 +381,43 @@ describe('a lot from opening to sale', () => {
 });
 
 describe('the ledger', () => {
+  it('acknowledges and deletes each entry in one transaction, so a crash cannot strand it', async () => {
+    // Found by the kill test: a worker that died between XACK and XDEL left an acknowledged entry
+    // that no worker would ever claim, so the ledger never emptied. Both now go in one MULTI.
+    const key = `${prefix}:ledger-multi`;
+    const monitor = await valkey.monitor();
+    const seen: string[][] = [];
+    monitor.on('monitor', (_time: string, args: string[]) => {
+      if (args.some((a) => a === key) || ['multi', 'exec'].includes(String(args[0]).toLowerCase()))
+        seen.push(args.map((a) => String(a).toLowerCase()));
+    });
+    const conn = valkey.duplicate();
+    await conn.connect();
+    const writer = new LedgerWriter(conn, db, key, 'multi-test', 1000);
+    await writer.start();
+    // A real entry kind that is safe on any database: marking a room finished (no such room here).
+    await valkey.xadd(
+      key,
+      '*',
+      'kind',
+      'finished',
+      'room',
+      randomUUID(),
+      'at',
+      String(Date.now()),
+      'data',
+      '{}',
+    );
+    await waitFor(async () => ((await valkey.xlen(key)) as number) === 0, 5000);
+    await writer.stop();
+    monitor.disconnect();
+    const names = seen.map((a) => a[0]);
+    const ack = names.indexOf('xack');
+    expect(ack).toBeGreaterThan(0);
+    expect(names.slice(ack - 1, ack + 3)).toEqual(['multi', 'xack', 'xdel', 'exec']);
+    await valkey.del(key);
+  });
+
   it('killing a worker mid-way loses no accepted bid (P1-07 "done when")', async () => {
     const killPrefix = `${prefix}-kill`;
     const { engine: eng } = engineFor(killPrefix);

@@ -1,6 +1,6 @@
 // Copies the auction ledger stream into PostgreSQL (worker role; docs/adr/0020). Workers form one
 // consumer group. Each entry is written with a statement that is safe to repeat, then acknowledged
-// and deleted. Entries a dead worker took but never acknowledged are claimed by another worker
+// and deleted together (one MULTI). Entries a dead worker took but never acknowledged are claimed by another worker
 // once they have been idle for `claimIdleMs`, so no accepted bid is lost.
 import type Valkey from 'iovalkey';
 import type { SqlClient } from './sql';
@@ -77,8 +77,9 @@ export class LedgerWriter {
       for (let i = 0; i < list.length; i += 2) f[list[i] as string] = list[i + 1] as string;
       await writeEntry(this.db, f);
       await this.onEntry?.(f);
-      await this.valkey.xack(this.key, LEDGER_GROUP, id);
-      await this.valkey.xdel(this.key, id);
+      // Acknowledge and delete in one transaction: a worker dying between the two would leave an
+      // acknowledged entry that no worker ever claims again (found by the P1-07 kill test).
+      await this.valkey.multi().xack(this.key, LEDGER_GROUP, id).xdel(this.key, id).exec();
     }
   }
 
