@@ -98,4 +98,19 @@ test('a complete auction, played with the keyboard only', async ({ page }, info)
   expect(
     after.franchises.find((f: { franchiseId: number }) => f.franchiseId === 8).players,
   ).toHaveLength(mine.players.length);
+
+  // P2-03: keep three players. Kavya is the only human, so the window closes at once.
+  const squadList = page.getByTestId('retention-squad');
+  for (let i = 0; i < 3; i++) await squadList.getByRole('checkbox').nth(i).check();
+  await expect(page.getByTestId('retention-summary')).toContainText('Keeping 3 of 5');
+  await page.getByRole('button', { name: 'Keep these 3' }).click();
+  await expect(page.getByTestId('retention-revealed')).toContainText('Rajasthan Royals');
+  const kept = await page.evaluate(async (url) => {
+    const id = new URL(url).pathname.split('/')[2];
+    return (await fetch(`/api/leagues/${id}/squads`)).json();
+  }, leagueUrl);
+  const rr = kept.franchises.find((f: { franchiseId: number }) => f.franchiseId === 8);
+  expect(rr.players).toHaveLength(3);
+  expect(rr.players.every((p: { source: string }) => p.source === 'RETAINED')).toBe(true);
+  await expect(page.getByTestId('purse-8')).not.toHaveText('₹125 Cr');
 });

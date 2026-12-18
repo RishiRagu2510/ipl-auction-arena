@@ -49,6 +49,7 @@ export type { AttemptRule, JoinAttemptKey, JoinAttempts } from './limits';
 export { JOIN_LIMITS, networkOf } from './limits';
 export type { RetentionSeason, SquadPlayer, StoredPicks } from './retention';
 export {
+  applyRetentions,
   currentSquads,
   dueRetentions,
   humanOwners,

@@ -137,3 +137,27 @@ export async function dueRetentions(db: SqlClient): Promise<string[]> {
   );
   return rows.map((r) => r.id);
 }
+
+/**
+ * The picks take effect (P2-03; docs/adr/0032): every contract carried into the window ends with
+ * the last season; each kept player starts a RETAINED contract this season at his retention
+ * price (so the season purse pays for him). Released players go back to the pool (P2-05).
+ */
+export async function applyRetentions(
+  db: SqlClient,
+  leagueId: string,
+  seasonNo: number,
+  picks: StoredPicks[],
+): Promise<void> {
+  await db.query(
+    'UPDATE league.contracts SET to_season = $2 WHERE league_id = $1 AND to_season IS NULL AND from_season < $3',
+    [leagueId, seasonNo - 1, seasonNo],
+  );
+  for (const p of picks)
+    for (const [i, playerId] of p.playerIds.entries())
+      await db.query(
+        `INSERT INTO league.contracts (league_id, franchise_id, player_id, from_season, price, source)
+         VALUES ($1, $2, $3, $4, $5, 'RETAINED')`,
+        [leagueId, p.franchiseId, playerId, seasonNo, p.prices[i]],
+      );
+}

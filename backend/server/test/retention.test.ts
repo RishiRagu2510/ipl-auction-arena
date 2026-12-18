@@ -269,3 +269,126 @@ describe('closing', () => {
     l.socket.ws.close();
   });
 });
+
+describe('contracts and purses at the close (P2-03)', () => {
+  const contracts = async (leagueId: string, f: number) =>
+    (
+      await app.db.query<{
+        player_id: string;
+        from_season: number;
+        to_season: number | null;
+        price: number;
+        source: string;
+      }>(
+        `SELECT player_id, from_season, to_season, price, source FROM league.contracts
+          WHERE league_id = $1 AND franchise_id = $2 ORDER BY from_season, player_id`,
+        [leagueId, f],
+      )
+    ).rows.map((r) => ({ ...r, player_id: Number(r.player_id) }));
+
+  it('kept players get a RETAINED contract at their price; the rest are released; purses pay for the kept', async () => {
+    const l = await seasonTwo('Contracts');
+    const keep = (squads[1] ?? []).slice(0, 3);
+    await put(
+      l.friend,
+      l.seasonId,
+      keep.map((p) => p.id),
+    );
+    await put(l.creator, l.seasonId, []);
+    await l.socket.nextOf('retention.revealed');
+    // The room is told the new purses straight after the reveal.
+    const phase = await l.socket.nextOf('season.phase');
+    const franchises = phase.payload.franchises as {
+      franchiseId: number;
+      purse: number;
+      squadSize: number;
+    }[];
+    const cost = keep.reduce((s, p) => s + p.base, 0);
+    expect(franchises.find((f) => f.franchiseId === 2)).toMatchObject({
+      purse: 12500 - cost,
+      squadSize: 3,
+    });
+    expect(franchises.find((f) => f.franchiseId === 6)).toMatchObject({
+      purse: 12500,
+      squadSize: 0,
+    });
+
+    const rows = await contracts(l.leagueId, 2);
+    const open = rows.filter((r) => r.to_season === null);
+    expect(open.map((r) => [r.player_id, r.from_season, r.price, r.source])).toEqual(
+      keep
+        .map((p) => [p.id, 2, p.base, 'RETAINED'])
+        .sort((a, b) => (a[0] as number) - (b[0] as number)),
+    );
+    // Every season 1 contract ended with season 1, kept or not (the kept ones continue as RETAINED).
+    expect(rows.filter((r) => r.from_season === 1).every((r) => r.to_season === 1)).toBe(true);
+    expect(rows.filter((r) => r.from_season === 1)).toHaveLength(18);
+    const squadsNow = await call('GET', `/api/leagues/${l.leagueId}/squads`, l.friend);
+    expect(
+      squadsNow.body.franchises.find((f: { franchiseId: number }) => f.franchiseId === 2).players,
+    ).toHaveLength(3);
+    l.socket.ws.close();
+  });
+
+  it('a cost over the purse is refused with PURSE_EXCEEDED', async () => {
+    // A league whose purse is ₹5 Cr a season (purse_base 500, no growth): three ₹2 Cr players do not fit.
+    const l = await seasonTwo('Purse', async (leagueId) => {
+      await app.db.query(
+        'UPDATE league.leagues SET purse_base = 500, purse_growth = 0 WHERE id = $1',
+        [leagueId],
+      );
+    });
+    const dear = (squads[1] ?? []).filter((p) => p.base === 200).slice(0, 3);
+    expect(dear).toHaveLength(3);
+    const r = await put(
+      l.friend,
+      l.seasonId,
+      dear.map((p) => p.id),
+    );
+    expect([r.status, r.body.error.code]).toEqual([400, 'PURSE_EXCEEDED']);
+    expect(
+      (
+        await put(
+          l.friend,
+          l.seasonId,
+          dear.slice(0, 2).map((p) => p.id),
+        )
+      ).status,
+    ).toBe(200);
+    l.socket.ws.close();
+  });
+
+  it('mega season: capped players take the slabs in pick order, uncapped ₹4 Cr, at most 6', async () => {
+    // mega_every 2: seasons 1, 3, 5 ... are mega auctions. Season 2 (mini) keeps three players,
+    // then season 3's mega retention prices them by the slabs.
+    const l = await seasonTwo('Mega', async (leagueId) => {
+      await app.db.query('UPDATE league.leagues SET mega_every = 2 WHERE id = $1', [leagueId]);
+    });
+    const own = squads[1] ?? [];
+    const [c1, c2] = own.filter((p) => p.capped) as [{ id: number }, { id: number }];
+    const [u1] = own.filter((p) => !p.capped) as [{ id: number }];
+    await put(l.friend, l.seasonId, [c1.id, c2.id, u1.id]);
+    await put(l.creator, l.seasonId, []);
+    await l.socket.nextOf('retention.revealed');
+    await app.db.query(`UPDATE league.seasons SET status = 'LEAGUE_STAGE' WHERE id = $1`, [
+      l.seasonId,
+    ]);
+    await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator);
+    const three = await call('POST', `/api/leagues/${l.leagueId}/seasons`, l.creator);
+    expect(three.body).toMatchObject({ seasonNo: 3, kind: 'MEGA' });
+    const seasonId = (await call('GET', `/api/leagues/${l.leagueId}`, l.creator)).body
+      .seasonId as string;
+    const v = await view(l.friend, seasonId);
+    expect([v.kind, v.maxRetentions, v.squad.length]).toEqual(['MEGA', 6, 3]);
+    const picks = [c2.id, u1.id, c1.id];
+    const r = await put(l.friend, seasonId, picks);
+    expect(r.body).toEqual({ playerIds: picks, cost: 1800 + 400 + 1400 });
+    await put(l.creator, seasonId, []);
+    await l.socket.nextOf('retention.revealed');
+    const open = (await contracts(l.leagueId, 2)).filter((x) => x.to_season === null);
+    const price = new Map(open.map((x) => [x.player_id, x.price]));
+    expect(picks.map((id) => price.get(id))).toEqual([1800, 400, 1400]);
+    expect(open.every((x) => x.from_season === 3 && x.source === 'RETAINED')).toBe(true);
+    l.socket.ws.close();
+  });
+});

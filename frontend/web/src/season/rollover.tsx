@@ -1,12 +1,16 @@
 // Between seasons in the room (P2-01; docs/adr/0029): the creator ends a season that has no
 // matches yet (until Phase 4 builds them; owner decision) and starts the next one. Others see
 // what they are waiting for.
+
+import type { RetentionView } from '@arena/contracts';
 import { seasonKind, seasonPurse } from '@arena/rules';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card } from '@arena/ui';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, formatLakh } from '../client';
+import { useFranchises } from '../queries';
+import { moveUp, summarize, toggle } from './retention';
 
 export function SeasonCard({
   leagueId,
@@ -99,8 +103,9 @@ export function SeasonCard({
 }
 
 /**
- * The retention window as everyone sees it (P2-02): when it closes, how many owners have
- * submitted, and everyone's picks once revealed. Choosing players comes with P2-03.
+ * The retention window (P2-02, P2-03): the countdown and how many owners have submitted; for an
+ * owner, their squad to choose from (checked with the same rules as the server); after the
+ * close, everyone's picks.
  */
 function RetentionStatus({ seasonId, seasonNo }: { seasonId: string | null; seasonNo: number }) {
   const q = useQuery({
@@ -108,6 +113,7 @@ function RetentionStatus({ seasonId, seasonNo }: { seasonId: string | null; seas
     queryFn: () => api.retention(seasonId as string),
     enabled: Boolean(seasonId),
   });
+  const teams = useFranchises();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -117,46 +123,153 @@ function RetentionStatus({ seasonId, seasonNo }: { seasonId: string | null; seas
   const left = v ? Math.max(0, v.deadline - now) : 0;
   const mm = Math.floor(left / 60_000);
   const ss = Math.floor((left % 60_000) / 1000);
+  const team = (id: number) =>
+    teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
   return (
     <Card>
       <h2 className="mb-2 text-lg font-bold">Season {seasonNo}: retention</h2>
       {!v ? (
         <p className="text-sm text-ink-muted">Loading…</p>
       ) : v.status === 'OPEN' ? (
-        <div className="flex flex-col gap-1 text-sm" data-testid="retention-status">
-          <p>
-            Each owner keeps up to {v.maxRetentions} players. Picks stay hidden until the window
-            closes.
-          </p>
+        <div className="flex flex-col gap-3 text-sm" data-testid="retention-status">
           <p>
             Closes in{' '}
             <span className="font-mono font-bold" aria-live="off">
               {mm}:{String(ss).padStart(2, '0')}
             </span>{' '}
-            · {v.submitted} {v.submitted === 1 ? 'owner has' : 'owners have'} submitted
+            · {v.submitted} {v.submitted === 1 ? 'owner has' : 'owners have'} submitted. Picks stay
+            hidden until the window closes.
           </p>
-          {v.mine ? (
-            <p className="text-ink-muted">
-              You keep {v.mine.playerIds.length} for {formatLakh(v.mine.cost)}.
-            </p>
-          ) : null}
+          {v.squad.length && seasonId ? <RetentionPicker v={v} seasonId={seasonId} /> : null}
         </div>
       ) : (
         <div className="text-sm" data-testid="retention-revealed">
           <p className="mb-2">The window has closed. Everyone's picks:</p>
-          <ul className="flex flex-col gap-1 text-ink-muted">
+          <ul className="flex flex-col gap-2">
             {(v.revealed ?? []).map((r) => (
               <li key={r.franchiseId}>
-                Franchise {r.franchiseId}: {r.players.length}{' '}
-                {r.players.length === 1 ? 'player' : 'players'} kept
-                {r.players.length
-                  ? ` (${formatLakh(r.players.reduce((s, p) => s + p.price, 0))})`
-                  : ''}
+                <span className="font-semibold">{team(r.franchiseId)}</span>{' '}
+                <span className="text-ink-muted">
+                  kept {r.players.length}
+                  {r.players.length
+                    ? ` for ${formatLakh(r.players.reduce((s, p) => s + p.price, 0))}`
+                    : ''}
+                </span>
               </li>
             ))}
           </ul>
         </div>
       )}
     </Card>
+  );
+}
+
+const ERROR_WORDS: Record<string, string> = {
+  TOO_MANY_RETENTIONS: 'That is more players than you may keep.',
+  TOO_MANY_CAPPED: 'At most 5 capped players in a mega season.',
+  TOO_MANY_UNCAPPED: 'At most 2 uncapped players in a mega season.',
+  PURSE_EXCEEDED: 'They cost more than your purse.',
+  DUPLICATE_PLAYER: 'A player can be picked once.',
+};
+
+function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }) {
+  const qc = useQueryClient();
+  const [picks, setPicks] = useState<number[]>(v.mine?.playerIds ?? []);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState(Boolean(v.mine));
+  const sum = summarize(v, picks);
+  const priceOf = new Map(picks.map((id, i) => [id, sum.prices[i] ?? 0]));
+  const change = (next: number[]) => {
+    setPicks(next);
+    setSaved(false);
+    setProblem(null);
+  };
+  const submit = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api.submitRetention(seasonId, picks);
+      setSaved(true);
+      await qc.invalidateQueries({ queryKey: ['retention'] });
+    } catch (e) {
+      setProblem(e instanceof ApiFailure ? e.message : 'Could not save your picks.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 font-semibold">
+        Keep up to {v.maxRetentions} players
+        {v.kind === 'MEGA'
+          ? ' (capped: ₹18, 14, 11, 18, 14 Cr in the order you pick; uncapped ₹4 Cr)'
+          : ' at the price you paid'}
+      </legend>
+      <ul className="flex flex-col gap-1" data-testid="retention-squad">
+        {v.squad.map((p) => {
+          const on = picks.includes(p.playerId);
+          return (
+            <li
+              key={p.playerId}
+              className="flex items-center justify-between gap-2 rounded-lg bg-night-800 px-3 py-2"
+            >
+              <label className="flex flex-1 items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() => change(toggle(picks, p.playerId))}
+                />
+                <span>
+                  {p.name}{' '}
+                  <span className="text-ink-faint">
+                    {p.role}
+                    {p.isOverseas ? ' · overseas' : ''}
+                    {p.isCapped ? ' · capped' : ' · uncapped'} · paid {formatLakh(p.lastPrice)}
+                  </span>
+                </span>
+              </label>
+              {on ? (
+                <span className="flex items-center gap-2">
+                  <span className="font-mono">{formatLakh(priceOf.get(p.playerId) ?? 0)}</span>
+                  {v.kind === 'MEGA' && picks.indexOf(p.playerId) > 0 ? (
+                    <Button
+                      variant="ghost"
+                      aria-label={`Pick ${p.name} earlier`}
+                      onClick={() => change(moveUp(picks, p.playerId))}
+                    >
+                      ↑
+                    </Button>
+                  ) : null}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      <p data-testid="retention-summary" aria-live="polite">
+        Keeping {picks.length} of {v.maxRetentions} for {formatLakh(sum.cost)} · purse left{' '}
+        {formatLakh(Math.max(0, sum.purseLeft))}
+        {v.kind === 'MINI' && v.rtmInMini
+          ? ` · ${sum.rtmCards} RTM ${sum.rtmCards === 1 ? 'card' : 'cards'}`
+          : ''}
+      </p>
+      {sum.errors.map((e) => (
+        <p key={e} className="text-bad" role="alert">
+          {ERROR_WORDS[e] ?? e}
+        </p>
+      ))}
+      {problem ? <Alert tone="error">{problem}</Alert> : null}
+      <div className="flex items-center gap-3">
+        <Button disabled={!sum.canSubmit} busy={busy} onClick={submit}>
+          {picks.length ? `Keep these ${picks.length}` : 'Keep nobody'}
+        </Button>
+        {saved ? (
+          <span className="text-good" data-testid="retention-saved">
+            Saved. You can change them until the window closes.
+          </span>
+        ) : null}
+      </div>
+    </fieldset>
   );
 }

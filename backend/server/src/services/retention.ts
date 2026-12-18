@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { auctionPool, playersById, roleRatings } from '@arena/catalog';
 import type { ErrorCode, RetentionView } from '@arena/contracts';
 import {
+  applyRetentions,
   currentSquads,
   dueRetentions,
   humanOwners,
@@ -32,6 +33,7 @@ import {
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import type { RoomEvents } from '../ws/room-events';
+import { roomState } from './room-state';
 
 export interface RetentionDeps {
   db: Db;
@@ -212,6 +214,8 @@ export async function closeRetention(d: RetentionDeps, seasonId: string): Promis
     }
     await markRetentionClosed(tx, seasonId);
     const picks = await retentionPicks(tx, seasonId);
+    // The picks take effect: RETAINED contracts, the rest released, purses charged (P2-03).
+    await applyRetentions(tx, s.leagueId, s.seasonNo, picks);
     return { s, picks, rules };
   });
   if (!done) return false;
@@ -224,6 +228,14 @@ export async function closeRetention(d: RetentionDeps, seasonId: string): Promis
       cards: rtmCards(s.kind, p.playerIds.length, rules),
     })),
   });
+  // Purses and squads changed: the room gets them at once.
+  const state = await roomState(d.db, s.leagueId);
+  if (state)
+    await d.events.publish(s.leagueId, 'season.phase', {
+      seasonNo: s.seasonNo,
+      phase: 'RETENTION',
+      franchises: state.franchises,
+    });
   return true;
 }
 
