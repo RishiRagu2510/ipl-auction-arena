@@ -57,6 +57,33 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   await b.reload();
   await expect(b.getByTestId('settings')).toContainText('Mega auction every 2 seasons');
 
+  // P3-03: the creator schedules a session (in her time zone); Ravi sees it; reminders can be
+  // switched off in Settings; the creator cancels it.
+  const when = await a.evaluate(() => {
+    const d = new Date(Date.now() + 2 * 24 * 60 * 60_000);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T20:30`;
+  });
+  await a.getByLabel('Date and time').fill(when);
+  await a.getByLabel('Note (optional)').fill('Season 2 retention and mini auction');
+  await a.getByRole('button', { name: 'Schedule' }).click();
+  await expect(a.getByTestId('sessions')).toContainText('Season 2 retention and mini auction');
+  await expect(a.getByTestId('sessions')).toContainText(/(20|08):30/); // 24-hour or 12-hour locale
+  await b.reload();
+  await expect(b.getByTestId('sessions')).toContainText(/in [23] days/);
+  await expect(b.getByTestId('sessions')).toContainText('Season 2 retention and mini auction');
+  await expect(b.getByRole('button', { name: 'Cancel session' })).toHaveCount(0);
+  await b.getByRole('link', { name: 'Settings' }).first().click(); // the header link
+  const emailSwitch = b.getByLabel('Email me 24 hours and 15 minutes before');
+  await expect(emailSwitch).toBeChecked();
+  await emailSwitch.uncheck();
+  await expect(emailSwitch).not.toBeChecked();
+  await b.reload();
+  await expect(b.getByLabel('Email me 24 hours and 15 minutes before')).not.toBeChecked();
+  await b.goBack();
+  await a.getByRole('button', { name: 'Cancel session' }).click();
+  await expect(a.getByText('No sessions scheduled.')).toBeVisible();
+
   for (const p of [a, b]) {
     await p.getByRole('link', { name: 'Enter the room' }).click();
     await expect(p.getByTestId('room-status')).toHaveText('Live');

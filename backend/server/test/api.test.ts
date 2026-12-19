@@ -262,6 +262,7 @@ describe('public endpoints and the lobby (P1-11)', () => {
     expect((await call('GET', '/api/config')).body).toEqual({
       googleEnabled: false,
       termsVersion: '0.1',
+      pushPublicKey: null, // no VAPID keys in this test (P3-03)
     });
     const { franchises } = (await call('GET', '/api/franchises')).body;
     expect(franchises.map((f: { shortCode: string }) => f.shortCode)).toEqual([
@@ -404,13 +405,17 @@ describe('API documentation', () => {
       '/api/leagues/{id}/seasons',
       '/api/leagues/{id}/seasons/end-early',
       '/api/leagues/{id}/seat',
+      '/api/leagues/{id}/sessions',
+      '/api/leagues/{id}/sessions/{sessionId}',
       '/api/leagues/{id}/settings',
       '/api/leagues/{id}/squads',
       '/api/legal/{doc}',
       '/api/me',
       '/api/me/analytics-consent',
       '/api/me/leagues',
+      '/api/me/notification-preferences',
       '/api/me/profile',
+      '/api/me/push-subscriptions',
       '/api/seasons/{id}/retention',
     ]);
     const create = doc.paths['/api/leagues']?.post?.requestBody.content['application/json']?.schema;

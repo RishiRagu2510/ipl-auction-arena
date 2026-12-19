@@ -74,5 +74,16 @@ export {
 } from './room';
 export type { AuctionSettings } from './seasons';
 export { auctionSettings, startSeasonAuction } from './seasons';
+export type { DueReminder, ReminderKind, Session } from './sessions';
+export {
+  cancelSession,
+  claimReminders,
+  dueReminders,
+  listSessions,
+  MAX_SESSION_AHEAD_MS,
+  MAX_UPCOMING_SESSIONS,
+  REMINDER_LEAD_MS,
+  scheduleSession,
+} from './sessions';
 export { leagueSettings, updateLeagueSettings } from './settings';
 export type { SqlClient } from './sql';

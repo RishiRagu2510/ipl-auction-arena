@@ -30,6 +30,8 @@ import { replyFor, toReply } from './http/errors';
 import { apiRoutes } from './http/routes';
 import { appHandlers } from './jobs/handlers';
 import { createQueues, type Handlers, openBoss, startWorkers } from './jobs/queues';
+import { emailFromEnv } from './notify/email';
+import { type PushSender, pushFromEnv } from './notify/push';
 import { track } from './services/analytics';
 import { openValkey, type ValkeyClient } from './valkey/client';
 import { valkeyJoinAttempts } from './valkey/join-attempts';
@@ -58,8 +60,10 @@ export interface StartOptions {
   logger?: boolean;
   /** Where log lines go (tests read them); standard output by default. */
   logStream?: { write(line: string): void };
-  /** Email for sign-in codes; the development console sender by default. */
+  /** Email for sign-in codes and reminders; SMTP_URL, or the development console sender. */
   email?: EmailSender;
+  /** Web push for reminders; from the VAPID keys in .env by default (null: off). */
+  push?: PushSender | null;
   /** Tests only: faster auction worker loops. */
   auctionWorker?: { tickMs?: number; botPollMs?: number };
   /** Tests only: the bots' pause before a turn (random 1 to 2 s otherwise). */
@@ -92,10 +96,14 @@ export async function startServer(
         ? { thinkMs: () => dev.botThinkMs as number }
         : {},
   );
+  // Email and web push (P3-03; decision D5: SMTP). Set up once, for sign-in and reminders.
+  const email = o.email ?? emailFromEnv(env);
+  const push = o.push !== undefined ? o.push : pushFromEnv(env);
+  const appUrl = (env.WEB_ORIGIN?.split(',')[0] ?? env.AUTH_URL ?? '').trim();
   const needsAuth = roles.includes('http') || roles.includes('ws');
   const authConfig = needsAuth
     ? {
-        ...authConfigFromEnv(env, db.kyselyDialect(), o.email),
+        ...authConfigFromEnv(env, db.kyselyDialect(), email),
         // A banned account gets no session (README "Moderation", P1-14).
         isBanned: (userId: string) => isBanned(db, userId),
       }
@@ -194,6 +202,7 @@ export async function startServer(
           admins,
           boss,
           googleEnabled: Boolean(authConfig?.google),
+          pushPublicKey: push?.publicKey ?? null,
         }),
       { prefix: '/api' },
     );
@@ -237,12 +246,23 @@ export async function startServer(
         await boss.send('auction.finish', { roomId }, { singletonKey: roomId });
       },
     });
-    await startWorkers(boss, o.handlers ? o.handlers(db) : appHandlers({ db, engine, roomEvents }));
+    await startWorkers(
+      boss,
+      o.handlers
+        ? o.handlers(db)
+        : appHandlers({
+            db,
+            engine,
+            roomEvents,
+            reminders: { email, push, appUrl, log: app.log },
+          }),
+    );
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
     await boss.schedule('auction.retry-held', '41 * * * *'); // every hour
     await boss.schedule('chat.purge', '23 3 * * *'); // daily: chat is kept 30 days
     await boss.schedule('analytics.purge', '37 3 * * *'); // daily: usage events are kept 12 months
     await boss.schedule('retention.sweep', '* * * * *'); // every minute: no window outlives its deadline
+    await boss.schedule('session.reminders', '* * * * *'); // every minute: reminders that are due
   }
 
   const url = await app.listen({ host: settings.host, port: settings.port });

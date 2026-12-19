@@ -49,6 +49,8 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/docs/, /^\/openapi\.json/],
         globPatterns: ['**/*.{js,css,html,svg,png}'],
+        // Push reminders (P3-03): the notification handlers live in public/push-sw.js.
+        importScripts: ['/push-sw.js'],
       },
     }),
   ],

@@ -4,10 +4,13 @@ import { purgeOldAnalytics } from '@arena/identity';
 import { heldSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
 import { type FinishDeps, finishAuction } from '../services/finish';
+import { type ReminderDeps, sendDueReminders } from '../services/reminders';
 import { closeDueRetentions, closeRetention } from '../services/retention';
 import type { Handlers } from './queues';
 
-export function appHandlers(deps: FinishDeps & { db: Db }): Handlers {
+export function appHandlers(
+  deps: FinishDeps & { db: Db; reminders?: Omit<ReminderDeps, 'db'> },
+): Handlers {
   const { db } = deps;
   return {
     'identity.cleanup': async () => {
@@ -35,6 +38,10 @@ export function appHandlers(deps: FinishDeps & { db: Db }): Handlers {
     },
     'analytics.purge': async () => {
       await purgeOldAnalytics(db);
+    },
+    // Every minute: session reminders that are due (P3-03).
+    'session.reminders': async () => {
+      if (deps.reminders) await sendDueReminders({ db, ...deps.reminders });
     },
     'auction.retry-held': async () => {
       for (const seasonId of await heldSeasons(db)) {

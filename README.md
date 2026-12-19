@@ -281,7 +281,7 @@ One language (TypeScript) covers the browser, the server, the simulation and the
 | Styling | Tailwind CSS 4, Radix UI, lucide-react | Accessible primitives, no runtime cost |
 | Phone install (PWA) | vite-plugin-pwa (Workbox service worker and web app manifest; version not checked) | Installable from the browser with no app store. Live rooms need the network, so offline play is not a goal. |
 | Chat | Messages over the same WebSocket, the `allprofanity` filter (English, Hindi in Devanagari and Roman script, Bengali, Tamil, Telugu; filtered words are masked, real player and team names never are), rate limits in Valkey | Moderation is built in from the start |
-| Reminders | Web Push through the PWA service worker, plus the same transactional email service, queued as jobs | No SMS in v1. The push library is to be chosen. |
+| Reminders | Web Push through the PWA service worker (`web-push` 4, VAPID keys in `.env`), plus the same email service, sent by a worker job every minute | No SMS in v1. Chosen 19 December 2026 (`docs/adr/0039`). |
 | Analytics | Our own `analytics_events` table and a small admin dashboard | No third-party tracker, so no data leaves the platform |
 | 3D | three.js 0.187 (WebGL 2), @react-three/fiber 9.8, drei 10 | Smallest serious option; WebGPU only behind a flag |
 | Characters and assets | glTF 2.0 `.glb`, Mixamo-compatible rig, glTF-Transform (Meshopt, KTX2) | Native three.js format, small downloads |
@@ -294,7 +294,7 @@ One language (TypeScript) covers the browser, the server, the simulation and the
 | Jobs and deadlines | pg-boss | Jobs are written in the same transaction as the state change |
 | Event bus | Outbox table relayed to Valkey Streams; NATS JetStream later | No new infrastructure at launch |
 | Auth | Better Auth with **sign-in required**: Google and email one-time code. Seat tokens are issued to the signed-in user, one per room, and say which room a connection may enter; an account is still live in only one room at a time. | Self-hosted, no per-user fee, and history needs real accounts |
-| Email | A transactional email service for sign-in codes | Needed from day one now that guest play is removed |
+| Email | Any provider over SMTP (`nodemailer` 10, one `SMTP_URL` and `EMAIL_FROM` in `.env`) for sign-in codes and reminders | Needed from day one now that guest play is removed. Decision D5, 19 December 2026: generic SMTP, so the provider can change without code changes (`docs/adr/0039`) |
 | Data pipeline | Python 3.14, uv, Polars, DuckDB, Pydantic, scikit-learn | Fast, reproducible |
 | Monorepo | pnpm workspaces and Turborepo | Cached builds |
 | Quality | Biome, Vitest, fast-check, Playwright, and a Node load runner (`tools/load`; k6 could not be installed in the build workspace, owner decision 18 December 2026) | Unit, property, end-to-end and load tests |

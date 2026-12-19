@@ -27,14 +27,21 @@ import {
   MutesResponse,
   MyLeaguesResponse,
   NextSeasonResponse,
+  NotificationPrefs,
+  NotificationPrefsPatch,
   PublicConfigResponse,
+  PushSubscriptionRequest,
+  PushUnsubscribeRequest,
   ReportMessageRequest,
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
   RotateRoomCodeResponse,
+  ScheduleSessionRequest,
   SeasonHistoryResponse,
   SeatResponse,
+  SessionsResponse,
+  SessionView,
   SquadsResponse,
   Uuid,
 } from '@arena/contracts';
@@ -43,16 +50,21 @@ import {
   accountState,
   analyticsConsent,
   completeProfile,
+  deletePushSubscription,
   displayName,
   displayNames,
   isAdmin,
+  notificationPrefs,
+  savePushSubscription,
   setAnalyticsConsent,
+  setNotificationPrefs,
   TERMS_VERSION,
 } from '@arena/identity';
 import {
   activeMute,
   activeMutes,
   auctionSettings,
+  cancelSession,
   changePassword,
   chatHistory,
   createLeague,
@@ -61,6 +73,7 @@ import {
   leagueDetail,
   leagueSettings,
   leaveLeague,
+  listSessions,
   memberFranchise,
   muteMember,
   myLeagues,
@@ -68,6 +81,7 @@ import {
   reportMessage,
   roomRoster,
   rotateRoomCode,
+  scheduleSession,
   unmuteMember,
   updateLeagueSettings,
 } from '@arena/league';
@@ -102,6 +116,8 @@ export interface ApiDeps {
   /** Jobs (the retention window's close, P2-02). */
   boss: PgBoss;
   googleEnabled: boolean;
+  /** The web-push public key (P3-03), or null when push is off. */
+  pushPublicKey: string | null;
 }
 
 const errors = {
@@ -128,7 +144,18 @@ const Empty = z.null();
 
 export function apiRoutes(
   api: FastifyInstance,
-  { db, auth, league, seats, engine, roomEvents, admins, boss, googleEnabled }: ApiDeps,
+  {
+    db,
+    auth,
+    league,
+    seats,
+    engine,
+    roomEvents,
+    admins,
+    boss,
+    googleEnabled,
+    pushPublicKey,
+  }: ApiDeps,
 ): void {
   const app = api.withTypeProvider<ZodTypeProvider>();
 
@@ -142,7 +169,7 @@ export function apiRoutes(
         response: { 200: PublicConfigResponse },
       },
     },
-    async () => ({ googleEnabled, termsVersion: TERMS_VERSION }),
+    async () => ({ googleEnabled, termsVersion: TERMS_VERSION, pushPublicKey }),
   );
 
   app.get(
@@ -193,6 +220,7 @@ export function apiRoutes(
         termsVersion: TERMS_VERSION,
         isAdmin: await isAdmin(db, admins, userId),
         analyticsConsent: await analyticsConsent(db, userId),
+        notifications: await notificationPrefs(db, userId),
       };
     },
   );
@@ -211,6 +239,52 @@ export function apiRoutes(
       const { userId } = await signedIn(auth, req);
       if (await completeProfile(db, userId, req.body))
         await track(db, userId, { event: 'SIGNED_UP', props: {} }, req.log);
+      return reply.status(204).send(null);
+    },
+  );
+
+  // Reminder switches and this browser's push subscription (P3-03; docs/adr/0039).
+  app.put(
+    '/me/notification-preferences',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Switch email or push reminders on or off',
+        body: NotificationPrefsPatch,
+        response: { 200: NotificationPrefs, ...errors },
+      },
+    },
+    async (req) => setNotificationPrefs(db, await player(auth, db, req), req.body),
+  );
+  app.post(
+    '/me/push-subscriptions',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Register this browser for push reminders',
+        body: PushSubscriptionRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      if (!pushPublicKey) throw new HttpError('FORBIDDEN'); // push is not set up
+      const userId = await player(auth, db, req);
+      await savePushSubscription(db, userId, { endpoint: req.body.endpoint, keys: req.body.keys });
+      return reply.status(204).send(null);
+    },
+  );
+  app.delete(
+    '/me/push-subscriptions',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Stop push reminders to this browser',
+        body: PushUnsubscribeRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await deletePushSubscription(db, req.body.endpoint, await player(auth, db, req));
       return reply.status(204).send(null);
     },
   );
@@ -297,6 +371,64 @@ export function apiRoutes(
       await engine.handover(joined.leagueId, joined.franchiseId, 'human');
       await track(db, userId, { event: 'LEAGUE_JOINED', props: {} }, req.log);
       return joined;
+    },
+  );
+
+  // Scheduled sessions (P3-03; docs/adr/0039): the creator schedules and cancels; members see them.
+  const SessionParams = z.strictObject({ id: Uuid, sessionId: Uuid });
+  const asView = (x: { sessionId: string; startsAt: number; note: string | null }) => ({
+    sessionId: x.sessionId,
+    startsAt: x.startsAt,
+    note: x.note,
+  });
+  app.get(
+    '/leagues/:id/sessions',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Upcoming sessions (members only)',
+        params: LeagueParams,
+        response: { 200: SessionsResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      if ((await memberFranchise(db, req.params.id, userId)) === null)
+        throw new HttpError('NOT_A_MEMBER');
+      return { sessions: (await listSessions(db, req.params.id)).map(asView) };
+    },
+  );
+  app.post(
+    '/leagues/:id/sessions',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Creator: schedule a session; members get reminders',
+        params: LeagueParams,
+        body: ScheduleSessionRequest,
+        response: { 201: SessionView, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      const s = await scheduleSession(db, userId, req.params.id, req.body);
+      await track(db, userId, { event: 'SESSION_SCHEDULED', props: {} }, req.log);
+      return reply.status(201).send(asView(s));
+    },
+  );
+  app.delete(
+    '/leagues/:id/sessions/:sessionId',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Creator: cancel a session (no reminders are sent for it)',
+        params: SessionParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await cancelSession(db, await player(auth, db, req), req.params.id, req.params.sessionId);
+      return reply.status(204).send(null);
     },
   );
 

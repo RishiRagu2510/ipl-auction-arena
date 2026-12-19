@@ -3,6 +3,14 @@
 import { appendFileSync } from 'node:fs';
 export interface EmailSender {
   sendSignInCode(to: string, code: string): Promise<void>;
+  /** Any other email, such as a session reminder (P3-03). Plain text only. */
+  sendMail?(m: EmailMessage): Promise<void>;
+}
+
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  text: string;
 }
 
 /**
@@ -21,6 +29,11 @@ export function consoleEmailSender(
       console.log(line);
       // Browser tests read codes from this file (DEV_EMAIL_LOG), like a test inbox.
       if (env.DEV_EMAIL_LOG) appendFileSync(env.DEV_EMAIL_LOG, `${line}\n`);
+    },
+    async sendMail(m) {
+      const text = `[dev email] to ${m.to}: ${m.subject}\n${m.text}\n[end of email]`;
+      console.log(text);
+      if (env.DEV_EMAIL_LOG) appendFileSync(env.DEV_EMAIL_LOG, `${text}\n`);
     },
   };
 }

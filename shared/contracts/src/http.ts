@@ -88,7 +88,41 @@ export const SeatResponse = z.strictObject({
 export const PublicConfigResponse = z.strictObject({
   googleEnabled: z.boolean(),
   termsVersion: z.string(),
+  /** The web-push key browsers subscribe with (P3-03); null when push is not set up. */
+  pushPublicKey: z.string().nullable(),
 });
+
+/**
+ * Scheduled sessions (README "Scheduled sessions and reminders"; P3-03; docs/adr/0039). Times are
+ * epoch milliseconds; each person sees them in their own time zone.
+ */
+export const ScheduleSessionRequest = z.strictObject({
+  startsAt: EpochMs,
+  note: z.string().trim().max(200).optional(),
+});
+export const SessionView = z.strictObject({
+  sessionId: Uuid,
+  startsAt: EpochMs,
+  note: z.string().nullable(),
+});
+export const SessionsResponse = z.strictObject({ sessions: z.array(SessionView).max(20) });
+
+/** Reminder switches (P3-03): email 24 hours and 15 minutes before; push 15 minutes before. */
+export const NotificationPrefs = z.strictObject({
+  emailReminders: z.boolean(),
+  pushReminders: z.boolean(),
+});
+export const NotificationPrefsPatch = NotificationPrefs.partial().refine(
+  (p) => Object.keys(p).length > 0,
+  'change at least one switch',
+);
+/** A browser's push subscription as PushSubscription.toJSON() gives it. */
+export const PushSubscriptionRequest = z.strictObject({
+  endpoint: z.url({ protocol: /^https$/ }).max(1000),
+  expirationTime: z.number().nullable().optional(),
+  keys: z.strictObject({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+});
+export const PushUnsubscribeRequest = z.strictObject({ endpoint: z.string().max(1000) });
 /** The ten franchises in their colours, from teams.csv (no official logos). */
 export const FranchisesResponse = z.strictObject({
   franchises: z
@@ -239,6 +273,8 @@ export const MeResponse = z.strictObject({
   isAdmin: z.boolean(),
   /** Usage analytics: opt-in, off by default (P2-07). */
   analyticsConsent: z.boolean(),
+  /** Reminder switches (P3-03); on by default. */
+  notifications: NotificationPrefs,
 });
 
 /**
@@ -476,6 +512,10 @@ export type AnalyticsConsentRequest = z.infer<typeof AnalyticsConsentRequest>;
 export type AdminAnalyticsResponse = z.infer<typeof AdminAnalyticsResponse>;
 export type SeatResponse = z.infer<typeof SeatResponse>;
 export type PublicConfigResponse = z.infer<typeof PublicConfigResponse>;
+export type ScheduleSessionRequest = z.infer<typeof ScheduleSessionRequest>;
+export type SessionsResponse = z.infer<typeof SessionsResponse>;
+export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
+export type PushSubscriptionRequest = z.infer<typeof PushSubscriptionRequest>;
 export type FranchisesResponse = z.infer<typeof FranchisesResponse>;
 export type LegalDocResponse = z.infer<typeof LegalDocResponse>;
 export type LeagueDetailResponse = z.infer<typeof LeagueDetailResponse>;

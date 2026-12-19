@@ -10,6 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
 import { SettingsCard } from '../league/settings';
 import { useFranchises } from '../queries';
+import { SessionsCard } from '../sessions/card';
 import { Loading, Title } from '../shell';
 
 export function LeaguePage() {
@@ -152,6 +153,7 @@ export function LeaguePage() {
           </ul>
         </Card>
       </div>
+      <SessionsCard leagueId={leagueId} isCreator={l.isCreator} />
       <SettingsCard
         key={JSON.stringify(l.settings)}
         leagueId={leagueId}

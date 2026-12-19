@@ -45,6 +45,9 @@ export const ERROR_CODES = [
   'ALREADY_LIVE_ELSEWHERE',
   /** The next season can start only after this one is over (P2-01). */
   'SEASON_NOT_OVER',
+  // Scheduled sessions (P3-03): more than a minute ahead and within a year; at most 20 upcoming.
+  'SESSION_TIME_INVALID',
+  'TOO_MANY_SESSIONS',
   // Accounts
   'NOT_SIGNED_IN',
   'AGE_NOT_CONFIRMED',

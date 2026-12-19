@@ -30,15 +30,21 @@ import {
   MutesResponse,
   MyLeaguesResponse,
   NextSeasonResponse,
+  NotificationPrefs,
+  NotificationPrefsPatch,
   PublicConfigResponse,
+  PushSubscriptionRequest,
   RenamePlayerRequest,
   ReportMessageRequest,
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
   RotateRoomCodeResponse,
+  ScheduleSessionRequest,
   SeasonHistoryResponse,
   SeatResponse,
+  SessionsResponse,
+  SessionView,
   SquadsResponse,
 } from '@arena/contracts';
 import type { z } from 'zod';
@@ -96,6 +102,22 @@ export function createApi(o: ApiOptions = {}) {
     completeProfile: (b: z.infer<typeof CompleteProfileRequest>) =>
       call('PUT', '/me/profile', null, CompleteProfileRequest.parse(b)),
     deleteAccount: () => call('DELETE', '/me', null),
+    setNotifications: (b: z.infer<typeof NotificationPrefsPatch>) =>
+      call(
+        'PUT',
+        '/me/notification-preferences',
+        NotificationPrefs,
+        NotificationPrefsPatch.parse(b),
+      ),
+    subscribePush: (b: z.infer<typeof PushSubscriptionRequest>) =>
+      call('POST', '/me/push-subscriptions', null, PushSubscriptionRequest.parse(b)),
+    unsubscribePush: (endpoint: string) =>
+      call('DELETE', '/me/push-subscriptions', null, { endpoint }),
+    sessions: (id: string) => call('GET', `/leagues/${id}/sessions`, SessionsResponse),
+    scheduleSession: (id: string, b: z.infer<typeof ScheduleSessionRequest>) =>
+      call('POST', `/leagues/${id}/sessions`, SessionView, ScheduleSessionRequest.parse(b)),
+    cancelSession: (id: string, sessionId: string) =>
+      call('DELETE', `/leagues/${id}/sessions/${sessionId}`, null),
     setAnalyticsConsent: (consent: boolean) =>
       call('PUT', '/me/analytics-consent', AnalyticsConsentResponse, { consent }),
     myLeagues: () => call('GET', '/me/leagues', MyLeaguesResponse),
