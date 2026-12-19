@@ -24,11 +24,11 @@ export function parseRoles(argv: string[]): Role[] {
 
 /**
  * Development and browser tests only: a faster auction clock (DEV_AUCTION_TIMER_MS,
- * DEV_AUCTION_GAP_MS), quicker bots (DEV_BOT_THINK_MS) and worker loops (DEV_WORKER_TICK_MS), so a
+ * DEV_AUCTION_GAP_MS, DEV_RTM_TIMER_MS), quicker bots (DEV_BOT_THINK_MS) and worker loops (DEV_WORKER_TICK_MS), so a
  * whole auction can be played in minutes. The server refuses to start in production with any set.
  */
 export interface DevSpeed {
-  timing?: { timerMs: number; gapMs: number };
+  timing?: { timerMs: number; gapMs: number; rtmMs?: number };
   botThinkMs?: number;
   workerTickMs?: number;
 }
@@ -37,6 +37,7 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
   const names = [
     'DEV_AUCTION_TIMER_MS',
     'DEV_AUCTION_GAP_MS',
+    'DEV_RTM_TIMER_MS',
     'DEV_BOT_THINK_MS',
     'DEV_WORKER_TICK_MS',
   ] as const;
@@ -55,6 +56,8 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
           timing: {
             timerMs: ms('DEV_AUCTION_TIMER_MS'),
             gapMs: env.DEV_AUCTION_GAP_MS ? ms('DEV_AUCTION_GAP_MS') : 0,
+            // Each right-to-match step (P2-04); the bid timer if unset.
+            ...(env.DEV_RTM_TIMER_MS ? { rtmMs: ms('DEV_RTM_TIMER_MS') } : {}),
           },
         }
       : {}),

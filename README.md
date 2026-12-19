@@ -804,6 +804,7 @@ pnpm dev
 #    Development only, to watch or test a whole auction quickly (the server refuses these in
 #    production): DEV_AUCTION_TIMER_MS (bid timer, e.g. 250), DEV_AUCTION_GAP_MS (gap between
 #    lots, e.g. 0), DEV_BOT_THINK_MS (bot pause, e.g. 0), DEV_WORKER_TICK_MS (worker tick, e.g. 10).
+#    DEV_RTM_TIMER_MS sets each right-to-match step (default: the bid timer), e.g. 3000.
 #    DEV_EMAIL_LOG=<file> also writes sign-in codes to that file, for the browser tests.
 
 # 5. Run all tests and checks

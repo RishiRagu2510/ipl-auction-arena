@@ -35,7 +35,7 @@ export interface GatewayDeps {
   liveSeatTtlMs: number;
   engine: AuctionEngine;
   /** Development and browser tests only (DEV_AUCTION_TIMER_MS): a faster auction clock. */
-  timing?: { timerMs: number; gapMs: number };
+  timing?: { timerMs: number; gapMs: number; rtmMs?: number };
 }
 
 export interface Gateway {
@@ -241,7 +241,8 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           if (c.type === 'auction.start') {
             const started = await startAuction(auction, room.leagueId, room.userId);
             // Everyone sees the phase change at once (the first lot opens after the lot gap).
-            const state = started === 'started' ? await roomState(db, room.leagueId) : null;
+            const state =
+              started === 'started' ? await roomState(db, room.leagueId, deps.engine) : null;
             if (state && state.phase === 'AUCTION') {
               await trackUsage(db, room.userId, {
                 event: 'AUCTION_STARTED',
@@ -250,9 +251,11 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
                   kind: (await auctionSettings(db, room.leagueId))?.kind ?? 'MEGA',
                 },
               });
+              // With the live purses and each franchise's RTM cards.
               await events.publish(room.leagueId, 'season.phase', {
                 seasonNo: state.seasonNo,
                 phase: 'AUCTION',
+                franchises: state.franchises,
               });
             }
             return;

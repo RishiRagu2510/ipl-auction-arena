@@ -27,6 +27,8 @@ export interface AuctionSetup {
   roomId: string;
   timerMs: number;
   gapMs: number;
+  /** Each right-to-match step (P2-04); the bid timer if absent. */
+  rtmTimerMs?: number;
   /** Lots already closed (when rebuilding from PostgreSQL); 0 for a new auction. */
   lotsClosed: number;
   /** The season's seed (lot order, bot appetites). */
@@ -244,6 +246,7 @@ export class AuctionEngine {
       s.accelerated ? 1 : 0,
       s.round,
       s.unsoldLots.join(','),
+      s.rtmTimerMs ?? s.timerMs,
       s.released.map((r) => `${r.playerId}:${r.franchiseId}`).join(','),
       s.franchises.length,
       ...fr,

@@ -1,18 +1,63 @@
-// P1-12 "done when": a full auction can be played with the keyboard only, and Playwright covers a
-// complete auction. One person and nine bots play the whole real pool (main sets, the accelerated
-// round, the fill) on the development fast clock (DEV_AUCTION_TIMER_MS and friends); inside the
-// room the test uses only the keyboard.
-import { expect, test } from '@playwright/test';
-import { codes, createLeague, signUp } from '../test/e2e-steps';
+// Two whole seasons in the browser (P1-12, then P2-08 "done when": the README's season-2
+// acceptance checks pass). Season 1: a complete mega auction played with the keyboard only by
+// Kavya, with Arjun (a second owner who never bids, so the fill completes his squad) and eight
+// bots, over the whole real pool on the development fast clock (DEV_AUCTION_TIMER_MS and friends;
+// DEV_RTM_TIMER_MS gives each right-to-match step 3 s). Then: season 2 starts from season 1
+// squads; the retention cap of 5 holds; kept prices come off the purse; RTM cards are 5 minus
+// those kept; in the season 2 mini auction Arjun matches Kavya's winning bid on a player he
+// released (Kavya makes no final raise); the season finishes with legal squads and no player on
+// two teams. Throwaway example.test accounts.
+import { expect, type Page, test } from '@playwright/test';
+import { codes, createLeague, joinLeague, signUp } from '../test/e2e-steps';
 
-test('a complete auction, played with the keyboard only', async ({ page }, info) => {
+type SquadPlayer = {
+  playerId: number;
+  name: string;
+  isOverseas: boolean;
+  price: number;
+  source: string;
+};
+type Squads = { seasonNo: number; franchises: { franchiseId: number; players: SquadPlayer[] }[] };
+const api = async <T>(p: Page, path: string): Promise<T> =>
+  p.evaluate(async (u) => (await fetch(u)).json(), path) as Promise<T>;
+/** ₹12.5 Cr or ₹75 L as lakh. */
+const lakhOf = (text: string) => {
+  const m = /₹(\d+(?:\.\d+)?) (L|Cr)/.exec(text);
+  return m ? Math.round(Number(m[1]) * (m[2] === 'Cr' ? 100 : 1)) : Number.NaN;
+};
+
+test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini auction', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
   test.skip(info.project.name !== 'chrome', 'one complete auction is enough');
-  test.setTimeout(9 * 60_000);
+  test.setTimeout(18 * 60_000);
   const run = Date.now().toString(36);
   await signUp(page, `bidder.${run}@example.test`, 'Kavya');
-  await createLeague(page, `Keyboard League ${run}`, 'keyboard password', 'Rajasthan Royals');
+  const roomCode = await createLeague(
+    page,
+    `Keyboard League ${run}`,
+    'keyboard password',
+    'Rajasthan Royals',
+  );
   const leagueUrl = page.url();
+  const leagueId = new URL(leagueUrl).pathname.split('/')[2] as string;
+  // Arjun joins and sits in the room; he never bids.
+  const arjun = await (await browser.newContext(baseURL ? { baseURL } : {})).newPage();
+  await signUp(arjun, `arjun.${run}@example.test`, 'Arjun');
+  await joinLeague(arjun, roomCode, 'keyboard password', 'Chennai Super Kings');
+  await expect(arjun.getByRole('heading', { name: `Keyboard League ${run}` })).toBeVisible();
+  const arjunId = (
+    await api<{ franchises: { franchiseId: number; isYou: boolean }[] }>(
+      arjun,
+      `/api/leagues/${leagueId}`,
+    )
+  ).franchises.find((f) => f.isYou)?.franchiseId as number;
+  expect(arjunId).toBeGreaterThan(0);
+  await arjun.goto(`${leagueUrl}/room`);
+  await expect(arjun.getByTestId('room-status')).toHaveText('Live');
   await page.goto(`${leagueUrl}/room`);
   await expect(page.getByTestId('room-status')).toHaveText('Live');
 
@@ -99,12 +144,24 @@ test('a complete auction, played with the keyboard only', async ({ page }, info)
     after.franchises.find((f: { franchiseId: number }) => f.franchiseId === 8).players,
   ).toHaveLength(mine.players.length);
 
-  // P2-03: keep three players. Kavya is the only human, so the window closes at once.
+  // P2-03 / P2-08: the retention cap of 5 holds; Kavya keeps three, Arjun two.
   const squadList = page.getByTestId('retention-squad');
-  for (let i = 0; i < 3; i++) await squadList.getByRole('checkbox').nth(i).check();
+  for (let i = 0; i < 6; i++) await squadList.getByRole('checkbox').nth(i).check();
+  await expect(page.getByTestId('retention-summary')).toContainText('Keeping 6 of 5');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'more players than you may keep' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep these 6' })).toBeDisabled();
+  for (let i = 3; i < 6; i++) await squadList.getByRole('checkbox').nth(i).uncheck();
   await expect(page.getByTestId('retention-summary')).toContainText('Keeping 3 of 5');
   await page.getByRole('button', { name: 'Keep these 3' }).click();
+  await expect(page.getByTestId('retention-saved')).toBeVisible();
+  const arjunList = arjun.getByTestId('retention-squad');
+  for (let i = 0; i < 2; i++) await arjunList.getByRole('checkbox').nth(i).check();
+  await arjun.getByRole('button', { name: 'Keep these 2' }).click();
+  // Both owners have submitted: the window closes and everyone's picks are revealed together.
   await expect(page.getByTestId('retention-revealed')).toContainText('Rajasthan Royals');
+  await expect(arjun.getByTestId('retention-revealed')).toContainText('Chennai Super Kings');
   const kept = await page.evaluate(async (url) => {
     const id = new URL(url).pathname.split('/')[2];
     return (await fetch(`/api/leagues/${id}/squads`)).json();
@@ -112,11 +169,115 @@ test('a complete auction, played with the keyboard only', async ({ page }, info)
   const rr = kept.franchises.find((f: { franchiseId: number }) => f.franchiseId === 8);
   expect(rr.players).toHaveLength(3);
   expect(rr.players.every((p: { source: string }) => p.source === 'RETAINED')).toBe(true);
-  await expect(page.getByTestId('purse-8')).not.toHaveText('₹125 Cr');
+  // Kept prices come off the season 2 purse (₹125 Cr).
+  const keptCost = rr.players.reduce((t: number, p: SquadPlayer) => t + p.price, 0);
+  await expect
+    .poll(async () => lakhOf((await page.getByTestId('purse-8').textContent()) ?? ''))
+    .toBe(12500 - keptCost);
+  const csk = (kept as Squads).franchises.find((f) => f.franchiseId === arjunId);
+  expect(csk?.players).toHaveLength(2);
+  // Arjun's released players: his season 1 squad less the two he kept.
+  const arjunKept = new Set(csk?.players.map((p) => p.playerId));
+  const arjunSeason1 = (after as Squads).franchises.find((f) => f.franchiseId === arjunId);
+  const released = new Set(
+    (arjunSeason1?.players ?? []).filter((p) => !arjunKept.has(p.playerId)).map((p) => p.name),
+  );
+  expect(released.size).toBeGreaterThanOrEqual(16);
 
   // P2-05: the creator starts the season 2 auction; its pool never offers a kept player.
   await page.getByRole('button', { name: 'Start the season 2 auction' }).click();
   await expect(page.getByTestId('lot-player')).toBeVisible({ timeout: 15_000 });
   const keptNames = rr.players.map((p: { name: string }) => p.name);
   expect(keptNames).not.toContain(await page.getByTestId('lot-player').textContent());
+  // RTM cards: 5 minus the players kept.
+  await expect(page.getByTestId('rtm-cards-8')).toHaveText(/2 RTM cards/);
+  await expect(page.getByTestId(`rtm-cards-${arjunId}`)).toHaveText(/3 RTM cards/);
+
+  // P2-04 / P2-08: Kavya bids for players Arjun released. Arjun uses a card only to match Kavya,
+  // once, and passes every other offer; Kavya makes no final raise and passes her own offers.
+  let arjunUsed = 0;
+  let done = false;
+  const arjunWatch = (async () => {
+    while (!done) {
+      const box = arjun.getByTestId('rtm-box');
+      if (await box.isVisible().catch(() => false)) {
+        const text =
+          (await arjun
+            .getByTestId('rtm-text')
+            .textContent()
+            .catch(() => '')) ?? '';
+        const use = arjun.getByTestId('rtm-use');
+        if (await use.isVisible().catch(() => false)) {
+          const label = (await use.textContent()) ?? '';
+          if (arjunUsed === 0 && label.startsWith('Use RTM') && text.includes('Rajasthan Royals')) {
+            await use.click().catch(() => {});
+            arjunUsed++;
+          } else
+            await arjun
+              .getByTestId('rtm-pass')
+              .click()
+              .catch(() => {});
+        }
+      }
+      await arjun.waitForTimeout(25);
+    }
+  })();
+  let targeted = 0;
+  const until = Date.now() + 8 * 60_000;
+  let phase = '';
+  while (Date.now() < until) {
+    const noRaise = page.getByTestId('rtm-no-raise');
+    if (await noRaise.isVisible().catch(() => false)) await noRaise.click().catch(() => {});
+    const pass = page.getByTestId('rtm-pass');
+    if (await pass.isVisible().catch(() => false)) await pass.click().catch(() => {});
+    const player = await page
+      .getByTestId('lot-player')
+      .textContent({ timeout: 50 })
+      .catch(() => null);
+    const button = page.getByTestId('bid-button');
+    if (
+      player &&
+      arjunUsed === 0 &&
+      released.has(player) &&
+      (await button.isEnabled({ timeout: 50 }).catch(() => false)) &&
+      lakhOf((await button.textContent()) ?? '') <= 200
+    ) {
+      await page.keyboard.press('b');
+      targeted++;
+    }
+    phase = (await api<{ seasonNo: number; phase: string }>(page, `/api/leagues/${leagueId}`))
+      .phase;
+    if (phase === 'LEAGUE_STAGE') break;
+    await page.waitForTimeout(20);
+  }
+  done = true;
+  await arjunWatch;
+  expect(phase).toBe('LEAGUE_STAGE');
+  expect(targeted).toBeGreaterThan(0);
+  expect(arjunUsed).toBe(1);
+
+  // The season-2 checks on the final squads.
+  const final = await api<Squads>(page, `/api/leagues/${leagueId}/squads`);
+  expect(final.seasonNo).toBe(2);
+  const owner = new Map<number, number>();
+  for (const f of final.franchises) {
+    expect(f.players.length).toBeGreaterThanOrEqual(18);
+    expect(f.players.length).toBeLessThanOrEqual(25);
+    expect(f.players.filter((p) => p.isOverseas).length).toBeLessThanOrEqual(8);
+    for (const p of f.players) {
+      expect(owner.has(p.playerId), `player ${p.playerId} on two teams`).toBe(false);
+      owner.set(p.playerId, f.franchiseId);
+    }
+  }
+  const kavya2 = final.franchises.find((f) => f.franchiseId === 8);
+  for (const p of rr.players as SquadPlayer[])
+    expect(kavya2?.players.find((x) => x.playerId === p.playerId)?.source).toBe('RETAINED');
+  const arjun2 = final.franchises.find((f) => f.franchiseId === arjunId);
+  const rtm = arjun2?.players.filter((p) => p.source === 'RTM') ?? [];
+  expect(rtm).toHaveLength(1);
+  expect(released.has(rtm[0]?.name ?? '')).toBe(true);
+  for (let f = 1; f <= 10; f++)
+    expect(
+      lakhOf((await page.getByTestId(`purse-${f}`).textContent()) ?? ''),
+    ).toBeGreaterThanOrEqual(0);
 });

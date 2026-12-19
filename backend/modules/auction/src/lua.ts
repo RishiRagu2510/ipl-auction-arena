@@ -94,6 +94,12 @@ local function sell(f, price, source)
   redis.call('ZADD', DUE, nextAt, LEAGUE)
   return 'closed'
 end
+-- How long each RTM step lasts: the bid timer unless the auction set its own (development).
+local function rtmMs()
+  local r = num(get('rtmMs'))
+  if r > 0 then return r end
+  return num(get('timerMs'))
+end
 local function rtmDecided(used)
   local u = 'false'
   if used then u = 'true' end
@@ -103,30 +109,30 @@ end
 
 /**
  * ARGV 3..: seasonNo, roomId, timerMs, gapMs, lotsClosed, seed, accelerated round on (1/0), round,
- * main-round unsold lots so far (comma list), released players (comma list of playerId:franchise),
+ * main-round unsold lots so far (comma list), RTM step ms, released players (comma list of playerId:franchise),
  * franchise count, (id, purse, squad, overseas, isBot, players won as a comma list, RTM cards left)...,
  * lot entries...
  */
 export const INIT = `${PRELUDE}
 if redis.call('EXISTS', S) == 1 then return 'exists' end
-for pair in string.gmatch(ARGV[12], '[^,]+') do
+for pair in string.gmatch(ARGV[13], '[^,]+') do
   local pid, f = string.match(pair, '^(%d+):(%d+)$')
   redis.call('HSET', FR, 'rel:' .. pid, f)
 end
-local nFr = tonumber(ARGV[13])
+local nFr = tonumber(ARGV[14])
 for i = 0, nFr - 1 do
-  local b = 14 + i * 7
+  local b = 15 + i * 7
   redis.call('HSET', FR, 'purse:' .. ARGV[b], ARGV[b + 1], 'squad:' .. ARGV[b], ARGV[b + 2], 'os:' .. ARGV[b], ARGV[b + 3],
     'cards:' .. ARGV[b], ARGV[b + 6])
   if ARGV[b + 4] == '1' then redis.call('SADD', BOTS, ARGV[b]) end
   if ARGV[b + 5] ~= '' then redis.call('HSET', WON, ARGV[b], ARGV[b + 5]) end
 end
-local first = 14 + nFr * 7
+local first = 15 + nFr * 7
 for lot in string.gmatch(ARGV[11], '[^,]+') do redis.call('RPUSH', UNSOLD, lot) end
 for i = first, #ARGV do redis.call('RPUSH', LOTS, ARGV[i]) end
 redis.call('HSET', S, 'status', 'RUNNING', 'seasonNo', ARGV[3], 'roomId', ARGV[4], 'timerMs', ARGV[5], 'gapMs', ARGV[6],
   'lot', ARGV[7], 'seed', ARGV[8], 'accel', ARGV[9], 'round', ARGV[10], 'between', '1', 'nextAt', fmt(NOW),
-  'price', '0', 'leader', '0', 'priceSeq', '0', 'stage', '0', 'rtm', '', 'rtmFr', '0')
+  'price', '0', 'leader', '0', 'priceSeq', '0', 'stage', '0', 'rtm', '', 'rtmFr', '0', 'rtmMs', ARGV[12])
 redis.call('HSET', S, 'total', redis.call('LLEN', LOTS))
 redis.call('ZADD', DUE, NOW, LEAGUE)
 return 'started'`;
@@ -240,7 +246,7 @@ if NOW >= deadline then
     local holder = num(redis.call('HGET', FR, 'rel:' .. playerId))
     if holder > 0 and holder ~= leader and num(redis.call('HGET', FR, 'cards:' .. holder)) > 0
       and not refusal(holder, price, minSquad, maxSquad, maxOs, minBase) then
-      local until_ = NOW + timerMs
+      local until_ = NOW + rtmMs()
       redis.call('HSET', S, 'rtm', 'OFFER', 'rtmFr', holder, 'deadline', fmt(until_), 'stage', '0')
       emit('rtm.offered', '{"lotId":"' .. lotId .. '","playerId":' .. playerId .. ',"franchiseId":' .. holder ..
         ',"winnerId":' .. leader .. ',"price":' .. price .. ',"deadline":' .. fmt(until_) .. '}')
@@ -304,7 +310,6 @@ if rtm == '' then return reject('RTM_NOT_ALLOWED') end
 if NOW >= num(get('deadline')) then return reject('LOT_CLOSED') end
 if (redis.call('SISMEMBER', BOTS, f) == 1) ~= byBot then return reject('FORBIDDEN') end
 local holder, leader, price = num(get('rtmFr')), num(get('leader')), num(get('price'))
-local timerMs = num(get('timerMs'))
 if action == 'use' or action == 'pass' then
   if f ~= holder or rtm == 'RAISE' then return reject('RTM_NOT_ALLOWED') end
   if action == 'pass' then
@@ -324,7 +329,7 @@ if action == 'use' or action == 'pass' then
     sell(holder, price, 'RTM')
     return answer('accepted')
   end
-  local until_ = NOW + timerMs
+  local until_ = NOW + rtmMs()
   redis.call('HSET', S, 'rtm', 'RAISE', 'deadline', fmt(until_))
   emit('rtm.claimed', '{"lotId":"' .. lotId .. '","deadline":' .. fmt(until_) .. '}')
   redis.call('ZADD', DUE, until_, LEAGUE)
@@ -343,7 +348,7 @@ if refused then return reject(refused) end
 -- The final raise is the lot's last bid; the holder may match it if it could pay it.
 local canMatch = not refusal(holder, amount, minSquad, maxSquad, maxOs, minBase)
 local until_ = NOW
-if canMatch then until_ = NOW + timerMs end
+if canMatch then until_ = NOW + rtmMs() end
 redis.call('HSET', S, 'price', amount, 'rtm', 'MATCH', 'deadline', fmt(until_))
 local seq = emit('rtm.raised', '{"lotId":"' .. lotId .. '","franchiseId":' .. leader .. ',"amount":' .. amount .. ',"deadline":' .. fmt(until_) .. '}')
 redis.call('HSET', S, 'priceSeq', seq)

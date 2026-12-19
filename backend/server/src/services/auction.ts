@@ -15,7 +15,7 @@ export interface AuctionDeps {
   db: Db;
   engine: AuctionEngine;
   /** Tests only: a faster clock than the league settings allow (5 to 60 s). */
-  timing?: { timerMs: number; gapMs: number };
+  timing?: { timerMs: number; gapMs: number; rtmMs?: number };
 }
 
 async function creatorSettings(db: Db, leagueId: string, userId: string) {
@@ -55,6 +55,8 @@ async function setupFromDb(
     roomId: record.roomId,
     timerMs: timing?.timerMs ?? settings.bidTimerSeconds * 1000,
     gapMs: timing?.gapMs ?? settings.lotGapSeconds * 1000,
+    // Each RTM step has the bid timer (owner decision, 19 Dec 2026); dev may set its own.
+    rtmTimerMs: timing?.rtmMs ?? timing?.timerMs ?? settings.bidTimerSeconds * 1000,
     lotsClosed: lotsClosed === -1 ? record.lots.length : lotsClosed,
     seed: record.seed,
     accelerated: settings.acceleratedRound,

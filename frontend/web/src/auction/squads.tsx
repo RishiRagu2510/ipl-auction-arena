@@ -57,6 +57,12 @@ export function SquadBoards({
                       {f.squadSize} {f.squadSize === 1 ? 'player' : 'players'} · {f.overseas}{' '}
                       overseas
                     </span>
+                    {f.rtmCards ? (
+                      <span className="text-ink-muted" data-testid={`rtm-cards-${f.franchiseId}`}>
+                        {' '}
+                        · {f.rtmCards} RTM {f.rtmCards === 1 ? 'card' : 'cards'}
+                      </span>
+                    ) : null}
                   </span>
                   <span
                     className="font-semibold text-gold-300"
@@ -75,6 +81,8 @@ export function SquadBoards({
                             {p.role}
                             {p.isOverseas ? ' · OS' : ''}
                             {p.source === 'FILL' ? ' · fill' : ''}
+                            {p.source === 'RTM' ? ' · RTM' : ''}
+                            {p.source === 'RETAINED' ? ' · kept' : ''}
                           </span>
                         </span>
                         <span className="text-ink-muted">{formatLakh(p.price)}</span>

@@ -83,7 +83,7 @@ type Purses = Partial<Record<number, number>>;
  * by franchise 2, which has `cards` RTM cards. Every franchise is run by a person unless `bots`.
  */
 async function miniAuction(
-  o: { cards?: number; released?: number; purses?: Purses; bots?: number[] } = {},
+  o: { cards?: number; released?: number; purses?: Purses; bots?: number[]; rtmMs?: number } = {},
 ) {
   const creator = await user();
   const { leagueId } = await createLeague(
@@ -117,6 +117,7 @@ async function miniAuction(
     roomId: record.roomId,
     timerMs: 60_000,
     gapMs: 0,
+    ...(o.rtmMs ? { rtmTimerMs: o.rtmMs } : {}),
     lotsClosed: 0,
     seed: record.seed,
     accelerated: false,
@@ -471,6 +472,16 @@ describe('the RTM steps', () => {
       price: b.price + 55,
     });
     expect(await cardsOf(leagueId, HOLDER)).toBe(2);
+  });
+
+  it('a step lasts the auction’s own RTM time when one is set (development clock)', async () => {
+    const { leagueId } = await miniAuction({ cards: 1, rtmMs: 5000 });
+    await bidOn(leagueId, WINNER);
+    const before = Date.now();
+    expect(await expire(leagueId)).toBe('rtm');
+    const left = Number((await st(leagueId)).deadline) - before;
+    expect(left).toBeGreaterThan(4000);
+    expect(left).toBeLessThan(6500);
   });
 
   it('pausing keeps the step and its time left', async () => {
