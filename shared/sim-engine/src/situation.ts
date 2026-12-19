@@ -40,7 +40,7 @@ export const NO_SITUATION: SituationModel = Object.freeze({
 });
 
 /**
- * The calibrated settings (docs/adr/0042; owner review pending, P4-02). Against the real 2023-2026
+ * The calibrated settings (docs/adr/0042; approved by the owner, P4-02). Against the real 2023-2026
  * totals over 5,000 held-out matches of 2027-pool XIs with Impact substitutes: first innings 187.0
  * runs and 6.32 wickets (real 189.7 and 6.32), all out 8.0% (real 7.7%); second innings all out
  * 13.4% (real 15.1%). Without them (v0): 13.8% and 11.3%.

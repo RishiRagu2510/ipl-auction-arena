@@ -1,6 +1,6 @@
 # ADR 0042: The full simulation engine (Impact Player, Super Over, game situation)
 
-- Status: proposed (the calibration waits for the owner's approval)
+- Status: accepted (the owner approved the calibration as is, 19 December 2026)
 - Date: 19 December 2026
 - Task: P4-02
 
@@ -35,7 +35,7 @@
 - **`scorecardProblems`** checks a finished match against its balls and the laws: fair balls, runs, extras, wickets, balls faced, bowlers' runs and wickets, 4 overs a bowler, no consecutive overs, the innings ended for a reason, the result agrees with the totals, Super Over rules, and no replaced player returns.
 - **Determinism** is kept: every choice comes from the match seed.
 
-## Calibration report (for the owner's approval)
+## Calibration report (approved by the owner as is)
 
 Sides: XIs from the real 2027 pool (4 batters, a keeper, 2 all-rounders, 2 spinners, 2 pace, at most 4 overseas) with 5 substitutes and AI Impact Players, using the approved role ratings. A grid search over the settings (`pnpm --filter @arena/rules-lab calibrate`) used seeds 1-3000. The results below are from seeds the search never saw.
 
