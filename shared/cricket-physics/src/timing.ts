@@ -14,11 +14,15 @@ export interface TimingConfig {
 }
 export type Judgement = 'PERFECT' | 'GOOD' | 'EARLY' | 'LATE' | 'MISSED';
 
-/** The README's planning values. */
+/**
+ * The README's planning values. The late grace is the GOOD window plus the lag allowance (owner
+ * decision, 20 December 2026, after the P6-01 fairness test; docs/adr/0054): with 150 ms it
+ * dropped honest late-side presses above about 160 ms round trip.
+ */
 export const SPIKE_TIMING: TimingConfig = Object.freeze({
   perfectMs: 40,
   goodMs: 100,
-  lateGraceMs: 150,
+  lateGraceMs: 250,
   maxCompensationMs: 150,
 });
 

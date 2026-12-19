@@ -1,7 +1,7 @@
 // The 3D feasibility test (ROADMAP P6-01 "go" conditions; docs/adr/0054), through the real server
 // and its artificial lag. Honest simulated players with human timing errors (the same errors at
-// every round trip, so only the lag differs) must reach the PERFECT window at 150 ms about as
-// often as at 30 ms (within 2 percentage points). A forced disconnect: the ball is left alone,
+// every round trip, so only the lag differs) must reach the PERFECT window at 150 ms (and up to
+// 280 ms) about as often as at 30 ms (within 2 percentage points). A forced disconnect: the ball is left alone,
 // the batter rejoins and play goes on; a bowler gone while picking is covered by the AI.
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -62,7 +62,7 @@ function humanErrors(seed: number, count: number): number[] {
 
 const PLAYERS = 20;
 const DELIVERIES = 25;
-const RTTS = [20, 30, 80, 150, 220, 300];
+const RTTS = [20, 30, 80, 150, 220, 280, 300];
 
 describe('the 3D feasibility test (P6-01)', () => {
   it('fair under lag: PERFECT at 150 ms round trip within 2 points of 30 ms', async () => {
@@ -111,8 +111,10 @@ describe('the 3D feasibility test (P6-01)', () => {
     if (process.env.SPIKE_REPORT)
       writeFileSync(process.env.SPIKE_REPORT, JSON.stringify(runs, null, 2));
     for (const r of runs) expect(r.balls).toBe(PLAYERS * DELIVERIES);
-    // The go condition.
-    expect(Math.abs(at(150).perfect - at(30).perfect)).toBeLessThanOrEqual(0.02);
+    // The go condition, and the README's promise up to 280 ms (with the 250 ms late grace the owner
+    // chose on 20 December 2026).
+    for (const rtt of [150, 220, 280])
+      expect(Math.abs(at(rtt).perfect - at(30).perfect)).toBeLessThanOrEqual(0.02);
     // About 82% of N(0, 30) lies within ±40 ms: the honest player at 30 ms is near that.
     expect(at(30).perfect).toBeGreaterThan(0.7);
   }, 300_000);

@@ -60,6 +60,22 @@
 
 The README says an honest player is judged the same from 0 to 280 ms round trip. With the planning values that only holds up to about 160 ms. A press counts only if its message *arrives* within 150 ms of contact, so at long round trips late-side presses are dropped as MISSED (13.6% at 220 ms, 56.6% at 300 ms). The fix is to drop a press only when even its earliest trusted time (arrival minus the 150 ms cap) is past the GOOD window, i.e. a grace of 100 + 150 = 250 ms. That is proposed to the owner as a README change. The spike keeps the README's values.
 
+## Owner decision (20 December 2026): late grace 250 ms
+
+The finding above was accepted: the late grace is now the GOOD window plus the compensation cap, **250 ms** (`SPIKE_TIMING.lateGraceMs`; README updated). Rerun of the fairness test:
+
+| Round trip | PERFECT | GOOD | MISSED |
+|---|---|---|---|
+| 20 ms | 82.6% | 17.4% | 0% |
+| 30 ms | 82.4% | 17.6% | 0% |
+| 80 ms | 82.4% | 17.6% | 0% |
+| 150 ms | 82.2% | 17.8% | 0% |
+| 220 ms | 82.0% | 18.0% | 0% |
+| 280 ms | 82.4% | 17.6% | 0% |
+| 300 ms | 82.0% | 17.6% | 0.4% |
+
+The server test now also requires 220 and 280 ms to be within 2 points of 30 ms. A dishonest client still gains at most the 150 ms cap; it learns nothing new by pressing later, because the ball path is sent before the release anyway.
+
 ## Not decided here
 
 The outcome table is a placeholder (README step 5 replaces it). Field placement, tactics, spectators, save and continue are all for the match center.

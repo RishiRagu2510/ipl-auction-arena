@@ -16,18 +16,18 @@ describe('judgeShot', () => {
       expect(judgeShot(C - 70, C - 70 + rtt / 2, C, SPIKE_TIMING).judgement).toBe('GOOD');
     }
   });
-  it('a late press needs its message to arrive within the grace: with a long trip it is dropped', () => {
-    // 120 ms late: still LATE at 60 ms round trip (arrives at +150), dropped at 80 ms (+160).
-    expect(judgeShot(C + 120, C + 150, C, SPIKE_TIMING).judgement).toBe('LATE');
-    expect(judgeShot(C + 120, C + 160, C, SPIKE_TIMING).judgement).toBe('MISSED');
-    // So at 280 ms (140 ms each way) only presses up to 10 ms late survive: the PERFECT window
-    // narrows on its late side. The fairness harness (P6-01) measures what this does.
-    expect(judgeShot(C + 10, C + 150, C, SPIKE_TIMING).judgement).toBe('PERFECT');
-    expect(judgeShot(C + 30, C + 170, C, SPIKE_TIMING).judgement).toBe('MISSED');
+  it('a late press counts if it arrives within the grace: 250 ms (owner, 20 December 2026)', () => {
+    // The GOOD window (100) plus the lag allowance (150): even at 300 ms round trip (150 each way)
+    // a press at the late edge of GOOD still counts.
+    expect(SPIKE_TIMING.lateGraceMs).toBe(SPIKE_TIMING.goodMs + SPIKE_TIMING.maxCompensationMs);
+    expect(judgeShot(C + 40, C + 40 + 150, C, SPIKE_TIMING).judgement).toBe('PERFECT');
+    expect(judgeShot(C + 100, C + 100 + 150, C, SPIKE_TIMING).judgement).toBe('GOOD');
+    // 120 ms late (LATE) at 280 ms round trip: arrives at +260, dropped.
+    expect(judgeShot(C + 120, C + 260, C, SPIKE_TIMING).judgement).toBe('MISSED');
   });
   it('drops a press that arrives more than the grace after contact', () => {
-    expect(judgeShot(C, C + 151, C, SPIKE_TIMING).judgement).toBe('MISSED');
-    expect(judgeShot(C, C + 150, C, SPIKE_TIMING).judgement).toBe('PERFECT');
+    expect(judgeShot(C, C + 251, C, SPIKE_TIMING).judgement).toBe('MISSED');
+    expect(judgeShot(C + 100, C + 250, C, SPIKE_TIMING).judgement).toBe('GOOD');
   });
   it('gives a client that lies about its stamp at most the cap', () => {
     // Arrives 100 ms late but claims 500 ms earlier: trusted only 150 ms back.
