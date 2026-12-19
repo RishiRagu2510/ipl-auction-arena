@@ -70,12 +70,7 @@ describe('ratings change results', () => {
         rates: RATES,
         model: TEST_MODEL,
       });
-      if (
-        m.result.kind === 'WIN'
-          ? m.result.winner === home.franchiseId
-          : m.result.superOverWinner === home.franchiseId
-      )
-        wins++;
+      if (m.result.kind !== 'NO_RESULT' && m.result.winner === home.franchiseId) wins++;
     }
     expect(wins / 600).toBeGreaterThan(0.75);
   });

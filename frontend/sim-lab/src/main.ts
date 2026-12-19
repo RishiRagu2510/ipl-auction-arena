@@ -144,8 +144,17 @@ function inningsCard(m: MatchResult, i: 0 | 1, xi: PreviewXI): string {
 
 function resultText(m: MatchResult): string {
   const r = m.result;
-  if (r.kind === 'TIE')
-    return `Match tied · ${esc(teamOf(r.superOverWinner).name)} win the Super Over <small>(Super Over is a stub in v0: a seeded coin)</small>`;
+  if (r.kind === 'NO_RESULT') return 'No result';
+  if (r.kind === 'TIE') {
+    const overs = m.superOvers
+      .map((so) =>
+        so.innings
+          .map((i) => `${esc(teamOf(i.franchiseId).name)} ${i.runs}/${i.wickets}`)
+          .join(' v '),
+      )
+      .join('; ');
+    return `Match tied · ${esc(teamOf(r.winner).name)} win the Super Over <small>(${overs})</small>`;
+  }
   const w = esc(teamOf(r.winner).name);
   return r.byRuns !== undefined
     ? `${w} won by ${r.byRuns} run${r.byRuns === 1 ? '' : 's'}`

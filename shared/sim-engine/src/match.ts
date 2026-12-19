@@ -1,23 +1,43 @@
-// Seeded ball-by-ball T20 simulation, v0 (ROADMAP P0-07; docs/adr/0008).
+// Seeded ball-by-ball T20 simulation (ROADMAP P0-07, P4-02; docs/adr/0008, 0042).
 // 20 overs, powerplay 1-6, at most 4 overs per bowler, no bowler twice in a row, wides, no balls
-// with a free hit, byes and leg byes. Impact Player and the Super Over are stubs until P4-02.
+// with a free hit, byes and leg byes; the Impact Player (one swap per side at an allowed moment,
+// at most 4 overseas in the XI); Super Overs until there is a winner; game situation (protecting
+// wickets, accelerating, chasing). The same input and seed always give the same match.
 import { APPROVED_MODEL, adjustedWeight, type RatingModel } from './model';
 import { type SeededRandom, seededRandom } from './random';
 import { type BaseRates, type PhaseTable, phaseOfOver, phaseTables, type Weighted } from './rates';
+import { GAME_SITUATION, intent, type SituationModel, situationWeight } from './situation';
 
 export interface Player {
   playerId: number;
   /** 0 to 99; 50 is league average. */
   bat: number;
   bowl: number;
+  /** Counts towards the 4 overseas players an XI may field. */
+  isOverseas?: boolean;
+}
+
+/**
+ * One Impact Player swap: `in` (a named substitute) replaces `out` (in the XI) at the innings
+ * break or at the start of an over (start of an innings, an over end). The replaced player cannot
+ * return; the substitute may bat anywhere and bowl a full 4 overs.
+ */
+export interface ImpactPlan {
+  in: number;
+  out: number;
+  at: 'INNINGS_BREAK' | { innings: 1 | 2; over: number };
 }
 
 export interface TeamSheet {
   franchiseId: number;
   /** The XI in batting order. */
   battingOrder: Player[];
-  /** Player ids from the XI who may bowl; at least 5, so 20 overs can always be bowled. */
+  /** Who may bowl: XI players (at least 5, so 20 overs can always be bowled) and substitutes. */
   bowlers: number[];
+  /** Up to 5 named Impact substitutes. */
+  substitutes?: Player[];
+  /** AUTO (AI cover; owner decision 19 Dec 2026): a swap at the innings break. Default AUTO with substitutes. */
+  impact?: 'AUTO' | 'NONE' | ImpactPlan;
 }
 
 export type DeliveryKind = 'LEGAL' | 'WIDE' | 'NOBALL';
@@ -67,15 +87,36 @@ export interface InningsResult {
   fallOfWickets: Array<{ wicket: number; runs: number; legalBalls: number; playerOut: number }>;
 }
 
+export interface ImpactSwap {
+  franchiseId: number;
+  in: number;
+  out: number;
+  /** When: before this over (0-based) of this innings; the innings break is innings 2, over 0. */
+  innings: 1 | 2;
+  over: number;
+}
+
+/** One Super Over: two innings of at most 6 fair balls or 2 wickets. Not part of any statistic. */
+export interface SuperOverResult {
+  innings: [InningsResult, InningsResult];
+  events: BallEvent[];
+}
+
 export type Result =
   | { kind: 'WIN'; winner: number; byRuns?: number; byWickets?: number }
-  | { kind: 'TIE'; superOverWinner: number; superOver: 'STUB' };
+  /** Tied: decided by Super Overs (superOverWinner = winner, kept for older readers). */
+  | { kind: 'TIE'; winner: number; superOverWinner: number }
+  /** Abandoned by the server (owner decision: simulated matches always finish). */
+  | { kind: 'NO_RESULT' };
 
 export interface MatchResult {
   seed: number;
   toss: { winner: number; choseTo: 'BAT' | 'BOWL' };
   innings: [InningsResult, InningsResult];
+  /** The main match's balls (Super Overs are in superOvers). */
   events: BallEvent[];
+  impact: ImpactSwap[];
+  superOvers: SuperOverResult[];
   result: Result;
 }
 
@@ -85,12 +126,16 @@ export interface MatchInput {
   away: TeamSheet;
   rates: BaseRates;
   model?: RatingModel;
+  /** Game situation; GAME_SITUATION by default, NO_SITUATION for the v0 engine. */
+  situation?: SituationModel;
 }
 
 const OVERS = 20;
 const BALLS_PER_OVER = 6;
 const MAX_OVERS_PER_BOWLER = 4;
 const MIN_BOWLERS = 5;
+const MAX_OVERSEAS = 4;
+const MAX_SUBSTITUTES = 5;
 // Dismissals credited to the bowler (Laws of Cricket); run outs are not.
 const BOWLER_KINDS = new Set([
   'bowled',
@@ -112,24 +157,78 @@ function pick<T>(rng: SeededRandom, items: ReadonlyArray<Weighted<T>>): T {
 }
 
 const isRating = (n: number) => Number.isInteger(n) && n >= 0 && n <= 99;
+const overseasIn = (ps: readonly Player[]) => ps.filter((p) => p.isOverseas).length;
 
 function checkSheet(t: TeamSheet): void {
   const ids = t.battingOrder.map((p) => p.playerId);
   if (ids.length !== 11 || new Set(ids).size !== 11)
     throw new RangeError('a team sheet needs 11 different players');
-  for (const p of t.battingOrder) {
+  const subs = t.substitutes ?? [];
+  if (subs.length > MAX_SUBSTITUTES)
+    throw new RangeError(`at most ${MAX_SUBSTITUTES} Impact substitutes`);
+  const all = [...t.battingOrder, ...subs];
+  if (new Set(all.map((p) => p.playerId)).size !== all.length)
+    throw new RangeError('a substitute cannot also be in the XI, or named twice');
+  for (const p of all) {
     if (!isRating(p.bat) || !isRating(p.bowl))
       throw new RangeError(`player ${p.playerId}: ratings must be 0 to 99`);
   }
-  if (new Set(t.bowlers).size !== t.bowlers.length || t.bowlers.length < MIN_BOWLERS) {
-    throw new RangeError(`a team sheet needs at least ${MIN_BOWLERS} different bowlers`);
+  if (overseasIn(t.battingOrder) > MAX_OVERSEAS)
+    throw new RangeError(`at most ${MAX_OVERSEAS} overseas players in the XI`);
+  if (new Set(t.bowlers).size !== t.bowlers.length) throw new RangeError('a bowler is named twice');
+  if (t.bowlers.filter((id) => ids.includes(id)).length < MIN_BOWLERS)
+    throw new RangeError(`a team sheet needs at least ${MIN_BOWLERS} different bowlers in the XI`);
+  const allIds = new Set(all.map((p) => p.playerId));
+  if (t.bowlers.some((id) => !allIds.has(id)))
+    throw new RangeError('every bowler must be in the XI or a substitute');
+  const plan = t.impact;
+  if (plan && typeof plan === 'object') {
+    if (!subs.some((p) => p.playerId === plan.in))
+      throw new RangeError('the Impact Player must be a named substitute');
+    if (!ids.includes(plan.out)) throw new RangeError('the replaced player must be in the XI');
+    if (
+      typeof plan.at === 'object' &&
+      (!Number.isInteger(plan.at.over) || plan.at.over < 0 || plan.at.over >= OVERS)
+    )
+      throw new RangeError('an Impact swap comes before an over from 1 to 20');
   }
-  if (t.bowlers.some((id) => !ids.includes(id)))
-    throw new RangeError('every bowler must be in the XI');
 }
 
+/** A side as the match goes on: the XI can change once (the Impact Player). */
+interface Side {
+  sheet: TeamSheet;
+  players: Map<number, Player>;
+  /** Batting order (ids); a substitute is added, a replaced player who has not batted taken out. */
+  order: number[];
+  /** Who may bowl now. */
+  bowlers: Set<number>;
+  startingOverseas: number;
+  swapped: ImpactSwap | null;
+}
+
+function sideOf(sheet: TeamSheet): Side {
+  return {
+    sheet,
+    players: new Map(
+      [...sheet.battingOrder, ...(sheet.substitutes ?? [])].map((p) => [p.playerId, p]),
+    ),
+    order: sheet.battingOrder.map((p) => p.playerId),
+    bowlers: new Set(
+      sheet.bowlers.filter((id) => sheet.battingOrder.some((p) => p.playerId === id)),
+    ),
+    startingOverseas: overseasIn(sheet.battingOrder),
+    swapped: null,
+  };
+}
+
+/** The XI now. */
+const xiOf = (s: Side): number[] => {
+  const ids = s.sheet.battingOrder.map((p) => p.playerId).filter((id) => id !== s.swapped?.out);
+  return s.swapped ? [...ids, s.swapped.in] : ids;
+};
+
 /** Can `n` more overs be bowled with these caps, the first not by `last`? (Most-overs-left first is optimal.) */
-function feasible(caps: Map<number, number>, n: number, last: number): boolean {
+function feasible(caps: Map<number, number>, n: number, last: number | undefined): boolean {
   const left = new Map(caps);
   let prev = last;
   for (let i = 0; i < n; i++) {
@@ -146,47 +245,175 @@ function feasible(caps: Map<number, number>, n: number, last: number): boolean {
   return true;
 }
 
-/** v0 captain: the best bowler by rating who is allowed and keeps the remaining overs possible. */
+const capsOf = (bowlers: Iterable<number>, oversBy: Map<number, number>) =>
+  new Map([...bowlers].map((id) => [id, MAX_OVERS_PER_BOWLER - (oversBy.get(id) ?? 0)]));
+
+/** The captain: the best bowler by rating who is allowed and keeps the remaining overs possible. */
 function chooseBowler(
-  field: TeamSheet,
+  field: Side,
   oversBy: Map<number, number>,
   last: number | undefined,
   oversLeft: number,
 ): number {
-  const rating = new Map(field.battingOrder.map((p) => [p.playerId, p.bowl]));
-  const caps = new Map(
-    field.bowlers.map((id) => [id, MAX_OVERS_PER_BOWLER - (oversBy.get(id) ?? 0)]),
-  );
-  const candidates = field.bowlers
+  const caps = capsOf(field.bowlers, oversBy);
+  const candidates = [...field.bowlers]
     .filter((id) => id !== last && (caps.get(id) ?? 0) > 0)
-    .sort((a, b) => (rating.get(b) ?? 0) - (rating.get(a) ?? 0) || a - b);
+    .sort((a, b) => (field.players.get(b)?.bowl ?? 0) - (field.players.get(a)?.bowl ?? 0) || a - b);
   for (const id of candidates) {
     const after = new Map(caps).set(id, (caps.get(id) ?? 0) - 1);
     if (feasible(after, oversLeft - 1, id)) return id;
   }
-  throw new Error('no bowler can bowl this over'); // cannot happen with 5 or more bowlers
+  throw new Error('no bowler can bowl this over'); // cannot happen: swaps keep the overs possible
+}
+
+/**
+ * Makes a swap if the rules allow it; returns why not otherwise. `batted`: players who have come
+ * in this innings (a batter at the crease cannot be replaced); `oversBy` and `oversLeft` keep the
+ * remaining overs possible when the side is fielding.
+ */
+function trySwap(
+  side: Side,
+  inId: number,
+  outId: number,
+  when: { innings: 1 | 2; over: number },
+  ctx: {
+    atCrease: number[];
+    batted: Set<number>;
+    fielding: { oversBy: Map<number, number>; oversLeft: number; last: number | undefined } | null;
+  },
+  placeByRating = false,
+): string | null {
+  if (side.swapped) return 'the Impact Player is used already';
+  const sub = side.sheet.substitutes?.find((p) => p.playerId === inId);
+  if (!sub) return 'not a named substitute';
+  const xi = xiOf(side);
+  if (!xi.includes(outId)) return 'not in the XI';
+  if (ctx.atCrease.includes(outId)) return 'a batter at the crease cannot be replaced';
+  if (sub.isOverseas) {
+    if (side.startingOverseas > 3)
+      return 'an overseas substitute needs 3 or fewer overseas in the starting XI';
+    const out = side.players.get(outId);
+    if (
+      overseasIn(xi.map((id) => side.players.get(id) as Player)) - (out?.isOverseas ? 1 : 0) + 1 >
+      MAX_OVERSEAS
+    )
+      return 'at most 4 overseas players in the XI';
+  }
+  const bowlers = new Set(side.bowlers);
+  bowlers.delete(outId);
+  if (side.sheet.bowlers.includes(inId)) bowlers.add(inId);
+  if (ctx.fielding) {
+    const caps = capsOf(bowlers, ctx.fielding.oversBy);
+    if (!feasible(caps, ctx.fielding.oversLeft, ctx.fielding.last))
+      return 'the remaining overs could not be bowled';
+  }
+  // The batting order: the substitute takes the replaced player's place if he has not batted;
+  // otherwise he goes in after everyone else. AUTO places him by batting rating among those still to bat.
+  const pos = side.order.indexOf(outId);
+  let order = side.order.filter((id) => id !== outId);
+  if (ctx.batted.has(outId)) order = side.order.concat(inId);
+  else if (placeByRating) {
+    const firstWaiting = order.findIndex((id) => !ctx.batted.has(id));
+    let at = order.length;
+    for (let i = Math.max(0, firstWaiting); i < order.length; i++)
+      if ((side.players.get(order[i] as number)?.bat ?? 0) < sub.bat) {
+        at = i;
+        break;
+      }
+    order.splice(at, 0, inId);
+  } else order.splice(pos, 0, inId);
+  side.order = order;
+  side.bowlers = bowlers;
+  side.swapped = { franchiseId: side.sheet.franchiseId, in: inId, out: outId, ...when };
+  return null;
+}
+
+/** AI cover at the innings break (owner decision, 19 Dec 2026). */
+function autoSwap(side: Side, role: 'BOWL' | 'BAT', batted: Set<number>): void {
+  if (side.swapped || (side.sheet.impact ?? 'AUTO') !== 'AUTO') return;
+  const subs = side.sheet.substitutes ?? [];
+  const xi = xiOf(side).map((id) => side.players.get(id) as Player);
+  const when = { innings: 2 as const, over: 0 };
+  if (role === 'BOWL') {
+    // Batted first: a batter of little use with the ball out, the best bowling substitute in.
+    const ins = subs
+      .filter((p) => side.sheet.bowlers.includes(p.playerId))
+      .sort((a, b) => b.bowl - a.bowl || a.playerId - b.playerId);
+    const outs = xi
+      .filter((p) => !side.bowlers.has(p.playerId))
+      .sort((a, b) => a.bowl - b.bowl || b.playerId - a.playerId);
+    for (const i of ins)
+      for (const o of outs)
+        if (
+          i.bowl > o.bowl &&
+          !trySwap(side, i.playerId, o.playerId, when, { atCrease: [], batted, fielding: null })
+        )
+          return;
+  } else {
+    // Chasing: a bowler of little use with the bat out, the best batting substitute in.
+    const ins = [...subs].sort((a, b) => b.bat - a.bat || a.playerId - b.playerId);
+    const outs = xi
+      .filter((p) => side.bowlers.has(p.playerId))
+      .sort((a, b) => a.bat - b.bat || b.playerId - a.playerId);
+    for (const i of ins)
+      for (const o of outs)
+        if (
+          i.bat > o.bat &&
+          !trySwap(
+            side,
+            i.playerId,
+            o.playerId,
+            when,
+            { atCrease: [], batted, fielding: null },
+            true,
+          )
+        )
+          return;
+  }
+}
+
+interface InningsSpec {
+  inningsNo: 1 | 2;
+  overs: number;
+  /** Wickets that end the innings: 10, or 2 in a Super Over. */
+  maxWickets: number;
+  target?: number;
+  /** Super Over: these batters only, this bowler only. */
+  superOver?: { batters: number[]; bowler: number };
 }
 
 function playInnings(
   rng: SeededRandom,
-  inningsNo: 1 | 2,
-  bat: TeamSheet,
-  field: TeamSheet,
+  spec: InningsSpec,
+  bat: Side,
+  field: Side,
   tables: ReturnType<typeof phaseTables>,
   rates: BaseRates,
   model: RatingModel,
-  target?: number,
+  situation: SituationModel,
+  /** Called before each over (main match only): planned Impact swaps. */
+  beforeOver?: (
+    over: number,
+    state: {
+      atCrease: number[];
+      batted: Set<number>;
+      oversBy: Map<number, number>;
+      last: number | undefined;
+    },
+  ) => void,
 ): { result: InningsResult; events: BallEvent[] } {
-  const order = bat.battingOrder;
-  const fielders = new Map(field.battingOrder.map((p) => [p.playerId, p]));
   const batting: BattingLine[] = [];
   const lineOf = new Map<number, BattingLine>();
-  const comeIn = (i: number): number => {
-    const p = order[i] as Player;
-    const line: BattingLine = { playerId: p.playerId, runs: 0, balls: 0, fours: 0, sixes: 0 };
+  const batted = new Set<number>();
+  const order = () => spec.superOver?.batters ?? bat.order;
+  let nextIn = 0;
+  const comeIn = (): number => {
+    const id = order()[nextIn++] as number;
+    const line: BattingLine = { playerId: id, runs: 0, balls: 0, fours: 0, sixes: 0 };
     batting.push(line);
-    lineOf.set(p.playerId, line);
-    return p.playerId;
+    lineOf.set(id, line);
+    batted.add(id);
+    return id;
   };
   const bowling = new Map<number, BowlingLine>();
   const bowlLine = (id: number): BowlingLine => {
@@ -200,32 +427,42 @@ function playInnings(
   const extras = { wides: 0, noballs: 0, byes: 0, legbyes: 0 };
   const fallOfWickets: InningsResult['fallOfWickets'] = [];
   const events: BallEvent[] = [];
-  let striker = comeIn(0);
-  let nonStriker = comeIn(1);
-  let nextIn = 2;
+  let striker = 0;
+  let nonStriker = 0;
   let runs = 0;
   let wickets = 0;
   let legal = 0;
   let freeHit = false;
   let last: number | undefined;
   const oversBy = new Map<number, number>();
-  const batRating = new Map(order.map((p) => [p.playerId, p.bat]));
-  const done = () => wickets === 10 || (target !== undefined && runs >= target);
+  const length = spec.overs * BALLS_PER_OVER;
+  const done = () =>
+    wickets === spec.maxWickets || (spec.target !== undefined && runs >= spec.target);
   const swap = () => {
     [striker, nonStriker] = [nonStriker, striker];
   };
 
-  for (let over = 0; over < OVERS && !done(); over++) {
-    const bowler = chooseBowler(field, oversBy, last, OVERS - over);
+  for (let over = 0; over < spec.overs && !done(); over++) {
+    beforeOver?.(over, {
+      atCrease: over === 0 ? [] : [striker, nonStriker],
+      batted,
+      oversBy,
+      last,
+    });
+    if (over === 0) {
+      striker = comeIn();
+      nonStriker = comeIn();
+    }
+    const bowler = spec.superOver?.bowler ?? chooseBowler(field, oversBy, last, spec.overs - over);
     oversBy.set(bowler, (oversBy.get(bowler) ?? 0) + 1);
     last = bowler;
-    const table: PhaseTable = tables[phaseOfOver(over, rates)];
+    const table: PhaseTable = tables[spec.superOver ? 'death' : phaseOfOver(over, rates)];
     const b = bowlLine(bowler);
     let fairInOver = 0;
     while (fairInOver < BALLS_PER_OVER && !done()) {
       const kind = pick(rng, table.deliveryKind);
       const ev: BallEvent = {
-        innings: inningsNo,
+        innings: spec.inningsNo,
         over,
         kind,
         batter: striker,
@@ -263,14 +500,28 @@ function playInnings(
         fairInOver++;
         b.legalBalls++;
         line.balls++;
-        const bowlerRating = fielders.get(bowler)?.bowl ?? 50;
-        const batterRating = batRating.get(striker) ?? 50;
+        const bowlerRating = field.players.get(bowler)?.bowl ?? 50;
+        const batterRating = bat.players.get(striker)?.bat ?? 50;
+        const want = intent(
+          {
+            wickets,
+            legal: legal - 1,
+            length,
+            need: spec.target !== undefined ? spec.target - runs : null,
+          },
+          situation,
+        );
         const outcomes = table.legalOutcomes.map((o) => ({
           value: o.value,
-          weight: adjustedWeight(o.value, o.weight, batterRating, bowlerRating, model),
+          weight: situationWeight(
+            o.value,
+            adjustedWeight(o.value, o.weight, batterRating, bowlerRating, model),
+            want,
+            situation,
+          ),
         }));
         let key = pick(rng, outcomes);
-        if (key === 'wicket' && freeHit) key = 'bat_0'; // v0: no run outs on a free hit
+        if (key === 'wicket' && freeHit) key = 'bat_0'; // no run outs on a free hit are modelled
         freeHit = false;
         if (key === 'wicket') {
           const how = pick(rng, table.dismissals);
@@ -280,7 +531,7 @@ function playInnings(
           wickets++;
           if (credited) b.wickets++;
           fallOfWickets.push({ wicket: wickets, runs, legalBalls: legal, playerOut: striker });
-          if (wickets < 10) striker = comeIn(nextIn++);
+          if (wickets < spec.maxWickets) striker = comeIn();
         } else {
           const [what, n] = key.split('_') as [string, string];
           const r = Number(n);
@@ -307,7 +558,7 @@ function playInnings(
   }
   return {
     result: {
-      franchiseId: bat.franchiseId,
+      franchiseId: bat.sheet.franchiseId,
       runs,
       wickets,
       legalBalls: legal,
@@ -320,6 +571,86 @@ function playInnings(
   };
 }
 
+/**
+ * Super Overs (README "Super Over"): the side that batted second bats first (in a repeat, the side
+ * that batted second in the previous Super Over); 3 batters and 1 bowler each; a batter dismissed in
+ * a Super Over cannot bat in a later one, and a bowler cannot bowl two in a row. Repeated until
+ * there is a winner.
+ */
+function superOvers(
+  rng: SeededRandom,
+  firstToBat: Side,
+  other: Side,
+  tables: ReturnType<typeof phaseTables>,
+  rates: BaseRates,
+  model: RatingModel,
+  situation: SituationModel,
+): { overs: SuperOverResult[]; winner: number } {
+  const out = new Map<Side, Set<number>>([
+    [firstToBat, new Set()],
+    [other, new Set()],
+  ]);
+  const lastBowler = new Map<Side, number>();
+  const overs: SuperOverResult[] = [];
+  let [a, b] = [firstToBat, other];
+  for (let n = 0; n < 1000; n++) {
+    const picks = (bat: Side, field: Side) => {
+      const batters = xiOf(bat)
+        .filter((id) => !out.get(bat)?.has(id))
+        .sort((x, y) => (bat.players.get(y)?.bat ?? 0) - (bat.players.get(x)?.bat ?? 0) || x - y)
+        .slice(0, 3);
+      const bowler = [...field.bowlers]
+        .filter((id) => id !== lastBowler.get(field))
+        .sort(
+          (x, y) => (field.players.get(y)?.bowl ?? 0) - (field.players.get(x)?.bowl ?? 0) || x - y,
+        )[0];
+      if (batters.length < 2 || bowler === undefined)
+        throw new Error('no Super Over side can be named'); // cannot happen within 1000 Super Overs of 11 players
+      return { batters, bowler };
+    };
+    const pa = picks(a, b);
+    const one = playInnings(
+      rng,
+      { inningsNo: 1, overs: 1, maxWickets: Math.min(2, pa.batters.length - 1), superOver: pa },
+      a,
+      b,
+      tables,
+      rates,
+      model,
+      situation,
+    );
+    const pb = picks(b, a);
+    const two = playInnings(
+      rng,
+      {
+        inningsNo: 2,
+        overs: 1,
+        maxWickets: Math.min(2, pb.batters.length - 1),
+        target: one.result.runs + 1,
+        superOver: pb,
+      },
+      b,
+      a,
+      tables,
+      rates,
+      model,
+      situation,
+    );
+    for (const [side, inn] of [
+      [a, one.result],
+      [b, two.result],
+    ] as const)
+      for (const l of inn.batting) if (l.out) out.get(side)?.add(l.playerId);
+    lastBowler.set(b, pa.bowler);
+    lastBowler.set(a, pb.bowler);
+    overs.push({ innings: [one.result, two.result], events: [...one.events, ...two.events] });
+    if (two.result.runs !== one.result.runs)
+      return { overs, winner: (two.result.runs > one.result.runs ? b : a).sheet.franchiseId };
+    [a, b] = [b, a];
+  }
+  throw new Error('no winner after 1000 Super Overs');
+}
+
 /** Plays one match. The same input and seed always give the same match. */
 export function simulateMatch({
   seed,
@@ -327,39 +658,111 @@ export function simulateMatch({
   away,
   rates,
   model = APPROVED_MODEL,
+  situation = GAME_SITUATION,
 }: MatchInput): MatchResult {
   checkSheet(home);
   checkSheet(away);
   if (home.franchiseId === away.franchiseId)
     throw new RangeError('a match needs two different franchises');
-  const homeIds = new Set(home.battingOrder.map((p) => p.playerId));
-  if (away.battingOrder.some((p) => homeIds.has(p.playerId)))
+  const homeIds = new Set(
+    [...home.battingOrder, ...(home.substitutes ?? [])].map((p) => p.playerId),
+  );
+  if ([...away.battingOrder, ...(away.substitutes ?? [])].some((p) => homeIds.has(p.playerId)))
     throw new RangeError('a player cannot play for both sides');
   const tables = phaseTables(rates);
   const rng = seededRandom(seed);
   const tossWinner = rng.nextInt(2) === 0 ? home : away;
   const choseTo = rng.nextInt(2) === 0 ? 'BAT' : 'BOWL';
   const tossLoser = tossWinner === home ? away : home;
-  const [first, second] = choseTo === 'BAT' ? [tossWinner, tossLoser] : [tossLoser, tossWinner];
-  const one = playInnings(rng, 1, first, second, tables, rates, model);
-  const two = playInnings(rng, 2, second, first, tables, rates, model, one.result.runs + 1);
+  const [firstSheet, secondSheet] =
+    choseTo === 'BAT' ? [tossWinner, tossLoser] : [tossLoser, tossWinner];
+  const first = sideOf(firstSheet);
+  const second = sideOf(secondSheet);
+  const planned = (side: Side, innings: 1 | 2, over: number, isBreak: boolean) => {
+    const p = side.sheet.impact;
+    if (!p || typeof p !== 'object' || side.swapped) return null;
+    if (p.at === 'INNINGS_BREAK') return isBreak ? p : null;
+    return p.at.innings === innings && p.at.over === over ? p : null;
+  };
+  /** Planned swaps for both sides before an over; a swap the rules refuse is an error in the plan. */
+  const hook =
+    (innings: 1 | 2, batSide: Side, fieldSide: Side) =>
+    (
+      over: number,
+      st: {
+        atCrease: number[];
+        batted: Set<number>;
+        oversBy: Map<number, number>;
+        last: number | undefined;
+      },
+    ) => {
+      for (const [side, fielding] of [
+        [batSide, false],
+        [fieldSide, true],
+      ] as const) {
+        const p = planned(side, innings, over, innings === 2 && over === 0);
+        if (!p) continue;
+        const why = trySwap(
+          side,
+          p.in,
+          p.out,
+          { innings, over },
+          {
+            atCrease: fielding ? [] : st.atCrease,
+            batted: fielding ? new Set() : st.batted,
+            fielding: fielding
+              ? { oversBy: st.oversBy, oversLeft: OVERS - over, last: st.last }
+              : null,
+          },
+        );
+        if (why) throw new RangeError(`franchise ${side.sheet.franchiseId}'s Impact swap: ${why}`);
+      }
+    };
+  const one = playInnings(
+    rng,
+    { inningsNo: 1, overs: OVERS, maxWickets: 10 },
+    first,
+    second,
+    tables,
+    rates,
+    model,
+    situation,
+    hook(1, first, second),
+  );
+  // The innings break: AI cover swaps for a side with no plan (owner decision).
+  const battedFirst = new Set(one.result.batting.map((l) => l.playerId));
+  autoSwap(first, 'BOWL', battedFirst);
+  autoSwap(second, 'BAT', new Set());
+  const two = playInnings(
+    rng,
+    { inningsNo: 2, overs: OVERS, maxWickets: 10, target: one.result.runs + 1 },
+    second,
+    first,
+    tables,
+    rates,
+    model,
+    situation,
+    hook(2, second, first),
+  );
   const [r1, r2] = [one.result, two.result];
   let result: Result;
+  let overs: SuperOverResult[] = [];
   if (r2.runs > r1.runs)
-    result = { kind: 'WIN', winner: second.franchiseId, byWickets: 10 - r2.wickets };
+    result = { kind: 'WIN', winner: second.sheet.franchiseId, byWickets: 10 - r2.wickets };
   else if (r2.runs < r1.runs)
-    result = { kind: 'WIN', winner: first.franchiseId, byRuns: r1.runs - r2.runs };
-  else
-    result = {
-      kind: 'TIE',
-      superOverWinner: rng.nextInt(2) === 0 ? first.franchiseId : second.franchiseId,
-      superOver: 'STUB',
-    };
+    result = { kind: 'WIN', winner: first.sheet.franchiseId, byRuns: r1.runs - r2.runs };
+  else {
+    const so = superOvers(rng, second, first, tables, rates, model, situation);
+    overs = so.overs;
+    result = { kind: 'TIE', winner: so.winner, superOverWinner: so.winner };
+  }
   return {
     seed,
     toss: { winner: tossWinner.franchiseId, choseTo },
     innings: [r1, r2],
     events: [...one.events, ...two.events],
+    impact: [first.swapped, second.swapped].filter((s): s is ImpactSwap => s !== null),
+    superOvers: overs,
     result,
   };
 }

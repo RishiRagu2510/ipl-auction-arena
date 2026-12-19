@@ -71,14 +71,19 @@ export function decider(a: StandingRow, b: StandingRow): CutDecider {
   return compareRows(a, b) !== 0 ? 'WICKETS_PER_BALL' : 'LOTS';
 }
 
-const toTableResult = (m: MatchResult, home: number, away: number): TableResult => {
+/**
+ * A simulated match as a points-table result (P4-02 cross-check): only the 20-over innings count
+ * for net run rate, never Super Over balls; a tie counts for the Super Over winner; an abandoned
+ * match is a no result.
+ */
+export const toTableResult = (m: MatchResult, home: number, away: number): TableResult => {
+  if (m.result.kind === 'NO_RESULT') return { home, away, noResult: true };
   const inn = (id: number) => {
     const i = m.innings.find((x) => x.franchiseId === id);
     if (!i) throw new Error('innings missing');
     return { runs: i.runs, balls: i.legalBalls, wickets: i.wickets };
   };
-  const winner = m.result.kind === 'WIN' ? m.result.winner : m.result.superOverWinner;
-  return { home, away, homeBatting: inn(home), awayBatting: inn(away), winner };
+  return { home, away, homeBatting: inn(home), awayBatting: inn(away), winner: m.result.winner };
 };
 
 export function runLeague(
@@ -203,7 +208,8 @@ export function runLeague(
     const seeds: PlayoffSeeds = playoffSeeds(tableA, tableB, mixSeed(seed, seasonNo, 6));
     const winnerOf = (home: number, away: number) => {
       const r = play(home, away).result;
-      return r.kind === 'WIN' ? r.winner : r.superOverWinner;
+      if (r.kind === 'NO_RESULT') throw new Error('a simulated playoff always finishes');
+      return r.winner;
     };
     const stage1 = nextPlayoffs(seeds, {}) as {
       qualifier1: [number, number];
