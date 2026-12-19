@@ -16,23 +16,29 @@ export class IdentityError extends Error {
   }
 }
 
+/** Finishes sign-up (or renames). True when this created the profile: the account just signed up. */
 export async function completeProfile(
   db: SqlClient,
   userId: string,
   req: CompleteProfileRequest,
-): Promise<void> {
+): Promise<boolean> {
   if (req.ageConfirmed !== true) throw new IdentityError('AGE_NOT_CONFIRMED');
   if (req.termsVersion !== TERMS_VERSION) throw new IdentityError('TERMS_NOT_ACCEPTED');
   const state = await accountState(db, userId);
   if (state === 'DELETED' || state === 'UNKNOWN') throw new IdentityError('NOT_FOUND');
   if (state === 'BANNED') throw new IdentityError('BANNED');
-  await db.query(
-    `INSERT INTO identity.user_profiles (user_id, display_name, age_confirmed_at, terms_version, terms_accepted_at)
-     VALUES ($1, $2, now(), $3, now())
+  // The analytics box applies to a new profile only; later changes go through Settings (P2-07).
+  const consent = req.analyticsConsent === true;
+  const { rows } = await db.query<{ inserted: boolean }>(
+    `INSERT INTO identity.user_profiles (user_id, display_name, age_confirmed_at, terms_version, terms_accepted_at,
+                                        analytics_consent_at, analytics_id)
+     VALUES ($1, $2, now(), $3, now(), CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN gen_random_uuid() END)
      ON CONFLICT (user_id) DO UPDATE SET display_name = EXCLUDED.display_name, terms_version = EXCLUDED.terms_version,
-       terms_accepted_at = EXCLUDED.terms_accepted_at`,
-    [userId, req.displayName, req.termsVersion],
+       terms_accepted_at = EXCLUDED.terms_accepted_at
+     RETURNING (xmax = 0) AS inserted`,
+    [userId, req.displayName, req.termsVersion, consent],
   );
+  return rows[0]?.inserted ?? false;
 }
 
 export async function accountState(db: SqlClient, userId: string): Promise<AccountState> {
@@ -101,6 +107,12 @@ export async function deleteIdentity(db: SqlClient, userId: string): Promise<voi
     await db.query('DELETE FROM identity.verifications WHERE identifier LIKE $1', [
       `%${user.email}%`,
     ]);
+  // Usage events go with the account (they are under its pseudonym).
+  await db.query(
+    `DELETE FROM identity.analytics_events
+      WHERE pseudo_user = (SELECT analytics_id::text FROM identity.user_profiles WHERE user_id = $1)`,
+    [userId],
+  );
   for (const table of [
     'sessions',
     'accounts',

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AdminPage } from './admin/page';
+import { SettingsPage } from './pages/settings';
 import './app.css';
 import { LeaguePage } from './pages/league';
 import { LeaguesPage } from './pages/leagues';
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
           { path: 'league/:leagueId', element: <LeaguePage /> },
           { path: 'league/:leagueId/room', element: <RoomPage /> },
           { path: 'admin', element: <AdminPage /> },
+          { path: 'settings', element: <SettingsPage /> },
         ],
       },
       { path: '*', element: <NotFound /> },

@@ -16,6 +16,7 @@ const TABS = [
   { id: 'players', label: 'Players' },
   { id: 'import', label: 'Import' },
   { id: 'audit', label: 'Audit log' },
+  { id: 'usage', label: 'Usage' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
@@ -74,6 +75,7 @@ export function AdminPage() {
         {tab === 'players' ? <Players /> : null}
         {tab === 'import' ? <Import /> : null}
         {tab === 'audit' ? <Audit /> : null}
+        {tab === 'usage' ? <Usage /> : null}
       </section>
     </div>
   );
@@ -548,6 +550,75 @@ function Audit() {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const USAGE_WORDS: Record<string, string> = {
+  SIGNED_UP: 'Signed up',
+  LEAGUE_CREATED: 'League created',
+  LEAGUE_JOINED: 'League joined',
+  SESSION_SCHEDULED: 'Session scheduled',
+  SESSION_STARTED: 'Session started',
+  AUCTION_STARTED: 'Auction started',
+  AUCTION_FINISHED: 'Auction finished',
+  RETENTION_SUBMITTED: 'Retention submitted',
+  MATCH_PLAYED: 'Match played',
+  MATCH_PAUSED: 'Match paused',
+  ERROR: 'Errors',
+};
+
+/** Usage analytics (P2-07): counts per week from accounts that opted in. No person is shown. */
+function Usage() {
+  const q = useQuery({ queryKey: ['admin', 'analytics'], queryFn: api.admin.analytics });
+  if (q.isPending) return <Loading />;
+  if (q.error) return <Alert tone="error">{problemOf(q.error)}</Alert>;
+  const { weeks, consented, accounts } = q.data;
+  const shown = Object.keys(USAGE_WORDS).filter((k) => weeks.some((w) => w.counts[k]));
+  return (
+    <div className="flex flex-col gap-3">
+      <p data-testid="usage-consent">
+        {consented} of {accounts} accounts share usage events. Counts below are only from them;
+        events are kept 12 months.
+      </p>
+      {shown.length === 0 ? (
+        <p className="text-ink-muted">No usage events in the last 12 weeks.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm" data-testid="usage-table">
+            <caption className="sr-only">Usage events per week, the last 12 weeks</caption>
+            <thead className="text-ink-faint">
+              <tr>
+                <th scope="col" className="py-2 pr-3">
+                  Week of
+                </th>
+                {shown.map((k) => (
+                  <th key={k} scope="col" className="py-2 pr-3 text-right">
+                    {USAGE_WORDS[k]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[...weeks].reverse().map((w) => (
+                <tr key={w.weekStart} className="border-t border-night-700">
+                  <th scope="row" className="py-2 pr-3 font-normal whitespace-nowrap">
+                    {new Date(`${w.weekStart}T00:00:00Z`).toLocaleDateString([], {
+                      dateStyle: 'medium',
+                      timeZone: 'UTC',
+                    })}
+                  </th>
+                  {shown.map((k) => (
+                    <td key={k} className="py-2 pr-3 text-right tabular-nums">
+                      {w.counts[k] ?? 0}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

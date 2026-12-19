@@ -1,9 +1,11 @@
 // Typed calls to the server's API (/api). Every reply is checked against the shared contract, so a
 // server that sends something unexpected fails loudly here rather than deep in a screen.
 import {
+  AdminAnalyticsResponse,
   AdminPlayersResponse,
   AdminReportsResponse,
   AdminUsersResponse,
+  AnalyticsConsentResponse,
   ApiError,
   AuditResponse,
   BanRequest,
@@ -90,6 +92,8 @@ export function createApi(o: ApiOptions = {}) {
     completeProfile: (b: z.infer<typeof CompleteProfileRequest>) =>
       call('PUT', '/me/profile', null, CompleteProfileRequest.parse(b)),
     deleteAccount: () => call('DELETE', '/me', null),
+    setAnalyticsConsent: (consent: boolean) =>
+      call('PUT', '/me/analytics-consent', AnalyticsConsentResponse, { consent }),
     myLeagues: () => call('GET', '/me/leagues', MyLeaguesResponse),
     createLeague: (b: z.infer<typeof CreateLeagueRequest>) =>
       call('POST', '/leagues', CreateLeagueResponse, CreateLeagueRequest.parse(b)),
@@ -125,6 +129,7 @@ export function createApi(o: ApiOptions = {}) {
     unmute: (id: string, userId: string) => call('DELETE', `/leagues/${id}/mutes/${userId}`, null),
     admin: {
       reports: () => call('GET', '/admin/reports', AdminReportsResponse),
+      analytics: () => call('GET', '/admin/analytics', AdminAnalyticsResponse),
       hideMessage: (messageId: number) => call('POST', `/admin/reports/${messageId}/hide`, null),
       dismissReports: (messageId: number) =>
         call('POST', `/admin/reports/${messageId}/dismiss`, null),

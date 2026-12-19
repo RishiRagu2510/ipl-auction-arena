@@ -18,6 +18,14 @@ export {
   syncAdmins,
   unbanUser,
 } from './admin';
+export type { AnalyticsSummary } from './analytics';
+export {
+  analyticsConsent,
+  analyticsSummary,
+  purgeOldAnalytics,
+  recordEvent,
+  setAnalyticsConsent,
+} from './analytics';
 export type { Auth, AuthConfig } from './auth';
 export { createAuth, missingSignInSchema } from './auth';
 export type { EmailSender } from './email';

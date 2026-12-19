@@ -132,6 +132,11 @@ describe('the season 2 pool', () => {
     creatorSocket.send('auction.start', {});
     expect((await creatorSocket.nextOf('error')).payload.code).toBe('FORBIDDEN');
 
+    // Both owners opted in to usage analytics (P2-07).
+    for (const c of [l.friend, l.creator])
+      expect((await call('PUT', '/api/me/analytics-consent', c, { consent: true })).status).toBe(
+        200,
+      );
     const kept = (squads[1] ?? []).slice(0, 3).map((p) => p.id);
     expect((await put(l.friend, l.seasonId, kept)).status).toBe(200);
     expect((await put(l.creator, l.seasonId, [])).status).toBe(200);
@@ -143,6 +148,17 @@ describe('the season 2 pool', () => {
     creatorSocket.send('auction.start', {});
     const phase = await l.socket.nextOf('season.phase');
     expect(phase.payload).toMatchObject({ seasonNo: 2, phase: 'AUCTION' });
+    const usage = (
+      await app.db.query<{ event: string; props: object }>(
+        `SELECT event, props FROM identity.analytics_events
+          WHERE event IN ('RETENTION_SUBMITTED', 'AUCTION_STARTED') ORDER BY id`,
+      )
+    ).rows;
+    expect(usage).toEqual([
+      { event: 'RETENTION_SUBMITTED', props: { seasonNo: 2, kept: 3 } },
+      { event: 'RETENTION_SUBMITTED', props: { seasonNo: 2, kept: 0 } },
+      { event: 'AUCTION_STARTED', props: { seasonNo: 2, kind: 'MINI' } },
+    ]);
 
     const lots = (
       await app.db.query<{ player_id: string }>(

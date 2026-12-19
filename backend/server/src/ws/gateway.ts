@@ -6,13 +6,14 @@ import { randomUUID } from 'node:crypto';
 import type { AuctionEngine } from '@arena/auction';
 import { ClientCommand, type ErrorCode, PROTOCOL_VERSION } from '@arena/contracts';
 import type { Auth } from '@arena/identity';
-import { leagueName, memberFranchise, touchMember } from '@arena/league';
+import { auctionSettings, leagueName, memberFranchise, touchMember } from '@arena/league';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/client';
 import { toHeaders } from '../http/auth';
 import { HttpError, replyFor } from '../http/errors';
 import { kickChannel } from '../services/admin';
+import { track as trackUsage } from '../services/analytics';
 import { pauseAuction, resumeAuction, startAuction } from '../services/auction';
 import { ChatService } from '../services/chat';
 import { roomState } from '../services/room-state';
@@ -241,11 +242,19 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
             const started = await startAuction(auction, room.leagueId, room.userId);
             // Everyone sees the phase change at once (the first lot opens after the lot gap).
             const state = started === 'started' ? await roomState(db, room.leagueId) : null;
-            if (state && state.phase === 'AUCTION')
+            if (state && state.phase === 'AUCTION') {
+              await trackUsage(db, room.userId, {
+                event: 'AUCTION_STARTED',
+                props: {
+                  seasonNo: state.seasonNo,
+                  kind: (await auctionSettings(db, room.leagueId))?.kind ?? 'MEGA',
+                },
+              });
               await events.publish(room.leagueId, 'season.phase', {
                 seasonNo: state.seasonNo,
                 phase: 'AUCTION',
               });
+            }
             return;
           }
           if (c.type === 'auction.pause') return pauseAuction(auction, room.leagueId, room.userId);

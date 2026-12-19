@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { type AuctionEngine, soldLots } from '@arena/auction';
 import { franchises, playersById } from '@arena/catalog';
 import {
+  AnalyticsConsentRequest,
+  AnalyticsConsentResponse,
   ChangePasswordRequest,
   ChatHistoryQuery,
   ChatHistoryResponse,
@@ -35,10 +37,12 @@ import {
 import {
   type Auth,
   accountState,
+  analyticsConsent,
   completeProfile,
   displayName,
   displayNames,
   isAdmin,
+  setAnalyticsConsent,
   TERMS_VERSION,
 } from '@arena/identity';
 import {
@@ -67,6 +71,7 @@ import type { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
+import { track } from '../services/analytics';
 import { withNames } from '../services/chat';
 import { retentionView, submitPicks } from '../services/retention';
 import { endSeasonEarly, nextSeason } from '../services/seasons';
@@ -180,6 +185,7 @@ export function apiRoutes(
         state,
         termsVersion: TERMS_VERSION,
         isAdmin: await isAdmin(db, admins, userId),
+        analyticsConsent: await analyticsConsent(db, userId),
       };
     },
   );
@@ -196,8 +202,25 @@ export function apiRoutes(
     },
     async (req, reply) => {
       const { userId } = await signedIn(auth, req);
-      await completeProfile(db, userId, req.body);
+      if (await completeProfile(db, userId, req.body))
+        await track(db, userId, { event: 'SIGNED_UP', props: {} }, req.log);
       return reply.status(204).send(null);
+    },
+  );
+
+  app.put(
+    '/me/analytics-consent',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Give or withdraw consent for usage analytics (withdrawing deletes past events)',
+        body: AnalyticsConsentRequest,
+        response: { 200: AnalyticsConsentResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      return { analyticsConsent: await setAnalyticsConsent(db, userId, req.body.consent) };
     },
   );
 
@@ -245,7 +268,9 @@ export function apiRoutes(
     },
     async (req, reply) => {
       const userId = await player(auth, db, req);
-      return reply.status(201).send(await createLeague(league, userId, req.body));
+      const made = await createLeague(league, userId, req.body);
+      await track(db, userId, { event: 'LEAGUE_CREATED', props: {} }, req.log);
+      return reply.status(201).send(made);
     },
   );
 
@@ -263,6 +288,7 @@ export function apiRoutes(
       const userId = await player(auth, db, req);
       const joined = await joinLeague(league, userId, req.ip, req.body);
       await engine.handover(joined.leagueId, joined.franchiseId, 'human');
+      await track(db, userId, { event: 'LEAGUE_JOINED', props: {} }, req.log);
       return joined;
     },
   );

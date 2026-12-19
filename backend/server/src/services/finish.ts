@@ -10,6 +10,7 @@ import { playersById, ratingsVersion, reservePlayers, roleRatings } from '@arena
 import {
   completeAuctionSeason,
   holdSeason,
+  humanOwners,
   roomRoster,
   seasonById,
   writeContracts,
@@ -17,6 +18,7 @@ import {
 import { AUCTION_DEFAULTS, type FillPlayer, fillSquads } from '@arena/rules';
 import type { Db } from '../db/client';
 import type { RoomEvents } from '../ws/room-events';
+import { track } from './analytics';
 
 export interface FinishDeps {
   db: Db;
@@ -155,6 +157,12 @@ export async function finishAuction(
     phase: 'LEAGUE_STAGE',
   });
   await engine.clear(season.leagueId);
+  // Every owner who took part (bots have no account).
+  const owners = await humanOwners(db, season.leagueId);
+  await track(db, [...owners.values()], {
+    event: 'AUCTION_FINISHED',
+    props: { seasonNo: season.seasonNo },
+  });
   return 'finished';
 }
 

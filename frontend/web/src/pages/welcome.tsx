@@ -19,6 +19,8 @@ export function WelcomePage() {
   const [name, setName] = useState('');
   const [adult, setAdult] = useState(false);
   const [terms, setTerms] = useState(false);
+  // Usage analytics: opt-in, so the box starts unticked (README; P2-07).
+  const [usage, setUsage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,6 +41,7 @@ export function WelcomePage() {
         displayName: name.trim(),
         ageConfirmed: adult,
         termsVersion: config.data?.termsVersion ?? '',
+        analyticsConsent: usage,
       });
       await qc.invalidateQueries({ queryKey: ['me'] });
       navigate(next, { replace: true });
@@ -82,6 +85,19 @@ export function WelcomePage() {
                   privacy policy
                 </Link>
                 .
+              </>
+            }
+          />
+          <Checkbox
+            checked={usage}
+            onChange={(e) => setUsage(e.target.checked)}
+            data-testid="analytics-consent"
+            label={
+              <>
+                Optional: help improve the game by sharing usage events, such as "league joined",
+                under a code instead of your name. Never your IP address, chats or passwords. Kept
+                12 months. You can change this any time in{' '}
+                <span className="font-semibold">Settings</span>.
               </>
             }
           />

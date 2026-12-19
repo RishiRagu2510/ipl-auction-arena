@@ -48,8 +48,13 @@ export async function signedIn(
 ): Promise<{ userId: string; email: string }> {
   const session = await auth.api.getSession({ headers: toHeaders(req) });
   if (!session) throw new HttpError('NOT_SIGNED_IN');
+  signedInUsers.set(req, session.user.id);
   return { userId: session.user.id, email: session.user.email };
 }
+
+/** Who made this request, once signedIn has checked it (for the ERROR usage event, P2-07). */
+const signedInUsers = new WeakMap<FastifyRequest, string>();
+export const userOf = (req: FastifyRequest): string | undefined => signedInUsers.get(req);
 
 /** A signed-in user who finished sign-up (18+, terms) and is not banned. */
 export async function player(auth: Auth, db: Db, req: FastifyRequest): Promise<string> {

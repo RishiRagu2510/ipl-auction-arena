@@ -25,8 +25,8 @@ export async function codeFor(email: string, after = 0): Promise<string> {
   throw new Error(`no code for ${email}`);
 }
 
-/** Signs up a new person; checks that the 18+ box is required. */
-export async function signUp(page: Page, email: string, name: string) {
+/** Signs up a new person; checks that the 18+ box is required. analytics: tick the opt-in box. */
+export async function signUp(page: Page, email: string, name: string, analytics = false) {
   await page.goto('/');
   await expect(page).toHaveURL(/\/sign-in/);
   await page.getByLabel('Email').fill(email);
@@ -39,6 +39,9 @@ export async function signUp(page: Page, email: string, name: string) {
   await page.getByRole('button', { name: 'Start playing' }).click();
   await expect(page.getByRole('alert')).toContainText('18 or older');
   await page.getByLabel('I am 18 or older.').check();
+  // Usage analytics are opt-in: the box starts unticked (P2-07).
+  await expect(page.getByTestId('analytics-consent')).not.toBeChecked();
+  if (analytics) await page.getByTestId('analytics-consent').check();
   await page.getByRole('button', { name: 'Start playing' }).click();
   await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
 }

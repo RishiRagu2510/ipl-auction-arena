@@ -15,7 +15,7 @@ import {
   SeasonPhase,
   Uuid,
 } from './common';
-import { ApiError } from './errors';
+import { ApiError, ErrorCode } from './errors';
 
 /** At least 8 characters (docs/adr/0014). Stored hashed, never logged. */
 export const RoomPassword = z.string().min(8).max(128);
@@ -150,6 +150,60 @@ export const MeResponse = z.strictObject({
   termsVersion: z.string(),
   /** On the admin allow-list (ADMIN_EMAILS): the app shows the Admin link. */
   isAdmin: z.boolean(),
+  /** Usage analytics: opt-in, off by default (P2-07). */
+  analyticsConsent: z.boolean(),
+});
+
+/**
+ * Usage analytics (README "Usage analytics"; P2-07; docs/adr/0035): the fixed event list. Events
+ * are stored only for accounts that opted in, under a random pseudonym, with these props only.
+ */
+export const AnalyticsEvent = z.discriminatedUnion('event', [
+  z.strictObject({ event: z.literal('SIGNED_UP'), props: z.strictObject({}) }),
+  z.strictObject({ event: z.literal('LEAGUE_CREATED'), props: z.strictObject({}) }),
+  z.strictObject({ event: z.literal('LEAGUE_JOINED'), props: z.strictObject({}) }),
+  z.strictObject({ event: z.literal('SESSION_SCHEDULED'), props: z.strictObject({}) }),
+  z.strictObject({ event: z.literal('SESSION_STARTED'), props: z.strictObject({}) }),
+  z.strictObject({
+    event: z.literal('AUCTION_STARTED'),
+    props: z.strictObject({ seasonNo: SeasonNo, kind: z.enum(['MEGA', 'MINI']) }),
+  }),
+  z.strictObject({
+    event: z.literal('AUCTION_FINISHED'),
+    props: z.strictObject({ seasonNo: SeasonNo }),
+  }),
+  z.strictObject({
+    event: z.literal('RETENTION_SUBMITTED'),
+    props: z.strictObject({ seasonNo: SeasonNo, kept: z.int().min(0).max(6) }),
+  }),
+  z.strictObject({
+    event: z.literal('MATCH_PLAYED'),
+    props: z.strictObject({ mode: z.enum(['SIMULATED', '3D']) }),
+  }),
+  z.strictObject({ event: z.literal('MATCH_PAUSED'), props: z.strictObject({}) }),
+  // A request that failed on our side: the error code and the route pattern, never its values.
+  z.strictObject({
+    event: z.literal('ERROR'),
+    props: z.strictObject({ code: ErrorCode, route: z.string().max(100) }),
+  }),
+]);
+export const ANALYTICS_EVENTS = AnalyticsEvent.options.map((o) => o.shape.event.value);
+
+/** PUT /api/me/analytics-consent: give (true) or withdraw (false; deletes past events). */
+export const AnalyticsConsentRequest = z.strictObject({ consent: z.boolean() });
+export const AnalyticsConsentResponse = z.strictObject({ analyticsConsent: z.boolean() });
+
+/** GET /api/admin/analytics: counts only, never a person (owner decision, 19 Dec 2026). */
+export const AdminAnalyticsResponse = z.strictObject({
+  consented: z.int().nonnegative(),
+  accounts: z.int().nonnegative(),
+  /** The last 12 weeks, oldest first; weeks start on Monday (UTC). */
+  weeks: z.array(
+    z.strictObject({
+      weekStart: z.iso.date(),
+      counts: z.record(z.string(), z.int().nonnegative()),
+    }),
+  ),
 });
 
 /** Completing sign-up (P1-03): the 18+ box and the terms version shown to the person. */
@@ -157,6 +211,8 @@ export const CompleteProfileRequest = z.strictObject({
   displayName: z.string().trim().min(1).max(60),
   ageConfirmed: z.boolean(),
   termsVersion: z.string().min(1).max(20),
+  /** The unticked analytics box at sign-up (P2-07); absent = no. */
+  analyticsConsent: z.boolean().optional(),
 });
 
 /** GET /api/leagues/:id/chat: the latest messages, oldest first (P1-13). */
@@ -326,6 +382,9 @@ export type ErrorResponse = z.infer<typeof ErrorResponse>;
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
 export type RotateRoomCodeResponse = z.infer<typeof RotateRoomCodeResponse>;
 export type MeResponse = z.infer<typeof MeResponse>;
+export type AnalyticsEvent = z.infer<typeof AnalyticsEvent>;
+export type AnalyticsConsentRequest = z.infer<typeof AnalyticsConsentRequest>;
+export type AdminAnalyticsResponse = z.infer<typeof AdminAnalyticsResponse>;
 export type SeatResponse = z.infer<typeof SeatResponse>;
 export type PublicConfigResponse = z.infer<typeof PublicConfigResponse>;
 export type FranchisesResponse = z.infer<typeof FranchisesResponse>;

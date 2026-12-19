@@ -3,6 +3,7 @@
 // read, so a non-admin gets 403 whatever they send. Every change writes an audit row.
 import { findPlayers, planImport, saveImport } from '@arena/catalog';
 import {
+  AdminAnalyticsResponse,
   AdminPlayersResponse,
   AdminReportsResponse,
   AdminSearchQuery,
@@ -15,7 +16,15 @@ import {
   RenamePlayerRequest,
   Uuid,
 } from '@arena/contracts';
-import { type Auth, audit, auditLog, displayNames, findUsers, requireAdmin } from '@arena/identity';
+import {
+  type Auth,
+  analyticsSummary,
+  audit,
+  auditLog,
+  displayNames,
+  findUsers,
+  requireAdmin,
+} from '@arena/identity';
 import { openReports } from '@arena/league';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -60,6 +69,19 @@ export function adminRoutes(api: FastifyInstance, deps: AdminDeps & { auth: Auth
     (req as WithAdmin)[ADMIN] = s.user.id;
   });
   const app = api.withTypeProvider<ZodTypeProvider>();
+
+  // Usage analytics (P2-07): counts only, never a person (owner decision, 19 Dec 2026).
+  app.get(
+    '/analytics',
+    {
+      schema: {
+        tags,
+        summary: 'Usage events per week (last 12 weeks) and how many accounts opted in',
+        response: { 200: AdminAnalyticsResponse, ...errors },
+      },
+    },
+    async () => analyticsSummary(db, 12),
+  );
 
   app.get(
     '/reports',

@@ -113,6 +113,13 @@ const until = async (check: () => Promise<boolean>, ms: number) => {
 describe('a whole auction to the league stage (P1-10 "done when")', () => {
   it('ten legal squads whose contracts match the ledger exactly; the season moves on', async () => {
     const human = await user();
+    // The owner opted in to usage analytics (P2-07): the finish records AUCTION_FINISHED for them.
+    await db.query(
+      `INSERT INTO identity.user_profiles (user_id, display_name, age_confirmed_at, terms_version, terms_accepted_at,
+                                          analytics_consent_at, analytics_id)
+       VALUES ($1, 'Finisher', now(), '0.1', now(), now(), gen_random_uuid())`,
+      [human],
+    );
     const { leagueId } = await createLeague({ db, attempts: noAttempts }, human, {
       name: 'Finish line',
       password: 'room password',
@@ -202,6 +209,12 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
       ][]
     ).map(([, f]) => JSON.parse(f[1] as string).type);
     expect(tail[0]).toBe('season.phase');
+    const usage = await db.query<{ event: string; props: object }>(
+      `SELECT e.event, e.props FROM identity.analytics_events e
+         JOIN identity.user_profiles p ON p.analytics_id::text = e.pseudo_user WHERE p.user_id = $1`,
+      [human],
+    );
+    expect(usage.rows).toEqual([{ event: 'AUCTION_FINISHED', props: { seasonNo: 1 } }]);
 
     // Finishing again changes nothing.
     expect(

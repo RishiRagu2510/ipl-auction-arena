@@ -25,11 +25,12 @@ import { authConfigFromEnv } from './config/auth';
 import { devSpeed, type ServerSettings } from './config/env';
 import { type Db, openDb } from './db/client';
 import { adminRoutes } from './http/admin';
-import { mountAuth } from './http/auth';
+import { mountAuth, userOf } from './http/auth';
 import { replyFor, toReply } from './http/errors';
 import { apiRoutes } from './http/routes';
 import { appHandlers } from './jobs/handlers';
 import { createQueues, type Handlers, openBoss, startWorkers } from './jobs/queues';
+import { track } from './services/analytics';
 import { openValkey, type ValkeyClient } from './valkey/client';
 import { valkeyJoinAttempts } from './valkey/join-attempts';
 import { type Gateway, mountGateway } from './ws/gateway';
@@ -130,9 +131,22 @@ export async function startServer(
     const known = toReply(e);
     if (known) return reply.status(known.status).send(known.body);
     req.log.error(e);
+    // A failure on our side: a usage event for a signed-in account that opted in (code and route
+    // pattern only, P2-07).
+    const userId = userOf(req);
+    if (userId)
+      void track(
+        db,
+        userId,
+        {
+          event: 'ERROR',
+          props: { code: 'INTERNAL_ERROR', route: req.routeOptions.url ?? 'unknown' },
+        },
+        req.log,
+      );
     return reply
       .status(500)
-      .send({ error: { code: 'NOT_FOUND', message: 'Something went wrong on our side.' } });
+      .send({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong on our side.' } });
   });
 
   let stopping = false;
@@ -227,6 +241,7 @@ export async function startServer(
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
     await boss.schedule('auction.retry-held', '41 * * * *'); // every hour
     await boss.schedule('chat.purge', '23 3 * * *'); // daily: chat is kept 30 days
+    await boss.schedule('analytics.purge', '37 3 * * *'); // daily: usage events are kept 12 months
     await boss.schedule('retention.sweep', '* * * * *'); // every minute: no window outlives its deadline
   }
 

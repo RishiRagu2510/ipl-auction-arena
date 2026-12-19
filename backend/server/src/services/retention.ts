@@ -33,6 +33,7 @@ import {
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import type { RoomEvents } from '../ws/room-events';
+import { track } from './analytics';
 import { roomState } from './room-state';
 
 export interface RetentionDeps {
@@ -161,6 +162,10 @@ export async function submitPicks(
     return { s, cost: check.cost, owners, everyone: owners >= humans.size };
   });
   await d.events.publish(result.s.leagueId, 'retention.submitted', { count: result.owners });
+  await track(d.db, userId, {
+    event: 'RETENTION_SUBMITTED',
+    props: { seasonNo: result.s.seasonNo, kept: playerIds.length },
+  });
   if (result.everyone) await closeRetention(d, seasonId);
   return { playerIds, cost: result.cost };
 }

@@ -405,6 +405,7 @@ describe('API documentation', () => {
       '/api/leagues/{id}/squads',
       '/api/legal/{doc}',
       '/api/me',
+      '/api/me/analytics-consent',
       '/api/me/leagues',
       '/api/me/profile',
       '/api/seasons/{id}/retention',

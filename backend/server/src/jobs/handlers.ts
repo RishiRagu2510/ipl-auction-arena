@@ -1,5 +1,6 @@
 // The app's job handlers (worker role).
 import { roomOfSeason } from '@arena/auction';
+import { purgeOldAnalytics } from '@arena/identity';
 import { heldSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
 import { type FinishDeps, finishAuction } from '../services/finish';
@@ -31,6 +32,9 @@ export function appHandlers(deps: FinishDeps & { db: Db }): Handlers {
     },
     'chat.purge': async () => {
       await purgeOldChat(db);
+    },
+    'analytics.purge': async () => {
+      await purgeOldAnalytics(db);
     },
     'auction.retry-held': async () => {
       for (const seasonId of await heldSeasons(db)) {

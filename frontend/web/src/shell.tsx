@@ -46,6 +46,9 @@ export function Shell() {
             >
               My leagues
             </Link>
+            <Link to="/settings" className="rounded-lg px-3 py-2 text-ink-muted hover:text-ink">
+              Settings
+            </Link>
             {me.data.isAdmin ? (
               <Link to="/admin" className="rounded-lg px-3 py-2 text-ink-muted hover:text-ink">
                 Admin

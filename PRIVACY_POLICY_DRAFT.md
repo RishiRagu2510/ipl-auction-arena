@@ -45,7 +45,7 @@ When you delete your account we remove your personal data. In other members' lea
 
 ## 6. Consent and your choices
 
-- **Usage analytics** are off unless you say yes, and you can withdraw consent in settings at any time.
+- **Usage analytics** are off unless you say yes (an unticked box when you sign up, or Settings later). You can withdraw consent in Settings at any time; withdrawing also deletes the usage events we hold for you. Deleting your account deletes them too.
 - **Reminders** by email and push can be switched off in settings at any time.
 - If you withdraw consent, we stop the related use. This does not affect what happened before.
 
