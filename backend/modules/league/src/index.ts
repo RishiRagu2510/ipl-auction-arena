@@ -50,6 +50,8 @@ export {
 } from './leagues';
 export type { AttemptRule, JoinAttemptKey, JoinAttempts } from './limits';
 export { JOIN_LIMITS, networkOf } from './limits';
+export type { SeasonRating } from './ratings';
+export { currentRatings, seasonRatings, writeSeasonRatings } from './ratings';
 export type { RetentionSeason, SquadPlayer, StoredPicks } from './retention';
 export {
   applyRetentions,
@@ -62,7 +64,7 @@ export {
   retentionSeason,
   savePicks,
 } from './retention';
-export type { NewSeason } from './rollover';
+export type { NewSeason, SeasonCreated } from './rollover';
 export { startNextSeason } from './rollover';
 export type { LeagueDetail, RoomRoster } from './room';
 export {

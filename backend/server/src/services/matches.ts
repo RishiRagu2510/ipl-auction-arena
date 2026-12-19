@@ -98,6 +98,7 @@ import { enqueue } from '../jobs/queues';
 import type { ObjectStore } from '../storage/object-store';
 import type { RoomEvents } from '../ws/room-events';
 import { archiveDueSeasons, archiveSeasonFile } from './archive';
+import { leagueRatingOf } from './ratings';
 import { hashSeed, leagueTables } from './table';
 import { ensureSeasonFixtures } from './tournament';
 
@@ -152,7 +153,12 @@ export const matchSeed = (seasonId: string, matchNo: number) =>
 export const PLAYOFF_MATCHDAYS = 3;
 
 /** Every franchise's squad with its ratings (league ratings come in phase 5: role values now). */
-async function squads(db: Db, leagueId: string, version: string): Promise<Map<number, Player[]>> {
+/** Each franchise's squad as the engine plays it: league ratings (P5-05), else role values. */
+export async function squads(
+  db: Db,
+  leagueId: string,
+  version: string,
+): Promise<Map<number, Player[]>> {
   const contracts = await currentSquads(db, leagueId);
   const info = await playersById(
     db,
@@ -160,6 +166,7 @@ async function squads(db: Db, leagueId: string, version: string): Promise<Map<nu
   );
   const roles = await roleRatings(db, version);
   if (!roles) throw new Error(`role ratings ${version} missing`);
+  const rating = await leagueRatingOf(db, leagueId, roles);
   const out = new Map<number, Player[]>();
   for (const [f, players] of contracts)
     out.set(
@@ -173,7 +180,7 @@ async function squads(db: Db, leagueId: string, version: string): Promise<Map<nu
                 name: x.name,
                 role: x.role,
                 isOverseas: x.isOverseas,
-                ...roles[x.role],
+                ...rating(p.playerId, x.role),
                 lastPrice: p.lastPrice,
               },
             ]

@@ -2,8 +2,15 @@
 // due (going once, going twice, close, next lot), give bots their turns, and copy the ledger to
 // PostgreSQL. Several workers may run all three at once.
 import { randomUUID } from 'node:crypto';
-import { type AuctionEngine, decideBotBid, decideBotRtm, LedgerWriter } from '@arena/auction';
+import {
+  type AuctionEngine,
+  type BotRatings,
+  decideBotBid,
+  decideBotRtm,
+  LedgerWriter,
+} from '@arena/auction';
 import { type RoleRatings, ratingsVersion, roleRatings } from '@arena/catalog';
+import { currentRatings } from '@arena/league';
 import type { Db } from '../db/client';
 import type { ValkeyClient } from '../valkey/client';
 
@@ -20,6 +27,8 @@ export class AuctionWorker {
   private running = true;
   private readonly loops: Promise<void>[];
   private roles?: RoleRatings;
+  /** Each running auction's league ratings (P5-05), by league and auction seed: frozen for the season. */
+  private readonly ratings = new Map<string, Promise<BotRatings>>();
   private readonly wakers = new Set<() => void>();
 
   private constructor(
@@ -79,6 +88,22 @@ export class AuctionWorker {
     for (const leagueId of await this.engine.due(200)) await this.engine.tick(leagueId);
   }
 
+  /** League ratings for one auction; read once (they cannot change while it runs). */
+  private ratingsFor(leagueId: string, seed: number): Promise<BotRatings> {
+    const key = `${leagueId}:${seed}`;
+    let r = this.ratings.get(key);
+    if (!r) {
+      for (const k of this.ratings.keys()) if (k.startsWith(`${leagueId}:`)) this.ratings.delete(k);
+      r = currentRatings(this.db, leagueId).then(
+        (rows) =>
+          new Map([...rows.values()].map((x) => [x.playerId, { bat: x.bat, bowl: x.bowl }])),
+      );
+      r.catch(() => this.ratings.delete(key));
+      this.ratings.set(key, r);
+    }
+    return r;
+  }
+
   private async botTurns(): Promise<void> {
     const due = await this.engine.botTurns(200);
     if (due.length === 0) return;
@@ -93,9 +118,10 @@ export class AuctionWorker {
       due.map(async (leagueId) => {
         const state = await this.engine.botState(leagueId);
         if (!state) return;
+        const ratings = await this.ratingsFor(leagueId, state.seed);
         if (state.lot.rtm) {
           // An RTM step, if it is a bot's to take (P2-04).
-          const r = decideBotRtm(state, roles);
+          const r = decideBotRtm(state, roles, ratings);
           if (r)
             await this.engine.rtm(
               leagueId,
@@ -104,7 +130,7 @@ export class AuctionWorker {
             );
           return;
         }
-        const d = decideBotBid(state, roles);
+        const d = decideBotBid(state, roles, ratings);
         if (!d) return; // no bot wants to raise: the timer runs on
         // If a person bid meanwhile this is stale and refused; their bid gave the bots a new turn.
         await this.engine.bid(

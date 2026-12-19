@@ -13,19 +13,29 @@ import {
 } from '@arena/rules';
 import type { BotState, RtmCommand } from './engine';
 
+/** League ratings by player id (P5-05); a player not in it is at his role's starting value. */
+export type BotRatings = ReadonlyMap<number, { bat: number; bowl: number }>;
+const NONE: BotRatings = new Map();
+
 /**
- * A player as a bot sees him. In season 1 every player's ratings are his role's approved starting
- * values (no per-player history yet); league ratings take over from season 2 (phase 5).
+ * A player as a bot sees him: his league rating (frozen when the season was created; owner
+ * decision 19 December 2026, docs/adr/0053), else his role's approved starting value, as for
+ * everyone in season 1.
  */
-export function asBotPlayer(p: PlayerSummary, roles: RoleRatings): BotPlayer {
+export function asBotPlayer(
+  p: PlayerSummary,
+  roles: RoleRatings,
+  ratings: BotRatings = NONE,
+): BotPlayer {
+  const r = ratings.get(p.playerId) ?? roles[p.role];
   return {
     playerId: p.playerId,
     role: p.role,
     isOverseas: p.isOverseas,
     isCapped: p.isCapped,
     basePrice: p.basePrice,
-    bat: roles[p.role].bat,
-    bowl: roles[p.role].bowl,
+    bat: r.bat,
+    bowl: r.bowl,
   };
 }
 
@@ -36,19 +46,20 @@ export function asBotPlayer(p: PlayerSummary, roles: RoleRatings): BotPlayer {
 export function decideBotBid(
   state: BotState,
   roles: RoleRatings,
+  ratings: BotRatings = NONE,
 ): { franchiseId: number; amount: number } | null {
   if (state.lot.rtm) return null; // bidding is over: see decideBotRtm
   const bots = state.franchises.filter((f) => f.isBot && f.franchiseId !== state.lot.leader);
   if (bots.length === 0) return null;
   const start = state.lot.priceSeq % bots.length;
-  const lot = asBotPlayer(state.lot.player, roles);
+  const lot = asBotPlayer(state.lot.player, roles, ratings);
   for (const f of [...bots.slice(start), ...bots.slice(0, start)]) {
     const squad = f.players
       .map((id) => state.players.get(id))
       .filter((p): p is PlayerSummary => p !== undefined);
     const d = botBid({
       purse: f.purse,
-      squad: squad.map((p) => asBotPlayer(p, roles)),
+      squad: squad.map((p) => asBotPlayer(p, roles, ratings)),
       lot,
       appetitePct: botAppetitePct(state.seed, f.franchiseId),
       roles,
@@ -68,6 +79,7 @@ export function decideBotBid(
 export function decideBotRtm(
   state: BotState,
   roles: RoleRatings,
+  ratings: BotRatings = NONE,
 ): Omit<RtmCommand, 'commandId' | 'lotId'> | null {
   const r = state.lot.rtm;
   if (!r) return null;
@@ -77,11 +89,11 @@ export function decideBotRtm(
   const squad = f.players
     .map((id) => state.players.get(id))
     .filter((p): p is PlayerSummary => p !== undefined)
-    .map((p) => asBotPlayer(p, roles));
+    .map((p) => asBotPlayer(p, roles, ratings));
   const view = {
     purse: f.purse,
     squad,
-    lot: asBotPlayer(state.lot.player, roles),
+    lot: asBotPlayer(state.lot.player, roles, ratings),
     appetitePct: botAppetitePct(state.seed, f.franchiseId),
     roles,
     poolAverageBase: state.poolAverageBase,

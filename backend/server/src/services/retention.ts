@@ -34,6 +34,7 @@ import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import type { RoomEvents } from '../ws/room-events';
 import { track } from './analytics';
+import { leagueRatingOf } from './ratings';
 import { roomState } from './room-state';
 
 export interface RetentionDeps {
@@ -49,7 +50,7 @@ const rulesOf = (s: RetentionSeason): RetentionRules => ({
 });
 const maxOf = (s: RetentionSeason) => (s.kind === 'MINI' ? rulesOf(s).miniMaxRetentions : 6);
 
-/** A league's squads with what the rules need about each player (role values as ratings). */
+/** A league's squads with what the rules need about each player (league ratings, P5-05). */
 async function candidates(db: Db, s: RetentionSeason) {
   const squads = await currentSquads(db, s.leagueId);
   const info = await playersById(
@@ -58,6 +59,8 @@ async function candidates(db: Db, s: RetentionSeason) {
   );
   const roles = await roleRatings(db, String(s.ruleset.ratingsVersion ?? 'v1'));
   if (!roles) throw new Error('role ratings missing');
+  // This season's league ratings, frozen when it was created (P5-05); role values for the rest.
+  const rating = await leagueRatingOf(db, s.leagueId, roles);
   const byFranchise = new Map<number, (RetainCandidate & { name: string })[]>();
   for (const [f, players] of squads)
     byFranchise.set(
@@ -65,8 +68,7 @@ async function candidates(db: Db, s: RetentionSeason) {
       players.flatMap((p) => {
         const x = info.get(p.playerId);
         if (!x) return [];
-        // League ratings are not built yet (Phase 5): every player sits at his role's value.
-        const r = roles[x.role];
+        const r = rating(p.playerId, x.role);
         return [
           {
             playerId: p.playerId,

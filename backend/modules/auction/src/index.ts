@@ -4,6 +4,7 @@ export const MIGRATIONS = {
   module: 'auction',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
+export type { BotRatings } from './bots';
 export { asBotPlayer, decideBotBid, decideBotRtm } from './bots';
 export type {
   AuctionSetup,

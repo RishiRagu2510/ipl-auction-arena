@@ -55,16 +55,23 @@ export interface NewSeason {
   maxRetentions: number;
 }
 
+/** Runs inside the new season's transaction, before it commits (P5-05: the ratings are frozen). */
+export type SeasonCreated = (
+  tx: SqlClient,
+  season: { leagueId: string; seasonId: string; seasonNo: number },
+) => Promise<void>;
+
 /**
  * Creates the next season once the current one is archived. Contracts are not touched: squads
  * carry over until retention closes (P2-02). `extra` joins the frozen ruleset (such as the
- * ratings version, from the catalog).
+ * ratings version, from the catalog); `created` runs in the same transaction.
  */
 export function startNextSeason(
   db: LeagueDb,
   creatorId: string,
   leagueId: string,
   extra: Record<string, unknown> = {},
+  created?: SeasonCreated,
 ): Promise<NewSeason> {
   return db.transaction(async (tx) => {
     const { league: l, season } = await lockForCreator(tx, creatorId, leagueId);
@@ -101,6 +108,7 @@ export function startNextSeason(
     const row = rows[0] as { id: string; retention_deadline: Date };
     // Table A and Table B for the new season (P4-01).
     await drawSeasonTables(tx, row.id, leagueId, seasonNo);
+    await created?.(tx, { leagueId, seasonId: row.id, seasonNo });
     // The retention window opens with the season (P2-02).
     return {
       seasonId: row.id,

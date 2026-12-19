@@ -6,6 +6,9 @@
 // at their real base prices, at most 8 overseas each.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { ratingsVersion, roleRatings } from '@arena/catalog';
+import { seasonRatings } from '@arena/league';
+import { type Role, roleRating } from '@arena/rules';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Running, startServer } from '../src/app';
 import { serverSettings } from '../src/config/env';
@@ -55,7 +58,13 @@ const players = readFileSync(new URL('../../../data/input/players.csv', import.m
   .slice(1)
   .map((l) => {
     const c = l.split(',');
-    return { id: Number(c[0]), base: Number(c[12]), overseas: c[3] === 'Y', capped: c[4] === 'Y' };
+    return {
+      id: Number(c[0]),
+      base: Number(c[12]),
+      overseas: c[3] === 'Y',
+      capped: c[4] === 'Y',
+      role: c[5] as Role,
+    };
   });
 const squads = (() => {
   const overseas = players.filter((p) => p.overseas);
@@ -108,8 +117,6 @@ const view = async (cookie: string, seasonId: string) =>
   (await call('GET', `/api/seasons/${seasonId}/retention`, cookie)).body;
 const put = (cookie: string, seasonId: string, playerIds: number[]) =>
   call('PUT', `/api/seasons/${seasonId}/retention`, cookie, { playerIds });
-const byPrice = (f: number) =>
-  [...(squads[f - 1] ?? [])].sort((a, b) => b.base - a.base || a.id - b.id).map((p) => p.id);
 
 describe('opening', () => {
   it("opens with season 2: a 10-minute deadline, the limits and each owner's own squad", async () => {
@@ -229,8 +236,23 @@ describe('closing', () => {
       picks: { franchiseId: number; players: { playerId: number }[] }[];
     };
     const friend = revealed.picks.find((p) => p.franchiseId === 2)?.players.map((p) => p.playerId);
-    // AUTO_TOP with ratings still at their role values: the most expensive first, up to 5.
-    expect(friend).toEqual(byPrice(2).slice(0, 5));
+    // AUTO_TOP (docs/adr/0011): best league form first (season 2's frozen ratings, P5-05, minus
+    // the role's starting value), then the price paid, then the lower id; up to 5.
+    const roles = (await roleRatings(
+      app.db,
+      (await ratingsVersion(app.db)) as string,
+    )) as NonNullable<Awaited<ReturnType<typeof roleRatings>>>;
+    const rated = await seasonRatings(app.db, l.leagueId, 2);
+    const form = (p: (typeof players)[number]) => {
+      const r = rated.get(p.id) ?? roles[p.role];
+      return roleRating({ role: p.role, ...r }) - roleRating({ role: p.role, ...roles[p.role] });
+    };
+    const order = [...(squads[1] ?? [])]
+      .sort((a, b) => form(b) - form(a) || b.base - a.base || a.id - b.id)
+      .map((p) => p.id);
+    expect(friend).toEqual(order.slice(0, 5));
+    // Season 1 was played, so the order is no longer simply the most expensive.
+    expect(rated.size).toBeGreaterThan(100);
     expect(revealed.picks.find((p) => p.franchiseId === 6)?.players).toEqual([]);
     expect(await closeDueRetentions({ db: app.db, events: app.roomEvents })).toBe(0); // once only
     l.socket.ws.close();

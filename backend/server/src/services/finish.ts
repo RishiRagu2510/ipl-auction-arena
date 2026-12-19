@@ -9,6 +9,7 @@ import { type AuctionEngine, auctionOutcome } from '@arena/auction';
 import { playersById, ratingsVersion, reservePlayers, roleRatings } from '@arena/catalog';
 import {
   completeAuctionSeason,
+  currentRatings,
   holdSeason,
   humanOwners,
   roomRoster,
@@ -86,6 +87,13 @@ export async function finishAuction(
       basePrice: p.basePrice,
     })),
     roles,
+    // Who fills a gap is judged by this season's league ratings (P5-05), else role values.
+    ratings: new Map(
+      [...(await currentRatings(db, season.leagueId)).values()].map((r) => [
+        r.playerId,
+        { bat: r.bat, bowl: r.bowl },
+      ]),
+    ),
   });
 
   const result = await db.transaction(async (tx) => {
