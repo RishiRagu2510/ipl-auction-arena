@@ -24,6 +24,20 @@ export const ERROR_CODES = [
   'RETENTION_CLOSED',
   /** A retention pick that is not in the franchise's own squad (P2-02). */
   'NOT_IN_SQUAD',
+  // Lineups and matchdays (P4-03).
+  'LINEUP_SIZE',
+  'TOO_MANY_SUBSTITUTES',
+  'CAPTAIN_NOT_IN_XI',
+  'KEEPER_NOT_IN_XI',
+  /** The matchday's lineup step is over (or not open). */
+  'LINEUPS_CLOSED',
+  /** My franchise has no match on this matchday. */
+  'NOT_PLAYING',
+  /** The ready check is not open. */
+  'READY_CLOSED',
+  'MATCHES_ALREADY_STARTED',
+  'MATCHES_NOT_RUNNING',
+  'MATCHES_NOT_PAUSED',
   // Live auction
   'STALE_BID',
   'NOT_NEXT_INCREMENT',

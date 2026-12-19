@@ -127,8 +127,66 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   for (const f of squads.franchises) expect(f.players.length).toBeGreaterThanOrEqual(18);
   await expect(page.getByTestId('purse-8')).not.toHaveText('₹120 Cr');
 
-  // P2-01: end season 1 without matches (until Phase 4) and start season 2 from these squads.
-  await page.getByRole('button', { name: 'End season 1 without matches…' }).click();
+  // P4-03: Kavya starts the matches. On her first matchday she picks her own XI, substitutes,
+  // captain and keeper in the lineup screen and presses Ready; Arjun stays away, so the AI covers
+  // him (DEV_LINEUP_MS and DEV_READY_MS shorten the steps).
+  const seasonOne = (await api<{ seasonId: string }>(page, `/api/leagues/${leagueId}`)).seasonId;
+  await page.getByRole('button', { name: 'Start the matches' }).click();
+  await expect(page.getByTestId('lineup')).toBeVisible({ timeout: 90_000 });
+  type Mv = {
+    matchday: number;
+    me: { franchiseId: number; squad: { playerId: number; name: string; isOverseas: boolean }[] };
+    results: {
+      matchday: number;
+      home: number;
+      away: number;
+      homeLineup: string;
+      awayLineup: string;
+      homeCovered: boolean;
+      awayCovered: boolean;
+    }[];
+  };
+  const before = await api<Mv>(page, `/api/seasons/${seasonOne}/matches`);
+  const pool = before.me.squad;
+  const xi = [
+    ...pool.filter((p) => p.isOverseas).slice(0, 4),
+    ...pool.filter((p) => !p.isOverseas).slice(0, 7),
+  ];
+  const subs = pool.filter((p) => !xi.includes(p)).slice(0, 5);
+  const lineup = page.getByTestId('lineup');
+  for (const p of xi) await lineup.getByLabel(`${p.name}: place`).selectOption('XI');
+  for (const p of subs) await lineup.getByLabel(`${p.name}: place`).selectOption('SUB');
+  await lineup.getByRole('radio').nth(0).check(); // captain: the first batter
+  await lineup.getByRole('radio').nth(3).check(); // keeper: the second batter
+  await lineup.getByRole('button', { name: 'Save lineup' }).click();
+  await page.getByRole('button', { name: 'Ready', exact: true }).click({ timeout: 60_000 });
+  await expect(page.getByText('You are ready.')).toBeVisible();
+  const kavyaMatch = (v: Mv) =>
+    v.results.find((r) => r.matchday === before.matchday && (r.home === 8 || r.away === 8));
+  await expect
+    .poll(
+      async () => Boolean(kavyaMatch(await api<Mv>(page, `/api/seasons/${seasonOne}/matches`))),
+      {
+        timeout: 60_000,
+      },
+    )
+    .toBe(true);
+  const played = kavyaMatch(
+    await api<Mv>(page, `/api/seasons/${seasonOne}/matches`),
+  ) as Mv['results'][number];
+  const kavyaSide = played.home === 8 ? 'home' : 'away';
+  expect(played[`${kavyaSide}Lineup`]).toBe('OWNER');
+  expect(played[`${kavyaSide}Covered`]).toBe(false);
+  await expect(page.getByTestId('results')).toContainText(`Matchday ${before.matchday}`);
+  // Arjun was away for every match of his so far: the AI picked and played his side.
+  const sofar = await api<Mv>(page, `/api/seasons/${seasonOne}/matches`);
+  for (const r of sofar.results.filter((x) => x.home === arjunId || x.away === arjunId)) {
+    const side = r.home === arjunId ? 'home' : 'away';
+    expect([r[`${side}Lineup`], r[`${side}Covered`]]).toEqual(['AI', true]);
+  }
+
+  // P2-01: end season 1 early (until the playoffs exist) and start season 2 from these squads.
+  await page.getByRole('button', { name: 'End season 1…' }).click();
   await page.getByRole('button', { name: 'End season 1', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Season 1 is over' })).toBeVisible();
   await page.getByRole('button', { name: 'Start season 2' }).click();

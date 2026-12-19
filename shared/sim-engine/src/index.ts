@@ -26,3 +26,9 @@ export type { BaseRates, PhaseCounts, PhaseName, PhaseTable } from './rates';
 export { phaseOfOver, phaseTables, SUPPORTED_SCHEMA } from './rates';
 export type { InningsState, SituationModel } from './situation';
 export { GAME_SITUATION, intent, NO_SITUATION, situationWeight } from './situation';
+
+/**
+ * Stored with every played match (README "Keeping it cheap"): a match can be rebuilt from its seed
+ * and lineups only with the same engine version. 1: v0 (P0-07); 2: the full engine (P4-02).
+ */
+export const ENGINE_VERSION = '2';

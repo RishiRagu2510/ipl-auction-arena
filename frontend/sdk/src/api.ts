@@ -26,6 +26,9 @@ import {
   LeagueSettings,
   LeagueSettingsPatch,
   LegalDocResponse,
+  Lineup,
+  LineupResponse,
+  MatchesView,
   MeResponse,
   MuteRequest,
   MutesResponse,
@@ -153,6 +156,13 @@ export function createApi(o: ApiOptions = {}) {
         RetentionSubmitResponse,
         RetentionSubmitRequest.parse({ playerIds }),
       ),
+    matches: (seasonId: string) => call('GET', `/seasons/${seasonId}/matches`, MatchesView),
+    startMatches: (seasonId: string) => call('POST', `/seasons/${seasonId}/matches/start`, null),
+    pauseMatches: (seasonId: string, pause: boolean) =>
+      call('POST', `/seasons/${seasonId}/matches/${pause ? 'pause' : 'resume'}`, null),
+    submitLineup: (seasonId: string, lineup: z.infer<typeof Lineup>) =>
+      call('PUT', `/seasons/${seasonId}/lineup`, LineupResponse, Lineup.parse(lineup)),
+    ready: (seasonId: string) => call('POST', `/seasons/${seasonId}/ready`, null),
     chat: (id: string, before?: number) =>
       call('GET', `/leagues/${id}/chat${before ? `?before=${before}` : ''}`, ChatHistoryResponse),
     report: (messageId: number, b: z.infer<typeof ReportMessageRequest>) =>

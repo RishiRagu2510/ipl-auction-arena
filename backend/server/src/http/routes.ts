@@ -23,6 +23,9 @@ import {
   LeagueSettings,
   LeagueSettingsPatch,
   LegalDocResponse,
+  Lineup,
+  LineupResponse,
+  MatchesView,
   MeResponse,
   MuteRequest,
   MutesResponse,
@@ -97,6 +100,13 @@ import { deleteAccount } from '../services/accounts';
 import { track } from '../services/analytics';
 import { withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
+import {
+  matchesView,
+  pauseMatches,
+  pressReady,
+  startMatches,
+  submitLineup,
+} from '../services/matches';
 import { retentionView, submitPicks } from '../services/retention';
 import { endSeasonEarly, nextSeason } from '../services/seasons';
 import { ensureSeasonFixtures } from '../services/tournament';
@@ -119,6 +129,8 @@ export interface ApiDeps {
   admins: Set<string>;
   /** Jobs (the retention window's close, P2-02). */
   boss: PgBoss;
+  /** Development and browser tests only: shorter matchday steps (P4-03). */
+  matchTiming?: { lineupMs?: number; readyMs?: number } | undefined;
   googleEnabled: boolean;
   /** The web-push public key (P3-03), or null when push is off. */
   pushPublicKey: string | null;
@@ -169,6 +181,7 @@ export function apiRoutes(
     roomEvents,
     admins,
     boss,
+    matchTiming,
     googleEnabled,
     pushPublicKey,
   }: ApiDeps,
@@ -780,6 +793,90 @@ export function apiRoutes(
         await player(auth, db, req),
         req.body.playerIds,
       ),
+  );
+
+  // Matchdays of the league stage (P4-03; docs/adr/0043).
+  const matches = { db, events: roomEvents, boss, timing: matchTiming };
+  app.get(
+    '/seasons/:id/matches',
+    {
+      schema: {
+        tags: ['matches'],
+        summary:
+          'Members: the league stage now (matchday, step, deadline), my lineup and the results',
+        params: SeasonParams,
+        response: { 200: MatchesView, ...errors },
+      },
+    },
+    async (req) => matchesView(db, req.params.id, await player(auth, db, req)),
+  );
+  app.post(
+    '/seasons/:id/matches/start',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Creator: start the matches; matchdays then run on their own',
+        params: SeasonParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await startMatches(matches, await player(auth, db, req), req.params.id);
+      return reply.status(204).send(null);
+    },
+  );
+  for (const [path, pause] of [
+    ['pause', true],
+    ['resume', false],
+  ] as const)
+    app.post(
+      `/seasons/:id/matches/${path}`,
+      {
+        schema: {
+          tags: ['matches'],
+          summary: pause
+            ? 'Creator: pause the matchdays (the step keeps its time left)'
+            : 'Creator: continue the paused matchdays',
+          params: SeasonParams,
+          response: { 204: Empty, ...errors },
+        },
+      },
+      async (req, reply) => {
+        await pauseMatches(matches, await player(auth, db, req), req.params.id, pause);
+        return reply.status(204).send(null);
+      },
+    );
+  app.put(
+    '/seasons/:id/lineup',
+    {
+      schema: {
+        tags: ['matches'],
+        summary:
+          "Owners playing today: submit or change this matchday's lineup while lineups are open",
+        params: SeasonParams,
+        body: Lineup,
+        response: { 200: LineupResponse, ...errors },
+      },
+    },
+    async (req) => ({
+      lineup: await submitLineup(matches, req.params.id, await player(auth, db, req), req.body),
+    }),
+  );
+  app.post(
+    '/seasons/:id/ready',
+    {
+      schema: {
+        tags: ['matches'],
+        summary:
+          'Owners playing today: ready in the ready check (otherwise the AI covers the side)',
+        params: SeasonParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await pressReady(matches, req.params.id, await player(auth, db, req));
+      return reply.status(204).send(null);
+    },
   );
 
   // League chat (P1-13; docs/adr/0026). Sending is over the room WebSocket (chat.send).

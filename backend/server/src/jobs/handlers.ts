@@ -4,14 +4,21 @@ import { purgeOldAnalytics } from '@arena/identity';
 import { heldSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
 import { type FinishDeps, finishAuction } from '../services/finish';
+import { advanceAtDeadline, advanceDueStages, type MatchesDeps } from '../services/matches';
 import { type ReminderDeps, sendDueReminders } from '../services/reminders';
 import { closeDueRetentions, closeRetention } from '../services/retention';
 import type { Handlers } from './queues';
 
 export function appHandlers(
-  deps: FinishDeps & { db: Db; reminders?: Omit<ReminderDeps, 'db'> },
+  deps: FinishDeps & {
+    db: Db;
+    reminders?: Omit<ReminderDeps, 'db'>;
+    /** Matchdays (P4-03): queuing the next step's job needs the boss. */
+    matches?: Omit<MatchesDeps, 'db' | 'events'>;
+  },
 ): Handlers {
   const { db } = deps;
+  const matches = deps.matches ? { db, events: deps.roomEvents, ...deps.matches } : null;
   return {
     'identity.cleanup': async () => {
       await db.query('DELETE FROM identity.sessions WHERE expires_at < now()');
@@ -32,6 +39,14 @@ export function appHandlers(
     },
     'retention.sweep': async () => {
       await closeDueRetentions({ db, events: deps.roomEvents });
+    },
+    'matches.advance': async ([job]) => {
+      const seasonId = (job?.data as { seasonId?: string } | undefined)?.seasonId;
+      if (!seasonId) throw new Error('matches.advance needs a seasonId');
+      if (matches) await advanceAtDeadline(matches, seasonId);
+    },
+    'matches.sweep': async () => {
+      if (matches) await advanceDueStages(matches);
     },
     'chat.purge': async () => {
       await purgeOldChat(db);

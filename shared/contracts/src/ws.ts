@@ -187,6 +187,24 @@ export const ServerEvent = z.discriminatedUnion('type', [
       ),
     }),
   ),
+  // Matchdays (P4-03): the step changed (or paused, resumed, finished); a matchday's matches were
+  // played. Clients read the details from GET /api/seasons/:id/matches.
+  event(
+    'matches.step',
+    z.strictObject({
+      seasonNo: SeasonNo,
+      status: z.enum(['RUNNING', 'PAUSED', 'DONE']),
+      matchday: z.int().min(0).max(10),
+      step: z.enum(['LINEUPS', 'READY']).nullable(),
+      deadline: EpochMs.nullable(),
+    }),
+  ),
+  // Counts only: who submitted or is ready stays private.
+  event(
+    'matches.progress',
+    z.strictObject({ submitted: z.int().min(0).max(10), ready: z.int().min(0).max(10) }),
+  ),
+  event('matches.played', z.strictObject({ seasonNo: SeasonNo, matchday: z.int().min(1).max(10) })),
   event('chat.message', ChatMessage),
   // An admin hid the message: it disappears for everyone.
   event('chat.deleted', z.strictObject({ messageId: z.int().positive() })),

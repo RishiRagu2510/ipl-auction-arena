@@ -24,11 +24,13 @@ export function parseRoles(argv: string[]): Role[] {
 
 /**
  * Development and browser tests only: a faster auction clock (DEV_AUCTION_TIMER_MS,
- * DEV_AUCTION_GAP_MS, DEV_RTM_TIMER_MS), quicker bots (DEV_BOT_THINK_MS) and worker loops (DEV_WORKER_TICK_MS), so a
+ * DEV_AUCTION_GAP_MS, DEV_RTM_TIMER_MS), shorter matchday steps (DEV_LINEUP_MS, DEV_READY_MS), quicker bots (DEV_BOT_THINK_MS) and worker loops (DEV_WORKER_TICK_MS), so a
  * whole auction can be played in minutes. The server refuses to start in production with any set.
  */
 export interface DevSpeed {
   timing?: { timerMs: number; gapMs: number; rtmMs?: number };
+  /** Matchday steps (P4-03): DEV_LINEUP_MS and DEV_READY_MS. */
+  matches?: { lineupMs?: number; readyMs?: number };
   botThinkMs?: number;
   workerTickMs?: number;
 }
@@ -40,6 +42,8 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
     'DEV_RTM_TIMER_MS',
     'DEV_BOT_THINK_MS',
     'DEV_WORKER_TICK_MS',
+    'DEV_LINEUP_MS',
+    'DEV_READY_MS',
   ] as const;
   const set = names.filter((n) => env[n] !== undefined && env[n] !== '');
   if (set.length === 0) return {};
@@ -58,6 +62,14 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
             gapMs: env.DEV_AUCTION_GAP_MS ? ms('DEV_AUCTION_GAP_MS') : 0,
             // Each right-to-match step (P2-04); the bid timer if unset.
             ...(env.DEV_RTM_TIMER_MS ? { rtmMs: ms('DEV_RTM_TIMER_MS') } : {}),
+          },
+        }
+      : {}),
+    ...(env.DEV_LINEUP_MS || env.DEV_READY_MS
+      ? {
+          matches: {
+            ...(env.DEV_LINEUP_MS ? { lineupMs: ms('DEV_LINEUP_MS') } : {}),
+            ...(env.DEV_READY_MS ? { readyMs: ms('DEV_READY_MS') } : {}),
           },
         }
       : {}),

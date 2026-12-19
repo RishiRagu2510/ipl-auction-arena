@@ -104,6 +104,20 @@ export async function playerSummaries(
   return new Map(rows.map((r) => [Number(r.id), summaryOf(r)]));
 }
 
+/** The base rates the engine simulates with (data/out/base-rates.json): a version, or the latest loaded. */
+export async function baseRates(
+  db: SqlClient,
+  version?: string,
+): Promise<{ version: string; data: unknown } | null> {
+  const { rows } = await db.query<{ version: string; data: unknown }>(
+    version
+      ? 'SELECT version, data FROM catalog.base_rates WHERE version = $1'
+      : 'SELECT version, data FROM catalog.base_rates ORDER BY loaded_at DESC, version LIMIT 1',
+    version ? [version] : [],
+  );
+  return rows[0] ?? null;
+}
+
 /** The approved ratings version seasons freeze into their rules. */
 export async function ratingsVersion(db: SqlClient): Promise<string | null> {
   const { rows } = await db.query<{ version: string }>(

@@ -417,6 +417,12 @@ describe('API documentation', () => {
       '/api/me/profile',
       '/api/me/push-subscriptions',
       '/api/me/terms',
+      '/api/seasons/{id}/lineup',
+      '/api/seasons/{id}/matches',
+      '/api/seasons/{id}/matches/pause',
+      '/api/seasons/{id}/matches/resume',
+      '/api/seasons/{id}/matches/start',
+      '/api/seasons/{id}/ready',
       '/api/seasons/{id}/retention',
     ]);
     const create = doc.paths['/api/leagues']?.post?.requestBody.content['application/json']?.schema;

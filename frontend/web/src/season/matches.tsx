@@ -1,0 +1,334 @@
+// The league stage in the room (P4-03; docs/adr/0043): the creator starts the matches once and may
+// pause them; each matchday, owners playing set their lineup (3 minutes) and press Ready (45
+// seconds), then the matches are played. Owners who are away get their last lineup or the AI's,
+// and the AI covers their side.
+import type { MatchesView } from '@arena/contracts';
+import { ApiFailure } from '@arena/sdk';
+import { Alert, Button, Card } from '@arena/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { api } from '../client';
+import { useFranchises } from '../queries';
+import { check, type Draft, draftOf, move, place, resultLine, sideNotes } from './lineup';
+
+const clock = (ms: number) => {
+  const s = Math.ceil(Math.max(0, ms) / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+export function MatchesCard({
+  seasonId,
+  seasonNo,
+  isCreator,
+  live,
+  isBot,
+}: {
+  seasonId: string;
+  seasonNo: number;
+  isCreator: boolean;
+  live: boolean;
+  /** Whether a franchise is run by a bot (the room's state). */
+  isBot: (franchiseId: number) => boolean;
+}) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['matches', seasonId], queryFn: () => api.matches(seasonId) });
+  const teams = useFranchises();
+  const name = (id: number) =>
+    teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await fn();
+      await qc.invalidateQueries({ queryKey: ['matches', seasonId] });
+    } catch (e) {
+      setProblem(e instanceof ApiFailure ? e.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const v = q.data;
+  if (!v)
+    return (
+      <Card>
+        <p className="text-sm text-ink-muted">Loading the matches…</p>
+      </Card>
+    );
+  const me = v.me;
+  const days = [...new Set(v.results.map((r) => r.matchday))].sort((a, b) => b - a);
+  return (
+    <Card>
+      <div data-testid="matches">
+        <h2 className="mb-2 text-lg font-bold">Season {seasonNo}: league stage</h2>
+        {problem ? <Alert tone="error">{problem}</Alert> : null}
+        {v.status === 'NOT_STARTED' ? (
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="text-ink-muted">
+              {v.matchdays} matchdays. Each one: lineups ({clock(180_000)}), a ready check, then the
+              matches. Owners who are away get their last lineup or the AI's, and the AI plays for
+              them.
+            </p>
+            {isCreator ? (
+              <Button
+                className="self-start"
+                disabled={!live}
+                busy={busy}
+                onClick={() => run(() => api.startMatches(seasonId))}
+              >
+                Start the matches
+              </Button>
+            ) : (
+              <p className="text-ink-faint">Waiting for the creator to start the matches.</p>
+            )}
+          </div>
+        ) : v.status === 'DONE' ? (
+          <p className="text-sm text-ink-muted" data-testid="matches-done">
+            The league stage is complete. The table and the playoffs come next.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3 text-sm">
+            <p data-testid="matches-step">
+              Matchday {v.matchday} of {v.matchdays} ·{' '}
+              {v.status === 'PAUSED'
+                ? 'Paused'
+                : v.step === 'LINEUPS'
+                  ? `Lineups close in ${clock((v.deadline ?? now) - now)}`
+                  : `Ready check: ${clock((v.deadline ?? now) - now)}`}
+              {v.playing
+                ? ` · ${v.step === 'LINEUPS' ? v.submitted : v.ready} of ${v.playing} ${v.playing === 1 ? 'owner' : 'owners'} ${v.step === 'LINEUPS' ? 'submitted' : 'ready'}`
+                : ''}
+            </p>
+            {isCreator ? (
+              <Button
+                className="self-start"
+                variant="secondary"
+                disabled={!live}
+                busy={busy}
+                onClick={() => run(() => api.pauseMatches(seasonId, v.status === 'RUNNING'))}
+              >
+                {v.status === 'RUNNING' ? 'Pause the matches' : 'Continue the matches'}
+              </Button>
+            ) : null}
+            {me?.fixture ? (
+              <>
+                <p className="font-semibold">
+                  You play {name(me.fixture.opponent)} ({me.fixture.home ? 'home' : 'away'}).
+                </p>
+                {v.step === 'LINEUPS' ? (
+                  <LineupEditor key={`${v.matchday}`} v={v} seasonId={seasonId} live={live} />
+                ) : me.isReady ? (
+                  <p className="text-good">You are ready. The matches start when the check ends.</p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-ink-muted">
+                      Press Ready to play your side. If you don't, the AI covers it.
+                    </p>
+                    <Button
+                      className="self-start"
+                      disabled={!live}
+                      busy={busy}
+                      onClick={() => run(() => api.ready(seasonId))}
+                    >
+                      Ready
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : me ? (
+              <p className="text-ink-muted">Your team rests on this matchday.</p>
+            ) : null}
+          </div>
+        )}
+        {days.length ? (
+          <div className="mt-4 flex flex-col gap-3" data-testid="results">
+            {days.map((day) => (
+              <div key={day}>
+                <h3 className="mb-1 text-sm font-semibold">Matchday {day}</h3>
+                <ul className="flex flex-col gap-1 text-sm">
+                  {v.results
+                    .filter((r) => r.matchday === day)
+                    .map((r) => {
+                      const notes = [
+                        ...sideNotes(r, 'home', !isBot(r.home)).map((x) => `${name(r.home)}: ${x}`),
+                        ...sideNotes(r, 'away', !isBot(r.away)).map((x) => `${name(r.away)}: ${x}`),
+                      ];
+                      return (
+                        <li key={r.matchNo} className="rounded-lg bg-night-800 px-3 py-2">
+                          <span className="mr-2 text-xs text-ink-faint">Table {r.table}</span>
+                          {resultLine(r, name)}
+                          {notes.length ? (
+                            <span className="ml-2 text-xs text-ink-faint">
+                              ({notes.join('; ')})
+                            </span>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+const ROLE_WORDS: Record<string, string> = {
+  BAT: 'Batter',
+  WK: 'Keeper',
+  AR: 'All-rounder',
+  PACE: 'Pace',
+  SPIN: 'Spin',
+};
+
+function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string; live: boolean }) {
+  const qc = useQueryClient();
+  const me = v.me as NonNullable<MatchesView['me']>;
+  const [draft, setDraft] = useState<Draft>(() => draftOf(me.lineup));
+  const [saved, setSaved] = useState(me.lineupSource === 'OWNER');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = (d: Draft) => {
+    setDraft(d);
+    setSaved(false);
+    setProblem(null);
+  };
+  const result = check(me.squad, draft);
+  const byId = new Map(me.squad.map((p) => [p.playerId, p]));
+  const submit = async () => {
+    if (!result.lineup) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api.submitLineup(seasonId, result.lineup);
+      setSaved(true);
+      await qc.invalidateQueries({ queryKey: ['matches', seasonId] });
+    } catch (e) {
+      setProblem(e instanceof ApiFailure ? e.message : 'Could not save your lineup.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const where = (id: number) =>
+    draft.xi.includes(id) ? 'XI' : draft.subs.includes(id) ? 'SUB' : 'OUT';
+  return (
+    <div className="flex flex-col gap-3" data-testid="lineup">
+      {me.lineupSource === 'LAST' && !saved ? (
+        <p className="text-ink-muted">
+          This is your last lineup. It will be used again unless you change it.
+        </p>
+      ) : !me.lineup ? (
+        <p className="text-ink-muted">
+          Pick 11 in batting order and up to 5 Impact substitutes. Without a lineup, the AI picks
+          one.
+        </p>
+      ) : null}
+      <ol className="flex flex-col gap-1" aria-label="Batting order">
+        {draft.xi.map((id, i) => {
+          const p = byId.get(id);
+          return (
+            <li
+              key={id}
+              className="flex flex-wrap items-center gap-2 rounded-lg bg-night-800 px-3 py-1.5"
+            >
+              <span className="w-5 text-right font-mono text-ink-faint">{i + 1}</span>
+              <span className="flex-1">
+                {p?.name ?? id}
+                {p?.isOverseas ? (
+                  <span className="ml-1 text-xs text-ink-faint">overseas</span>
+                ) : null}
+              </span>
+              <label className="flex items-center gap-1 text-xs">
+                <input
+                  type="radio"
+                  name="captain"
+                  checked={draft.captainId === id}
+                  onChange={() => change({ ...draft, captainId: id })}
+                />
+                C
+              </label>
+              <label className="flex items-center gap-1 text-xs">
+                <input
+                  type="radio"
+                  name="keeper"
+                  checked={draft.keeperId === id}
+                  onChange={() => change({ ...draft, keeperId: id })}
+                />
+                WK
+              </label>
+              <button
+                type="button"
+                className="px-1 text-ink-muted hover:text-ink"
+                aria-label={`Move ${p?.name ?? id} up`}
+                onClick={() => change(move(draft, id, -1))}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="px-1 text-ink-muted hover:text-ink"
+                aria-label={`Move ${p?.name ?? id} down`}
+                onClick={() => change(move(draft, id, 1))}
+              >
+                ↓
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <ul className="flex flex-col gap-1" aria-label="Squad">
+        {me.squad.map((p) => (
+          <li key={p.playerId} className="flex items-center justify-between gap-2 px-1">
+            <span>
+              {p.name}{' '}
+              <span className="text-xs text-ink-faint">
+                {ROLE_WORDS[p.role] ?? p.role}
+                {p.isOverseas ? ' · overseas' : ''}
+              </span>
+            </span>
+            <select
+              aria-label={`${p.name}: place`}
+              className="rounded bg-night-800 px-2 py-1 text-xs"
+              value={where(p.playerId)}
+              onChange={(e) =>
+                change(place(draft, p.playerId, e.target.value as 'XI' | 'SUB' | 'OUT'))
+              }
+            >
+              <option value="OUT">Not picked</option>
+              <option value="XI">XI</option>
+              <option value="SUB">Substitute</option>
+            </select>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-ink-muted">
+        XI {draft.xi.length}/11 · substitutes {draft.subs.length}/5 · overseas in the XI{' '}
+        {draft.xi.filter((id) => byId.get(id)?.isOverseas).length}/4
+      </p>
+      {result.problems.length ? (
+        <ul className="text-xs text-ink-muted">
+          {result.problems.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      ) : null}
+      {problem ? <Alert tone="error">{problem}</Alert> : null}
+      <Button
+        className="self-start"
+        disabled={!live || !result.lineup}
+        busy={busy}
+        onClick={submit}
+      >
+        {saved ? 'Lineup saved' : 'Save lineup'}
+      </Button>
+    </div>
+  );
+}

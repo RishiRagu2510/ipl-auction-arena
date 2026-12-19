@@ -201,6 +201,7 @@ export async function startServer(
           roomEvents,
           admins,
           boss,
+          matchTiming: dev.matches,
           googleEnabled: Boolean(authConfig?.google),
           pushPublicKey: push?.publicKey ?? null,
         }),
@@ -255,6 +256,7 @@ export async function startServer(
             engine,
             roomEvents,
             reminders: { email, push, appUrl, log: app.log },
+            matches: { boss, timing: dev.matches },
           }),
     );
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
@@ -263,6 +265,7 @@ export async function startServer(
     await boss.schedule('analytics.purge', '37 3 * * *'); // daily: usage events are kept 12 months
     await boss.schedule('retention.sweep', '* * * * *'); // every minute: no window outlives its deadline
     await boss.schedule('session.reminders', '* * * * *'); // every minute: reminders that are due
+    await boss.schedule('matches.sweep', '* * * * *'); // every minute: no matchday step outlives its deadline
   }
 
   const url = await app.listen({ host: settings.host, port: settings.port });

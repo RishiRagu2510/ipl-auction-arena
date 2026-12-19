@@ -525,6 +525,81 @@ export const RetentionView = z.strictObject({
 export const RetentionSubmitRequest = z.strictObject({ playerIds: z.array(PlayerId).max(25) });
 export const RetentionSubmitResponse = z.strictObject({ playerIds: z.array(PlayerId), cost: Lakh });
 
+// Matchdays (P4-03; docs/adr/0043): lineups, the ready check and results of the league stage.
+export const Lineup = z.strictObject({
+  /** The XI in batting order. */
+  battingOrder: z.array(PlayerId).length(11),
+  substitutes: z.array(PlayerId).max(5),
+  captainId: PlayerId,
+  keeperId: PlayerId,
+});
+export const LineupSource = z.enum(['OWNER', 'LAST', 'AI']);
+const Score = z.strictObject({
+  runs: z.int().min(0),
+  wickets: z.int().min(0).max(10),
+  /** Fair balls faced. */
+  balls: z.int().min(0).max(120),
+});
+export const MatchSummary = z.strictObject({
+  matchNo: z.int().min(1).max(40),
+  matchday: z.int().min(1).max(10),
+  table: z.enum(['A', 'B']),
+  home: FranchiseId,
+  away: FranchiseId,
+  /** Who batted first. */
+  battedFirst: FranchiseId,
+  homeScore: Score,
+  awayScore: Score,
+  /** null: no result (an abandoned match). */
+  winner: FranchiseId.nullable(),
+  byRuns: z.int().min(0).nullable(),
+  byWickets: z.int().min(0).max(10).nullable(),
+  /** Tied, then won in the Super Over. */
+  superOver: z.boolean(),
+  homeLineup: LineupSource,
+  awayLineup: LineupSource,
+  /** The owner was not ready, so the AI covered the side. */
+  homeCovered: z.boolean(),
+  awayCovered: z.boolean(),
+});
+export const MatchesView = z.strictObject({
+  seasonNo: SeasonNo,
+  status: z.enum(['NOT_STARTED', 'RUNNING', 'PAUSED', 'DONE']),
+  matchday: z.int().min(0).max(10),
+  matchdays: z.int().min(0).max(10),
+  step: z.enum(['LINEUPS', 'READY']).nullable(),
+  /** When the step ends; null while paused or not running. */
+  deadline: EpochMs.nullable(),
+  /** Human owners with a match on this matchday, and how many have submitted or are ready. */
+  playing: z.int().min(0).max(10),
+  submitted: z.int().min(0).max(10),
+  ready: z.int().min(0).max(10),
+  /** My franchise's part; null for a league with no franchise of mine. */
+  me: z
+    .strictObject({
+      franchiseId: FranchiseId,
+      /** Today's fixture, if I play on this matchday. */
+      fixture: z
+        .strictObject({ matchNo: z.int().min(1).max(40), opponent: FranchiseId, home: z.boolean() })
+        .nullable(),
+      squad: z.array(
+        z.strictObject({
+          playerId: PlayerId,
+          name: z.string(),
+          role: Role,
+          isOverseas: z.boolean(),
+        }),
+      ),
+      /** The lineup I submitted for this matchday, or the one that will be used if I do not. */
+      lineup: Lineup.nullable(),
+      lineupSource: LineupSource.nullable(),
+      isReady: z.boolean(),
+    })
+    .nullable(),
+  results: z.array(MatchSummary),
+});
+export const LineupResponse = z.strictObject({ lineup: Lineup });
+
 export type LeagueSettings = z.infer<typeof LeagueSettings>;
 export type LeagueSettingsPatch = z.infer<typeof LeagueSettingsPatch>;
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
@@ -563,4 +638,8 @@ export type ImportPreview = z.infer<typeof ImportPreview>;
 export type AuditResponse = z.infer<typeof AuditResponse>;
 export type NextSeasonResponse = z.infer<typeof NextSeasonResponse>;
 export type RetentionView = z.infer<typeof RetentionView>;
+export type Lineup = z.infer<typeof Lineup>;
+export type LineupSource = z.infer<typeof LineupSource>;
+export type MatchSummary = z.infer<typeof MatchSummary>;
+export type MatchesView = z.infer<typeof MatchesView>;
 export type RetentionSubmitRequest = z.infer<typeof RetentionSubmitRequest>;

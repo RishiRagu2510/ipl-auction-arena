@@ -20,6 +20,7 @@ export {
 export type { CatalogPlayer, FranchiseInfo, PoolEntry, RoleRatings } from './players';
 export {
   auctionPool,
+  baseRates,
   catalogNames,
   catalogPlayers,
   franchises,

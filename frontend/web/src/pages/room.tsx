@@ -13,6 +13,7 @@ import { type AuctionView, apply, setName } from '../auction/state';
 import { CHAT_REFUSALS, type ChatFeed, ChatPanel } from '../chat/panel';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
+import { MatchesCard } from '../season/matches';
 import { SeasonCard } from '../season/rollover';
 import { Loading, Title } from '../shell';
 
@@ -199,6 +200,21 @@ export function RoomPage() {
             say("Everyone's retentions are revealed.");
             void qc.invalidateQueries({ queryKey: ['retention'] });
             break;
+          case 'matches.step':
+            if (e.payload.status === 'DONE') say('The league stage is complete.');
+            else if (e.payload.status === 'PAUSED') say('The matches are paused.');
+            else if (e.payload.step === 'LINEUPS')
+              say(`Matchday ${e.payload.matchday}: set your lineup.`);
+            else say(`Matchday ${e.payload.matchday}: ready check.`);
+            void qc.invalidateQueries({ queryKey: ['matches'] });
+            break;
+          case 'matches.progress':
+            void qc.invalidateQueries({ queryKey: ['matches'] });
+            break;
+          case 'matches.played':
+            say(`Matchday ${e.payload.matchday} has been played.`);
+            void qc.invalidateQueries({ queryKey: ['matches'] });
+            break;
           case 'season.held':
             say('Some squads are still short. The season waits for the reserve list.');
             break;
@@ -340,6 +356,15 @@ export function RoomPage() {
               <Card>
                 <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
               </Card>
+            ) : null}
+            {view.phase === 'LEAGUE_STAGE' && l?.seasonId ? (
+              <MatchesCard
+                seasonId={l.seasonId}
+                seasonNo={view.seasonNo}
+                isCreator={Boolean(l?.isCreator)}
+                live={live}
+                isBot={(id) => view.franchises.find((f) => f.franchiseId === id)?.isBot ?? true}
+              />
             ) : null}
             <SeasonCard
               leagueId={leagueId}

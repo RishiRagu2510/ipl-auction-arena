@@ -7,3 +7,26 @@ export const MIGRATIONS = {
 export type { StoredFixture } from './fixtures';
 export { createFixtures, seasonFixtures } from './fixtures';
 export type { SqlClient } from './sql';
+export type {
+  LineupSource,
+  NewResult,
+  Stage,
+  StageStatus,
+  StageStep,
+  StoredLineup,
+} from './stage';
+export {
+  dueStages,
+  lastOwnerLineup,
+  markReady,
+  matchCard,
+  matchdayLineups,
+  readyFranchises,
+  resultSummaries,
+  saveLineup,
+  saveResult,
+  setStage,
+  stageOf,
+  startStage,
+  tournamentOf,
+} from './stage';

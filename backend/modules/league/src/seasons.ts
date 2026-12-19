@@ -80,3 +80,43 @@ export async function startSeasonAuction(
   );
   return rows.length === 1;
 }
+
+/** A season with its league, status and creator (P4-03); locks the season row when asked. */
+export interface SeasonInfo {
+  seasonId: string;
+  leagueId: string;
+  seasonNo: number;
+  status: string;
+  creatorId: string;
+  ruleset: Record<string, unknown>;
+}
+
+export async function seasonInfo(
+  db: SqlClient,
+  seasonId: string,
+  lock = false,
+): Promise<SeasonInfo | null> {
+  const { rows } = await db.query<{
+    league_id: string;
+    season_no: number;
+    status: string;
+    owner_id: string;
+    ruleset: Record<string, unknown>;
+  }>(
+    `SELECT s.league_id, s.season_no, s.status, l.owner_id, s.ruleset
+       FROM league.seasons s JOIN league.leagues l ON l.id = s.league_id
+      WHERE s.id = $1${lock ? ' FOR UPDATE OF s' : ''}`,
+    [seasonId],
+  );
+  const r = rows[0];
+  return r
+    ? {
+        seasonId,
+        leagueId: r.league_id,
+        seasonNo: r.season_no,
+        status: r.status,
+        creatorId: r.owner_id,
+        ruleset: r.ruleset,
+      }
+    : null;
+}

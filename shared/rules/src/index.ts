@@ -24,6 +24,16 @@ export {
 } from './bots';
 export type { Fill, FillFranchise, FillInput, FillPlayer, FillResult } from './fill';
 export { fillSquads } from './fill';
+export type { Lineup, LineupError, LineupPlayer } from './lineup';
+export {
+  aiLineup,
+  lineupBowlers,
+  lineupErrors,
+  MAX_OVERSEAS_IN_XI,
+  MAX_SUBSTITUTES,
+  MIN_XI_BOWLERS,
+  XI_SIZE,
+} from './lineup';
 export type { MaxBidInput } from './money';
 export {
   AUCTION_DEFAULTS,

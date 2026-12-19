@@ -17,6 +17,7 @@
     "@arena/identity": "workspace:*",
     "@arena/league": "workspace:*",
     "@arena/rules": "workspace:*",
+    "@arena/sim-engine": "workspace:*",
     "@arena/tournament": "workspace:*",
     "@electric-sql/pglite": "0.6.3",
     "@fastify/swagger": "9.10.0",

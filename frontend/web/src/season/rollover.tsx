@@ -59,8 +59,8 @@ export function SeasonCard({
       <Card>
         <h2 className="mb-2 text-lg font-bold">Season {seasonNo}: squads are set</h2>
         <p className="mb-3 text-sm text-ink-muted">
-          Matches arrive in a later update. Until then the creator can end the season without
-          matches and start season {next}. Squads carry over.
+          The table, playoffs and awards arrive in a later update. Until then the creator can end
+          the season, during or after the league stage, and start season {next}. Squads carry over.
         </p>
         {problem ? <Alert tone="error">{problem}</Alert> : null}
         {!isCreator ? (
@@ -68,7 +68,8 @@ export function SeasonCard({
         ) : confirming ? (
           <div className="flex flex-wrap items-center gap-2">
             <p className="w-full text-sm">
-              End season {seasonNo} with no matches and no champion? This cannot be undone.
+              End season {seasonNo} now, with no champion? Matches not yet played are dropped. This
+              cannot be undone.
             </p>
             <Button
               variant="danger"
@@ -83,7 +84,7 @@ export function SeasonCard({
           </div>
         ) : (
           <Button variant="secondary" disabled={!live} onClick={() => setConfirming(true)}>
-            End season {seasonNo} without matches…
+            End season {seasonNo}…
           </Button>
         )}
       </Card>

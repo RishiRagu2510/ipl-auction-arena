@@ -26,6 +26,10 @@ export const QUEUES = {
   'chat.purge': { retryLimit: 3, retryDelay: 300, expireInSeconds: 600, heartbeatSeconds: 30 },
   /** Daily: deletes usage events older than 12 months (README "Usage analytics", P2-07). */
   'analytics.purge': { retryLimit: 3, retryDelay: 300, expireInSeconds: 600, heartbeatSeconds: 30 },
+  /** A matchday step's deadline (P4-03): lineups lock, or the ready check ends and the matches are played. */
+  'matches.advance': { retryLimit: 10, retryDelay: 5, expireInSeconds: 300, heartbeatSeconds: 30 },
+  /** Every minute: any matchday step past its deadline whose job was lost (P4-03). */
+  'matches.sweep': { retryLimit: 1, retryDelay: 30, expireInSeconds: 300, heartbeatSeconds: 30 },
   /** Every minute: session reminders that are due (P3-03). No retry: a claimed reminder is never sent twice. */
   'session.reminders': { retryLimit: 0, expireInSeconds: 120, heartbeatSeconds: 30 },
 } as const satisfies Record<string, QueueOptions>;

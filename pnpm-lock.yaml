@@ -278,6 +278,9 @@ importers:
       '@arena/rules':
         specifier: workspace:*
         version: link:../../shared/rules
+      '@arena/sim-engine':
+        specifier: workspace:*
+        version: link:../../shared/sim-engine
       '@arena/tournament':
         specifier: workspace:*
         version: link:../modules/tournament

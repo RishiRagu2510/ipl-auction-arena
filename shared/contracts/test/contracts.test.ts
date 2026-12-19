@@ -145,6 +145,15 @@ describe('server events (versioned, with a sequence number)', () => {
     'retention.opened': { seasonNo: 2, deadline: 1797600600000, maxRetentions: 5 },
     'retention.submitted': { count: 3 },
     'retention.closed': {},
+    'matches.step': {
+      seasonNo: 1,
+      status: 'RUNNING',
+      matchday: 1,
+      step: 'LINEUPS',
+      deadline: 1_766_000_000_000,
+    },
+    'matches.progress': { submitted: 1, ready: 0 },
+    'matches.played': { seasonNo: 1, matchday: 1 },
     'retention.revealed': {
       picks: [{ franchiseId: 1, players: [{ playerId: CONWAY.playerId, price: 220 }] }],
       rtmCards: [{ franchiseId: 1, cards: 4 }],
