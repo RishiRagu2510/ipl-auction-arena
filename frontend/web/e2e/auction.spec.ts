@@ -382,6 +382,22 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await expect(rtmRows).toHaveCount(1);
   await expect(rtmRows).toContainText(rtm[0]?.name ?? '');
   await expect(rtmRows).toContainText('Chennai Super Kings (right to match)');
+  // P5-03: his name opens his career page: season 2 with Chennai, by right to match.
+  await rtmRows.getByRole('link', { name: rtm[0]?.name ?? '' }).click();
+  await expect(page.getByTestId('career')).toContainText(rtm[0]?.name ?? '');
+  await expect(page.getByTestId('career-seasons')).toContainText('Right to match');
+  await expect(page.getByTestId('career-seasons')).toContainText('Chennai Super Kings');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByTestId('history-lots')).toBeVisible();
+  // The players list: everyone who played season 1's matches, each opening his career.
+  await page.getByRole('button', { name: 'Players' }).click();
+  const listed = page.getByTestId('history-players').locator('tbody tr');
+  await expect(listed.first()).toBeVisible();
+  const first = (await listed.first().getByRole('link').textContent()) ?? '';
+  await listed.first().getByRole('link').click();
+  await expect(page.getByTestId('career')).toContainText(first);
+  await expect(page.getByTestId('career')).not.toContainText('No Arena matches yet');
+  await page.getByRole('button', { name: 'Season 2 · mini' }).click();
   await page.getByRole('button', { name: 'Season 1 · mega' }).click();
   await expect(page.getByTestId('season-history')).toContainText('Season 1: mega auction');
   await expect(page.getByTestId('history-retentions')).toHaveCount(0);

@@ -196,7 +196,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `GET /seasons/:id/awards`, `/squads`, `/auction` | One season's awards, squads and auction results |
 | `GET /seasons/:id/scorecard/:matchNo` | Members: a played match's scorecard and ball-by-ball, from the database or, once the season is archived, its archive file. Built in P4-08 |
 | `GET /leagues/:id/trophies` | Members: the trophy cabinet: every archived season's awards and titles by franchise. Built in P4-08 |
-| `GET /leagues/:id/players/:playerId/career` | A player's career inside the league |
+| `GET /leagues/:id/players` | Members: every player who has played in the league, with his Arena totals and latest team. Built in P5-03 |
+| `GET /leagues/:id/players/:playerId/career` | Members: a player's career inside the league: Arena record by season (the season being played included and marked), team, price and how he came each season, his awards. Built in P5-03 |
 | `GET /leagues/:id/head-to-head` | Owner versus owner records |
 
 WebSocket events for retention: `retention.opened`, `retention.submitted` (count only, no picks), `retention.closed` and `retention.revealed`. Chat uses `chat.send`, `chat.message`, `chat.deleted`, `chat.muted` and `chat.unmuted` on the room WebSocket, with `GET /leagues/:id/chat` (the latest 50, oldest first, `?before=` for older), `POST /chat/:id/report` (a reason: abuse, hate, sexual content, spam or other, plus an optional note), and the creator's `GET` and `POST /leagues/:id/mutes` (10, 60 or 1,440 minutes, or `null` for until unmuted) and `DELETE /leagues/:id/mutes/:userId` (built in P1-13; docs/adr/0026). Live 3D matches add `match.field_set`, `match.tactics_set`, `match.paused`, `match.saved`, `match.resumed` and `spectator.joined`. Auction events follow as before.

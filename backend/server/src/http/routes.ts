@@ -21,6 +21,7 @@ import {
   JoinLeagueRequest,
   JoinLeagueResponse,
   LeagueDetailResponse,
+  LeaguePlayers,
   LeagueSettings,
   LeagueSettingsPatch,
   LegalDocResponse,
@@ -35,6 +36,7 @@ import {
   NextSeasonResponse,
   NotificationPrefs,
   NotificationPrefsPatch,
+  PlayerCareer,
   PublicConfigResponse,
   PushSubscriptionRequest,
   PushUnsubscribeRequest,
@@ -104,6 +106,7 @@ import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
 import { track } from '../services/analytics';
+import { careerOf, leaguePlayers } from '../services/careers';
 import { withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
 import {
@@ -934,6 +937,32 @@ export function apiRoutes(
       },
     },
     async (req) => trophyCabinet(db, req.params.id, await player(auth, db, req)),
+  );
+  // Career pages (P5-03; docs/adr/0051): members only.
+  app.get(
+    '/leagues/:id/players',
+    {
+      schema: {
+        tags: ['history'],
+        summary: 'Members: every player who has played in the league, with his Arena totals',
+        params: LeagueParams,
+        response: { 200: LeaguePlayers, ...errors },
+      },
+    },
+    async (req) => leaguePlayers(db, req.params.id, await player(auth, db, req)),
+  );
+  app.get(
+    '/leagues/:id/players/:playerId/career',
+    {
+      schema: {
+        tags: ['history'],
+        summary:
+          "Members: a player's career in the league: Arena record by season, teams, prices, awards",
+        params: z.strictObject({ id: Uuid, playerId: z.coerce.number().int().positive() }),
+        response: { 200: PlayerCareer, ...errors },
+      },
+    },
+    async (req) => careerOf(db, req.params.id, req.params.playerId, await player(auth, db, req)),
   );
   // The tactical match center (P4-05; docs/adr/0045).
   const LiveParams = z.strictObject({ id: Uuid, matchNo: z.coerce.number().int().min(1).max(44) });

@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../client';
 import { useFranchises } from '../queries';
 import { overs, resultLine, STAGE_WORDS } from '../season/lineup';
+import { PlayerLink } from './players';
 
 const useName = () => {
   const teams = useFranchises();
@@ -166,7 +167,9 @@ function Innings({
         <tbody>
           {inn.batting.map((b) => (
             <tr key={b.playerId}>
-              <td>{b.name}</td>
+              <td>
+                <PlayerLink playerId={b.playerId}>{b.name}</PlayerLink>
+              </td>
               <td className="text-xs text-ink-muted">{b.out ?? 'not out'}</td>
               <td className="px-1 text-right">{b.runs}</td>
               <td className="px-1 text-right">{b.balls}</td>
@@ -204,7 +207,9 @@ function Innings({
         <tbody>
           {inn.bowling.map((b) => (
             <tr key={b.playerId}>
-              <td>{b.name}</td>
+              <td>
+                <PlayerLink playerId={b.playerId}>{b.name}</PlayerLink>
+              </td>
               <td className="px-1 text-right">{overs(b.balls)}</td>
               <td className="px-1 text-right">{b.runs}</td>
               <td className="px-1 text-right">{b.wickets}</td>
@@ -262,12 +267,20 @@ export function TrophyCabinetCard({ leagueId }: { leagueId: string }) {
           <div key={s.seasonNo}>
             <h3 className="font-semibold">Season {s.seasonNo}</h3>
             <p className="text-ink-muted">
-              {s.awards
-                .map(
-                  (a) =>
-                    `${AWARD_WORDS[a.award]}: ${a.name ? `${a.name} (${name(a.franchiseId)})` : name(a.franchiseId)}`,
-                )
-                .join(' · ')}
+              {s.awards.map((a, i) => (
+                <span key={`${a.award}-${a.playerId ?? a.franchiseId}`}>
+                  {i ? ' · ' : ''}
+                  {AWARD_WORDS[a.award]}:{' '}
+                  {a.playerId !== null && a.name ? (
+                    <>
+                      <PlayerLink playerId={a.playerId}>{a.name}</PlayerLink> ({name(a.franchiseId)}
+                      )
+                    </>
+                  ) : (
+                    name(a.franchiseId)
+                  )}
+                </span>
+              ))}
             </p>
           </div>
         ))}

@@ -214,3 +214,126 @@ export async function arenaRecords(
   }
   return out;
 }
+
+/** A season's state as a career page shows it: finished (archived) or still being played. */
+export type CareerSeason = StatLineOf & {
+  seasonNo: number;
+  franchiseId: number;
+  finished: boolean;
+};
+
+/**
+ * A player's career in this league (P5-03; docs/adr/0051): every season he played, the season
+ * being played included (owner decision: shown and marked, so it changes after each match).
+ * Null when he has no Arena match.
+ */
+export async function playerCareer(
+  db: SqlClient,
+  leagueId: string,
+  playerId: number,
+): Promise<{ career: StatLineOf; seasons: CareerSeason[] } | null> {
+  const { rows } = await db.query<Row & { season_no: number; status: string }>(
+    `SELECT s.season_no, s.status, ${COLUMNS.split(', ')
+      .map((c) => `st.${c}`)
+      .join(', ')}
+       FROM league.league_player_season_stats st JOIN league.seasons s ON s.id = st.season_id
+      WHERE st.league_id = $1 AND st.player_id = $2 ORDER BY s.season_no`,
+    [leagueId, playerId],
+  );
+  if (rows.length === 0) return null;
+  const all = rows.map(statsOf);
+  return {
+    career: lineOf(careerStats(all) as PlayerStats),
+    seasons: rows.map((r, i) => ({
+      seasonNo: r.season_no,
+      franchiseId: r.franchise_id,
+      finished: r.status === 'ARCHIVED',
+      ...lineOf(all[i] as PlayerStats),
+    })),
+  };
+}
+
+/** One player's contracts in this league, oldest first (to_season null: still with the team). */
+export async function playerContracts(
+  db: SqlClient,
+  leagueId: string,
+  playerId: number,
+): Promise<
+  Array<{
+    franchiseId: number;
+    fromSeason: number;
+    toSeason: number | null;
+    price: number;
+    source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL';
+  }>
+> {
+  const { rows } = await db.query<{
+    franchise_id: number;
+    from_season: number;
+    to_season: number | null;
+    price: number;
+    source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL';
+  }>(
+    `SELECT franchise_id, from_season, to_season, price, source FROM league.contracts
+      WHERE league_id = $1 AND player_id = $2 ORDER BY from_season, id`,
+    [leagueId, playerId],
+  );
+  return rows.map((r) => ({
+    franchiseId: r.franchise_id,
+    fromSeason: r.from_season,
+    toSeason: r.to_season,
+    price: r.price,
+    source: r.source,
+  }));
+}
+
+/**
+ * Every player who has played in this league, with the totals the players list sorts by (P5-03):
+ * all seasons, the one being played included; his latest team.
+ */
+export async function leagueCareers(
+  db: SqlClient,
+  leagueId: string,
+): Promise<
+  Array<{
+    playerId: number;
+    franchiseId: number;
+    seasons: number;
+    matches: number;
+    runs: number;
+    wickets: number;
+    sixes: number;
+    mvpTenths: number;
+  }>
+> {
+  const { rows } = await db.query<{
+    player_id: string;
+    franchise_id: number;
+    seasons: number;
+    matches: number;
+    runs: number;
+    wickets: number;
+    sixes: number;
+    mvp: number;
+  }>(
+    `SELECT st.player_id,
+            (array_agg(st.franchise_id ORDER BY s.season_no DESC))[1] AS franchise_id,
+            count(*)::int AS seasons, sum(st.matches)::int AS matches, sum(st.runs)::int AS runs,
+            sum(st.wickets)::int AS wickets, sum(st.sixes)::int AS sixes,
+            sum(st.mvp_points)::int AS mvp
+       FROM league.league_player_season_stats st JOIN league.seasons s ON s.id = st.season_id
+      WHERE st.league_id = $1
+      GROUP BY st.player_id ORDER BY st.player_id`,
+    [leagueId],
+  );
+  return rows.map((r) => ({
+    playerId: Number(r.player_id),
+    franchiseId: r.franchise_id,
+    seasons: r.seasons,
+    matches: r.matches,
+    runs: r.runs,
+    wickets: r.wickets,
+    sixes: r.sixes,
+    mvpTenths: r.mvp,
+  }));
+}

@@ -8,11 +8,13 @@ import {
   Lakh,
   MuteMinutes,
   PlayerId,
+  PlayerSummary,
   ReportCategory,
   Role,
   RoomCode,
   SeasonNo,
   SeasonPhase,
+  StatLine,
   Uuid,
 } from './common';
 import { ApiError, ErrorCode } from './errors';
@@ -883,6 +885,58 @@ export const TrophyCabinet = z.strictObject({
   ),
 });
 
+/**
+ * A player's career inside the league (README "History"; P5-03; docs/adr/0051): his Arena record
+ * season by season, the season being played included and marked; the team, price and way he came
+ * each season; the awards he won. Only this league's own records, never real IPL statistics.
+ */
+export const PlayerCareer = z.strictObject({
+  player: PlayerSummary,
+  /** All his seasons together; null before his first Arena match. */
+  career: StatLine.nullable(),
+  /** One row per season he played, oldest first; finished is false for the season being played. */
+  seasons: z.array(
+    StatLine.extend({ seasonNo: SeasonNo, franchiseId: FranchiseId, finished: z.boolean() }),
+  ),
+  /** The team that held him each season, with the price and how he came, oldest first. */
+  squads: z.array(
+    z.strictObject({
+      seasonNo: SeasonNo,
+      franchiseId: FranchiseId,
+      price: Lakh,
+      source: ContractSource,
+    }),
+  ),
+  /** His awards (Orange Cap, Purple Cap, Most Sixes, MVP), oldest first. */
+  awards: z.array(
+    z.strictObject({
+      seasonNo: SeasonNo,
+      award: z.enum(['ORANGE_CAP', 'PURPLE_CAP', 'MOST_SIXES', 'MVP']),
+      franchiseId: FranchiseId,
+      value: z.number().nullable(),
+    }),
+  ),
+});
+/** Every player who has played in the league, with the totals the list sorts by (P5-03). */
+export const LeaguePlayers = z.strictObject({
+  players: z.array(
+    z.strictObject({
+      playerId: PlayerId,
+      name: z.string().min(1).max(80),
+      role: Role,
+      isOverseas: z.boolean(),
+      /** His latest team. */
+      franchiseId: FranchiseId,
+      seasons: z.int().positive(),
+      matches: z.int().min(0),
+      runs: z.int().min(0),
+      wickets: z.int().min(0),
+      sixes: z.int().min(0),
+      mvpTenths: z.int().min(0),
+    }),
+  ),
+});
+
 export type LeagueSettings = z.infer<typeof LeagueSettings>;
 export type LeagueSettingsPatch = z.infer<typeof LeagueSettingsPatch>;
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
@@ -929,6 +983,8 @@ export type SeasonTable = z.infer<typeof SeasonTable>;
 export type LiveView = z.infer<typeof LiveView>;
 export type Scorecard = z.infer<typeof Scorecard>;
 export type TrophyCabinet = z.infer<typeof TrophyCabinet>;
+export type PlayerCareer = z.infer<typeof PlayerCareer>;
+export type LeaguePlayers = z.infer<typeof LeaguePlayers>;
 export type CallRequest = z.infer<typeof CallRequest>;
 export type TableRow = z.infer<typeof TableRow>;
 export type RetentionSubmitRequest = z.infer<typeof RetentionSubmitRequest>;

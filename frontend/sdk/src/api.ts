@@ -24,6 +24,7 @@ import {
   JoinLeagueRequest,
   JoinLeagueResponse,
   LeagueDetailResponse,
+  LeaguePlayers,
   LeagueSettings,
   LeagueSettingsPatch,
   LegalDocResponse,
@@ -38,6 +39,7 @@ import {
   NextSeasonResponse,
   NotificationPrefs,
   NotificationPrefsPatch,
+  PlayerCareer,
   PublicConfigResponse,
   PushSubscriptionRequest,
   ReadyRequest,
@@ -166,6 +168,9 @@ export function createApi(o: ApiOptions = {}) {
     scorecard: (seasonId: string, matchNo: number) =>
       call('GET', `/seasons/${seasonId}/scorecard/${matchNo}`, Scorecard),
     trophies: (leagueId: string) => call('GET', `/leagues/${leagueId}/trophies`, TrophyCabinet),
+    leaguePlayers: (leagueId: string) => call('GET', `/leagues/${leagueId}/players`, LeaguePlayers),
+    career: (leagueId: string, playerId: number) =>
+      call('GET', `/leagues/${leagueId}/players/${playerId}/career`, PlayerCareer),
     seasonTable: (seasonId: string) => call('GET', `/seasons/${seasonId}/table`, SeasonTable),
     startMatches: (seasonId: string) => call('POST', `/seasons/${seasonId}/matches/start`, null),
     pauseMatches: (seasonId: string, pause: boolean) =>

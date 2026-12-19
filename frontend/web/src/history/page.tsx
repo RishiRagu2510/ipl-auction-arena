@@ -12,6 +12,7 @@ import { useFranchises } from '../queries';
 import { TableCard } from '../season/table';
 import { Loading, Title } from '../shell';
 import { ScorecardView, SeasonMatches, TrophyCabinetCard } from './matches';
+import { CareerView, PlayerLink, PlayersList } from './players';
 import { filterLots, type LotFilter, sourceWords } from './view';
 
 const BY_WORDS = { OWNER: 'chosen by the owner', DEFAULT: 'window missed: default', BOT: 'bot' };
@@ -28,6 +29,8 @@ export function HistoryPage() {
   const list = seasons.data?.seasons ?? [];
   const chosen = Number(params.get('season')) || list.at(-1)?.seasonNo || 0;
   const match = Number(params.get('match')) || 0;
+  const playerId = Number(params.get('player')) || 0;
+  const players = params.get('view') === 'players';
   const season = useQuery({
     queryKey: ['history', leagueId, chosen],
     queryFn: () => api.seasonHistory(leagueId, chosen),
@@ -56,23 +59,48 @@ export function HistoryPage() {
             Season {s.seasonNo} · {s.kind === 'MEGA' ? 'mega' : 'mini'}
           </button>
         ))}
+        <button
+          type="button"
+          aria-current={players ? 'page' : undefined}
+          onClick={() => setParams({ view: 'players' })}
+          className={`min-h-11 rounded-xl px-4 font-semibold ring-1 ${players ? 'bg-gold-400 text-night-950 ring-gold-400' : 'bg-night-800 text-ink-muted ring-night-600 hover:text-ink'}`}
+        >
+          Players
+        </button>
       </nav>
-      <TrophyCabinetCard leagueId={leagueId} />
-      {season.isPending ? (
-        <Loading />
-      ) : season.error ? (
-        <Alert tone="error">{problemOf(season.error)}</Alert>
-      ) : match ? (
-        <ScorecardView
-          seasonId={season.data.seasonId}
-          matchNo={match}
-          onBack={() => setParams({ season: String(chosen) })}
-        />
+      {playerId ? (
+        <>
+          <button
+            type="button"
+            className="self-start text-sm text-gold-400 underline"
+            onClick={() => window.history.back()}
+          >
+            Back
+          </button>
+          <CareerView leagueId={leagueId} playerId={playerId} />
+        </>
+      ) : players ? (
+        <PlayersList leagueId={leagueId} />
       ) : (
-        <Season
-          data={season.data}
-          onOpen={(m) => setParams({ season: String(chosen), match: String(m) })}
-        />
+        <>
+          <TrophyCabinetCard leagueId={leagueId} />
+          {season.isPending ? (
+            <Loading />
+          ) : season.error ? (
+            <Alert tone="error">{problemOf(season.error)}</Alert>
+          ) : match ? (
+            <ScorecardView
+              seasonId={season.data.seasonId}
+              matchNo={match}
+              onBack={() => setParams({ season: String(chosen) })}
+            />
+          ) : (
+            <Season
+              data={season.data}
+              onOpen={(m) => setParams({ season: String(chosen), match: String(m) })}
+            />
+          )}
+        </>
       )}
     </div>
   );
@@ -118,7 +146,7 @@ function Season({
                     <ul className="mt-1 text-sm">
                       {f.retention.kept.map((p) => (
                         <li key={p.playerId} className="flex justify-between">
-                          <span>{p.name}</span>
+                          <PlayerLink playerId={p.playerId}>{p.name}</PlayerLink>
                           <span className="text-ink-muted">{formatLakh(p.price)}</span>
                         </li>
                       ))}
@@ -167,7 +195,7 @@ function Season({
                   {f.players.map((p) => (
                     <li key={p.playerId} className="flex justify-between gap-2 py-0.5">
                       <span>
-                        {p.name}
+                        <PlayerLink playerId={p.playerId}>{p.name}</PlayerLink>
                         <span className="ml-2 text-xs text-ink-faint">
                           {p.role}
                           {p.isOverseas ? ' · OS' : ''} · {sourceWords(p.source)}
@@ -262,7 +290,7 @@ function Lots({ data, name }: { data: SeasonHistoryResponse; name: (id: number) 
                   {l.round === 2 ? <span className="text-ink-faint"> (accelerated)</span> : null}
                 </td>
                 <th scope="row" className="py-1.5 pr-3 font-normal">
-                  {l.name}
+                  <PlayerLink playerId={l.playerId}>{l.name}</PlayerLink>
                   <span className="ml-2 text-xs text-ink-faint">
                     {l.role}
                     {l.isOverseas ? ' · OS' : ''}

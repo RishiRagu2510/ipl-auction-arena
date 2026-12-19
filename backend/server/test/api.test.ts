@@ -401,6 +401,8 @@ describe('API documentation', () => {
       '/api/leagues/{id}/mutes',
       '/api/leagues/{id}/mutes/{userId}',
       '/api/leagues/{id}/password',
+      '/api/leagues/{id}/players',
+      '/api/leagues/{id}/players/{playerId}/career',
       '/api/leagues/{id}/room-code/rotate',
       '/api/leagues/{id}/seasons',
       '/api/leagues/{id}/seasons/finish',

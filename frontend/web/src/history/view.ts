@@ -27,3 +27,31 @@ export function filterLots<T extends { status: string; franchiseId: number | nul
         (f.show === 'RTM' && l.rtm)),
   );
 }
+
+/** How the players list can be sorted (P5-03; docs/adr/0051). */
+export const PLAYER_SORTS = {
+  runs: 'Runs',
+  wickets: 'Wickets',
+  sixes: 'Sixes',
+  mvpTenths: 'MVP points',
+  matches: 'Matches',
+} as const;
+export type PlayerSort = keyof typeof PLAYER_SORTS;
+
+/** Letters only, without accents, in lower case: "Bumrah" matches "bumrah", "Rashid" "rashid". */
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * The players list as shown: names containing the search (accents and case ignored), highest
+ * first by the chosen total, then by name, so the order never depends on the server's order.
+ */
+export function sortPlayers<T extends { name: string } & Record<PlayerSort, number>>(
+  players: readonly T[],
+  by: PlayerSort,
+  search: string,
+): T[] {
+  const q = fold(search.trim());
+  return players
+    .filter((p) => q === '' || fold(p.name).includes(q))
+    .sort((a, b) => b[by] - a[by] || a.name.localeCompare(b.name));
+}
