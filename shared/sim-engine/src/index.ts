@@ -1,6 +1,8 @@
 // @arena/sim-engine: public entry point.
 // Pure package: no imports outside the language, no I/O, no Math.random (see docs/adr/0001).
 
+export type { CalibrationRow } from './calibration';
+export { calibrationTable } from './calibration';
 export { scorecardProblems } from './check';
 export type { PlayerLine } from './lines';
 export { matchLines } from './lines';

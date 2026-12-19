@@ -2,31 +2,38 @@
 // Table A/B league stage, playoffs. Every step is checked against the rules; a break is recorded
 // as a violation, never corrected.
 import {
+  addStats,
   type BotSettings,
   botAppetitePct,
   botRetentions,
+  type CalibrationRow,
   checkRetentions,
   checkSquad,
   compareRows,
   drawTables,
   MEGA_CAPPED_PRICES,
   MEGA_UNCAPPED_PRICE,
+  matchStats,
   netRunRate,
   nextPlayoffs,
+  type PlayerStats,
   type PlayoffSeeds,
   playoffSeeds,
+  type RatingRules,
   type RetainCandidate,
   type RetentionRules,
   rtmCards,
   type SeasonKind,
   type StandingRow,
+  seasonAverages,
   seasonKind,
   seasonPurse,
   standings,
   type MatchResult as TableResult,
   tournamentFixtures,
+  updateRatings,
 } from '@arena/rules';
-import { type MatchResult, simulateMatch } from '@arena/sim-engine';
+import { type MatchResult, matchLines, simulateMatch } from '@arena/sim-engine';
 import { type AuctionResult, type Contract, type Franchise, runAuction } from './auction';
 import type { LabData } from './data';
 import { mixSeed } from './seeds';
@@ -52,6 +59,24 @@ export interface SeasonRecord {
   tableWinners: number[];
   firstInnings: { runs: number; wickets: number; allOut: number; innings: number };
   violations: string[];
+  /** With the rating update (P5-04): every player who played, his season and his new adjustment. */
+  ratings?: Array<{
+    playerId: number;
+    role: string;
+    ballsFaced: number;
+    ballsBowled: number;
+    /** Adjustments the season was played with, and after its update. */
+    before: { bat: number; bowl: number };
+    after: { bat: number; bowl: number };
+    impliedBat: number | null;
+    impliedBowl: number | null;
+  }>;
+}
+
+/** The rating update between seasons (P5-04; docs/adr/0052). */
+export interface RatingsOption {
+  table: readonly CalibrationRow[];
+  rules: RatingRules;
 }
 
 const RULES = (seasonNo: number): RetentionRules => ({
@@ -91,7 +116,14 @@ export function runLeague(
   seed: number,
   seasons: number,
   settings?: BotSettings,
+  ratings?: RatingsOption,
 ): SeasonRecord[] {
+  const adjustments = new Map<number, { bat: number; bowl: number }>();
+  const startOf = (p: LabData['players'][number]) => data.roles[p.role];
+  const rated = (p: LabData['players'][number]) => {
+    const a = adjustments.get(p.playerId);
+    return a ? { ...p, bat: startOf(p).bat + a.bat, bowl: startOf(p).bowl + a.bowl } : p;
+  };
   // Retention values use the whole pool's average base price (the auction pool is not known yet).
   const allAverageBase = Math.round(
     data.players.reduce((s, p) => s + p.basePrice, 0) / data.players.length,
@@ -116,6 +148,11 @@ export function runLeague(
     );
     const releasedBy = new Map<number, number>();
     const retainedCount: number[] = [];
+    // This season's ratings: the start plus the adjustment frozen at the last rollover.
+    const seasonPlayers = ratings ? data.players.map(rated) : data.players;
+    const current = new Map(seasonPlayers.map((p) => [p.playerId, p]));
+    for (const f of franchises)
+      f.squad = f.squad.map((c) => ({ ...c, player: current.get(c.player.playerId) ?? c.player }));
 
     // Retention window (none in season 1).
     for (const f of franchises) {
@@ -156,7 +193,7 @@ export function runLeague(
 
     // Auction: everyone not under contract.
     const contracted = new Set(franchises.flatMap((f) => f.squad.map((c) => c.player.playerId)));
-    const pool = data.players.filter((p) => !contracted.has(p.playerId));
+    const pool = seasonPlayers.filter((p) => !contracted.has(p.playerId));
     const available = franchises.map((f) => ({ franchiseId: f.id, available: f.purse }));
     const rtmBefore = franchises.map((f) => f.rtmCards);
     const auction = runAuction(pool, franchises, {
@@ -186,6 +223,7 @@ export function runLeague(
     const sheets = new Map(franchises.map((f) => [f.id, pickXI(f.squad, f.id)]));
     const first = { runs: 0, wickets: 0, allOut: 0, innings: 0 };
     let matchNo = 0;
+    const seasonStats = new Map<number, PlayerStats>();
     const play = (home: number, away: number) => {
       const m = simulateMatch({
         seed: mixSeed(seed, seasonNo, 3, matchNo++),
@@ -193,6 +231,15 @@ export function runLeague(
         away: sheets.get(away) as never,
         rates: data.rates,
       });
+      if (ratings) {
+        const lines = new Map(matchLines(m).map((l) => [l.playerId, l]));
+        for (const f of [home, away])
+          for (const p of sheets.get(f)?.battingOrder ?? []) {
+            const one = matchStats(p.playerId, f, lines.get(p.playerId));
+            const so = seasonStats.get(p.playerId);
+            seasonStats.set(p.playerId, so ? addStats(so, one) : one);
+          }
+      }
       first.runs += m.innings[0].runs;
       first.wickets += m.innings[0].wickets;
       first.allOut += Number(m.innings[0].wickets === 10);
@@ -228,6 +275,41 @@ export function runLeague(
     const runnerUp = stage3.final[0] === champion ? stage3.final[1] : stage3.final[0];
     previous = { champion, runnerUp };
 
+    // The rollover's rating update: every player who played, against this season's averages.
+    let ratingRows: SeasonRecord['ratings'];
+    if (ratings) {
+      const averages = seasonAverages([...seasonStats.values()]);
+      const changes = updateRatings(
+        [...seasonStats.values()].map((s) => {
+          const p = current.get(s.playerId) as LabData['players'][number];
+          return {
+            playerId: s.playerId,
+            start: startOf(p),
+            adjustment: adjustments.get(s.playerId) ?? { bat: 0, bowl: 0 },
+            stats: s,
+          };
+        }),
+        ratings.table,
+        averages,
+        ratings.rules,
+      );
+      ratingRows = changes.map((c) => {
+        const s = seasonStats.get(c.playerId) as PlayerStats;
+        const before = adjustments.get(c.playerId) ?? { bat: 0, bowl: 0 };
+        adjustments.set(c.playerId, { bat: c.bat, bowl: c.bowl });
+        return {
+          playerId: c.playerId,
+          role: (current.get(c.playerId) as LabData['players'][number]).role,
+          ballsFaced: s.ballsFaced,
+          ballsBowled: s.ballsBowled,
+          before,
+          after: { bat: c.bat, bowl: c.bowl },
+          impliedBat: c.impliedBat,
+          impliedBowl: c.impliedBowl,
+        };
+      });
+    }
+
     records.push({
       seasonNo,
       kind,
@@ -256,6 +338,7 @@ export function runLeague(
       tableWinners: [tableA[0]?.franchiseId as number, tableB[0]?.franchiseId as number],
       firstInnings: first,
       violations,
+      ...(ratingRows ? { ratings: ratingRows } : {}),
     });
   }
   return records;

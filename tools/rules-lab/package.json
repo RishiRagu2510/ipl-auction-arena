@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "tune": "tsx scripts/tune.ts",
-    "calibrate": "tsx scripts/situation.ts"
+    "calibrate": "tsx scripts/situation.ts",
+    "ratings": "tsx scripts/ratings.ts"
   },
   "dependencies": {
     "@arena/contracts": "workspace:*",

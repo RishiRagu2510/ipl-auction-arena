@@ -47,6 +47,20 @@ export {
 } from './money';
 export type { SeededRandom } from './random';
 export { seededRandom } from './random';
+export type {
+  CalibrationRow,
+  RatingChange,
+  RatingInput,
+  RatingRules,
+  SeasonAverages,
+} from './ratings';
+export {
+  impliedBatting,
+  impliedBowling,
+  RATING_RULES,
+  seasonAverages,
+  updateRatings,
+} from './ratings';
 export type { RtmDecisions, RtmError, RtmHolder, RtmOutcome, RtmPlayer, RtmSide } from './rtm';
 export { finalRaiseRange, rtmMatchErrors, settleRtm } from './rtm';
 export type { RetentionError, RetentionPick, RetentionRules, SeasonKind } from './season';

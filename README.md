@@ -219,7 +219,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 
 ### Ratings after each season
 
-*Decided by the owner on 17 December 2026; this replaces the earlier design that started from each player's real IPL record. The limits below are starting values, to be tuned in the phase 5 simulation.*
+*Decided by the owner on 17 December 2026; this replaces the earlier design that started from each player's real IPL record. Changed by the owner on 19 December 2026 after the 20-season simulation (P5-04, `docs/adr/0052`): players are compared within their role, and 20% of the adjustment is given back each season. K and the limits are unchanged.*
 
 **No player's rating comes from his real IPL history.** Real statistics are never used per player, in the app or in the simulator. The real ball-by-ball history (Cricsheet) is used only for league-wide base rates (see below).
 
@@ -233,14 +233,15 @@ Nothing is guessed or filled in. Super Overs are not counted.
 
 **The update, for each player at the season rollover:**
 - **Which balls count:** every ball in the league's matches and playoffs, whether the match was simulated or played live in 3D. Super Over balls are excluded.
-- **What is measured:** batting uses runs per ball and balls per dismissal; bowling uses runs conceded per ball and balls per wicket. Each is compared with the league average for that season, and the result is turned into an implied rating with the simulator's calibration table (the rating that would give that output in the simulator).
+- **What is measured:** batting uses runs per ball and balls per dismissal; bowling uses runs conceded per ball and balls per wicket. Each is compared with the average, that season, of the players who share his starting value (BAT with WK, AR, PACE with SPIN). That average stands for the starting value, and the simulator's calibration table turns the result into an implied rating (the rating that would give that output in the simulator). Comparing with the whole league instead made specialist bowlers slide every season and scores creep upward (`docs/adr/0052`).
 - **How much he moves:** the weight is `balls / (balls + K)`, so a small sample barely counts. Starting values: K = 300 balls faced for batting and 240 balls bowled for bowling. A player with fewer than about 30 balls faced or 24 balls bowled does not change.
-- **Step:** `new_adjustment = old_adjustment + clamp(weight × (implied − start − old_adjustment), −5, +5)`. One season never moves it by more than 5 points.
+- **Pull:** first, 20% of the old adjustment is given back (rounded toward zero): `kept = old_adjustment − trunc(old_adjustment × 20 / 100)`. This lets luck fade, so the spread of ratings levels off instead of growing season after season.
+- **Step:** `new_adjustment = kept + clamp(round(weight × (implied − start − kept)), −5, +5)`. One season's step never exceeds 5 points.
 - **Total limit:** the league adjustment stays within ±15 points of the starting value (`max_league_adjustment`, a setting). Because every player of a role starts from the same value, this also means two players of the same role can differ by at most 30 points.
 - **Other ratings:** the `bat` rating is updated from batting stats and `bowl` from bowling stats. `vs_pace` and `vs_spin` shift with the `bat` adjustment. Splitting the update by pace and spin, using the league's own balls (each bowler's style is known from `players.csv`), is a later improvement.
 - **Freezing:** the new ratings are written to `league_player_ratings` and frozen when the next season is created. Past seasons never change. `ratings_version` in the season's ruleset records which ones were used.
 
-**Why a starting value plus an adjustment, and not one number:** the simulator produces the results from the ratings, so ratings that follow only the league's results could drift toward luck and spread out over many seasons. Keeping the starting value as an anchor and capping the adjustment limits this. The spread of ratings is monitored in a 20-season simulation before this is built, and the limits are changed if ratings drift.
+**Why a starting value plus an adjustment, and not one number:** the simulator produces the results from the ratings, so ratings that follow only the league's results could drift toward luck and spread out over many seasons. Keeping the starting value as an anchor and capping the adjustment limits this. The 20-season simulation (P5-04, `docs/adr/0052`) checked this: with the within-role comparison and the 20% pull, the spread levels off by season 10 and stays level to season 40, under 1% of players reach ±15, and first-innings scores settle within 4% of real IPL.
 
 ### Auction
 
@@ -995,7 +996,7 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 | 3D art | **Decided:** free assets (Mixamo, free stadium models). Check each licence. |
 | Module 2 name | **Decided:** "IPL-style tournament engine". |
 | Mega cycle length | 3 seasons is a game setting (`mega_every`), which matches the gap between the real mega auctions of 2022 and 2025. **Decided (19 December 2026; `docs/adr/0037`):** 2 to 10; the creator can change it and every other league setting at any time on the league page, and a change applies from the next season. |
-| Player ratings across seasons | **Decided (17 December 2026):** no rating comes from real IPL history. A rating is the owner-approved starting value for the player's role plus a capped league adjustment, updated after each season from the league's own stats (at most 5 points a season, within ±15 of the starting value). Newcomers start from their role's value. Cricsheet is used only for league-wide base rates. **Open:** the starting values themselves (proposed in an ADR in P0-06 for the owner's approval), the tuning of K and the limits, and whether to split the update by pace and spin. |
+| Player ratings across seasons | **Decided (17 December 2026):** no rating comes from real IPL history. A rating is the owner-approved starting value for the player's role plus a capped league adjustment, updated after each season from the league's own stats (at most 5 points a season, within ±15 of the starting value). Newcomers start from their role's value. Cricsheet is used only for league-wide base rates. Starting values approved 17 December 2026 (`docs/adr/0010`). **Decided 19 December 2026** after the 20-season simulation (`docs/adr/0052`): players are compared within their role, 20% of the adjustment is given back each season, K and the limits are unchanged. **Open:** whether to split the update by pace and spin, or by phase. |
 | Purse growth | **Decided:** ₹120 Cr plus ₹5 Cr per season, no reset at mega seasons, no carry-over of unspent money. Both numbers are league settings. |
 | New players each season | **Decided:** yearly import job with `is_capped` and `is_active` flags. New entrants come from the admin players import (owner decision, 19 December 2026; `docs/adr/0034`). |
 | History size | Archive finished seasons to R2 and keep summaries in PostgreSQL. |
