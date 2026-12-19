@@ -1,0 +1,30 @@
+{
+  "name": "@arena/game-3d",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Live 3D match (README section 5): for now the feasibility test's page (ROADMAP P6-01): stadium, pitch, two CC0 characters, pitch map, aiming cone, timing meter and a frame-rate report. Loaded lazily on its own route.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@arena/contracts": "workspace:*",
+    "@arena/cricket-physics": "workspace:*",
+    "@react-three/fiber": "9.8.2",
+    "three": "0.187.0"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/three": "0.187.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -10,10 +10,12 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "budget:3d": "node scripts/budget-3d.mjs"
   },
   "dependencies": {
     "@arena/contracts": "workspace:*",
+    "@arena/game-3d": "workspace:*",
     "@arena/rules": "workspace:*",
     "@arena/sdk": "workspace:*",
     "@arena/ui": "workspace:*",

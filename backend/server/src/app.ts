@@ -33,6 +33,7 @@ import { createQueues, type Handlers, openBoss, startWorkers } from './jobs/queu
 import { emailFromEnv } from './notify/email';
 import { type PushSender, pushFromEnv } from './notify/push';
 import { track } from './services/analytics';
+import { mountSpike } from './spike/room';
 import { localStore } from './storage/object-store';
 import { openValkey, type ValkeyClient } from './valkey/client';
 import { valkeyJoinAttempts } from './valkey/join-attempts';
@@ -49,6 +50,8 @@ export interface Running {
   roomEvents: RoomEvents;
   engine: AuctionEngine;
   auctionWorker?: AuctionWorker;
+  /** The 3D feasibility test's rooms (P6-01), when DEV_SPIKE=1. */
+  spike?: ReturnType<typeof mountSpike>;
   /** Graceful stop: no new requests, finish running ones and running jobs, then close connections. */
   stop(): Promise<void>;
 }
@@ -227,6 +230,7 @@ export async function startServer(
     );
   }
   let gateway: Gateway | undefined;
+  let spike: ReturnType<typeof mountSpike> | undefined;
   if (roles.includes('ws') && auth) {
     gateway = await mountGateway(app, {
       db,
@@ -237,6 +241,8 @@ export async function startServer(
       engine,
       ...(dev.timing ? { timing: dev.timing } : {}),
     });
+    // The 3D feasibility test (P6-01), development only.
+    if (dev.spike) spike = mountSpike(app, auth, dev.spike);
   }
   let auctionWorker: AuctionWorker | undefined;
   if (roles.includes('worker')) {
@@ -282,6 +288,7 @@ export async function startServer(
     roomEvents,
     engine,
     ...(auctionWorker ? { auctionWorker } : {}),
+    ...(spike ? { spike } : {}),
     async stop() {
       stopping = true;
       await app.close(); // waits for running requests; closes WebSockets

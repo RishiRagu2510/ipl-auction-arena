@@ -48,6 +48,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm check:boundaries
+      # The 3D page's first load stays within 5 MB gzipped (owner decision, P6-01).
+      - run: pnpm --filter @arena/web build && pnpm --filter @arena/web budget:3d
 
   data:
     runs-on: ubuntu-latest

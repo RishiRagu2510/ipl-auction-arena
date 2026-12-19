@@ -2,3 +2,5 @@
 @import "@arena/ui/theme.css";
 /* The design system's components live outside this package: let Tailwind see their classes. */
 @source "../../ui/src";
+/* The 3D test page (P6-01) is a package of its own too. */
+@source "../../game-3d/src";

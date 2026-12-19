@@ -14,6 +14,7 @@
     "@arena/auction": "workspace:*",
     "@arena/catalog": "workspace:*",
     "@arena/contracts": "workspace:*",
+    "@arena/cricket-physics": "workspace:*",
     "@arena/identity": "workspace:*",
     "@arena/league": "workspace:*",
     "@arena/rules": "workspace:*",

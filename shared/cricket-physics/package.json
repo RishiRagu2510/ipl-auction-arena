@@ -1,0 +1,14 @@
+{
+  "name": "@arena/cricket-physics",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Live 3D delivery maths: shot timing judged by the server (README judgeShot), flight time, the ball path the clients animate, and the ball's outcome. Pure and deterministic.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run --passWithNoTests"
+  }
+}

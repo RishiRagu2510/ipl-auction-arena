@@ -33,6 +33,8 @@ export interface DevSpeed {
   matches?: { lineupMs?: number; readyMs?: number; callMs?: number };
   botThinkMs?: number;
   workerTickMs?: number;
+  /** The 3D feasibility test's room on /ws/spike (P6-01): DEV_SPIKE=1; DEV_SPIKE_GAP_MS for tests. */
+  spike?: { gapMs?: number };
 }
 
 export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
@@ -47,7 +49,15 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
     'DEV_CALL_MS',
   ] as const;
   const set = names.filter((n) => env[n] !== undefined && env[n] !== '');
-  if (set.length === 0) return {};
+  const gap = Number(env.DEV_SPIKE_GAP_MS);
+  const spike =
+    env.DEV_SPIKE === '1'
+      ? env.DEV_SPIKE_GAP_MS && Number.isInteger(gap) && gap >= 0 && gap <= 60_000
+        ? { gapMs: gap }
+        : {}
+      : undefined;
+  if (spike && env.NODE_ENV === 'production') throw new Error('DEV_SPIKE is for development only');
+  if (set.length === 0) return spike ? { spike } : {};
   if (env.NODE_ENV === 'production') throw new Error(`${set.join(', ')} are for development only`);
   const ms = (n: (typeof names)[number]) => {
     const v = Number(env[n]);
@@ -77,6 +87,7 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
       : {}),
     ...(env.DEV_BOT_THINK_MS ? { botThinkMs: ms('DEV_BOT_THINK_MS') } : {}),
     ...(env.DEV_WORKER_TICK_MS ? { workerTickMs: ms('DEV_WORKER_TICK_MS') } : {}),
+    ...(spike ? { spike } : {}),
   };
 }
 

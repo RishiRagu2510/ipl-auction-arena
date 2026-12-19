@@ -28,6 +28,12 @@ const router = createBrowserRouter([
       { path: 'updated-terms', element: <UpdatedTermsPage /> },
       { path: 'terms', element: <LegalPage doc="terms" /> },
       { path: 'privacy', element: <LegalPage doc="privacy" /> },
+      // The 3D feasibility test (P6-01): its own lazy chunk (three.js loads only here). The demo
+      // over needs no sign-in; the live modes are refused by the server unless signed in.
+      {
+        path: 'spike',
+        lazy: async () => ({ Component: (await import('@arena/game-3d')).default }),
+      },
       {
         element: <RequirePlayer />,
         children: [
