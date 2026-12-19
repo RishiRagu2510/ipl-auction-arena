@@ -8,6 +8,7 @@ import { Copy, DoorOpen } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
+import { SettingsCard } from '../league/settings';
 import { useFranchises } from '../queries';
 import { Loading, Title } from '../shell';
 
@@ -145,6 +146,14 @@ export function LeaguePage() {
           </ul>
         </Card>
       </div>
+      <SettingsCard
+        key={JSON.stringify(l.settings)}
+        leagueId={leagueId}
+        seasonNo={l.seasonNo}
+        settings={l.settings}
+        isCreator={l.isCreator}
+        act={act}
+      />
       {l.isCreator ? (
         <CreatorTools leagueId={leagueId} act={act} confirm={confirm} setConfirm={setConfirm} />
       ) : null}

@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-08 and P1-10 to P1-15 done (18 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). P1-09 in progress: accelerated round and fill done; D1 = (A), waiting for the owner's data/input/reserve_players.csv (format in docs/data/reserve-players.md). Gate G1 passed 18 Dec 2026 except P1-09 (owner decision; it waits for the owner's reserve file). Phase 2: P2-01 to P2-08 done (19 Dec 2026); gate G2 waits for the owner's check by hand. Player pool: the updated 2027 list, 463 players (docs/adr/0030); the owner's local database needs one reset. Next: owner's G2 check by hand, then P3-01 the cycle. (Update this line after every task.)
+Phase 0 complete (G0 passed). Phase 1: P1-01 to P1-08 and P1-10 to P1-15 done (18 Dec 2026; email provider in D5 still open). The server and its tests need PostgreSQL and Valkey (Docker Compose). P1-09 in progress: accelerated round and fill done; D1 = (A), waiting for the owner's data/input/reserve_players.csv (format in docs/data/reserve-players.md). Gate G1 passed 18 Dec 2026 except P1-09 (owner decision; it waits for the owner's reserve file). Phase 2: P2-01 to P2-08 done (19 Dec 2026); gate G2 waits for the owner's check by hand (owner: Phase 3 starts meanwhile). Phase 3: P3-01 done (19 Dec 2026). Player pool: the updated 2027 list, 463 players (docs/adr/0030); the owner's local database needs one reset. Next: P3-02 auction history screens. (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 

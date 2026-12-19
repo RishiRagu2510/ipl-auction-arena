@@ -21,6 +21,32 @@ import { ApiError, ErrorCode } from './errors';
 export const RoomPassword = z.string().min(8).max(128);
 
 /** The creator picks their franchise; the other nine start as bots (owner decision, ADR 0017). */
+/**
+ * League settings (README "League settings"; P3-01; docs/adr/0037). The creator may change any of
+ * them; a change applies from the next season (the current one keeps its frozen rules). Money in lakh.
+ */
+export const LeagueSettings = z.strictObject({
+  /** A mega auction every N seasons: season 1, 1 + N, 1 + 2N, ... */
+  megaEvery: z.int().min(2).max(10),
+  bidTimerSeconds: z.int().min(5).max(60),
+  lotGapSeconds: z.int().min(0).max(30),
+  acceleratedRound: z.boolean(),
+  /** Players a franchise may keep in a mini season; RTM cards are this less those kept. */
+  miniMaxRetentions: z.int().min(0).max(10),
+  rtmInMini: z.boolean(),
+  /** The retention window: 1 minute to 7 days. */
+  retentionMinutes: z.int().min(1).max(10080),
+  /** For an owner who does not submit: keep the best (AUTO_TOP) or nobody. */
+  retentionDefault: z.enum(['AUTO_TOP', 'NONE']),
+  /** Season 1 purse (₹10 Cr to ₹500 Cr) and the rise each season (up to ₹50 Cr). */
+  purseBase: z.int().min(1000).max(50000),
+  purseGrowth: z.int().min(0).max(5000),
+});
+export const LeagueSettingsPatch = LeagueSettings.partial().refine(
+  (p) => Object.keys(p).length > 0,
+  'change at least one setting',
+);
+
 export const CreateLeagueRequest = z.strictObject({
   name: z.string().trim().min(1).max(60),
   password: RoomPassword,
@@ -103,6 +129,8 @@ export const LeagueDetailResponse = z.strictObject({
   isCreator: z.boolean(),
   bidTimerSeconds: z.int().min(5).max(60),
   lotGapSeconds: z.int().min(0).max(30),
+  /** Everyone sees the settings; only the creator may change them. */
+  settings: LeagueSettings,
   franchises: z
     .array(
       z.strictObject({
@@ -373,6 +401,8 @@ export const RetentionView = z.strictObject({
 export const RetentionSubmitRequest = z.strictObject({ playerIds: z.array(PlayerId).max(25) });
 export const RetentionSubmitResponse = z.strictObject({ playerIds: z.array(PlayerId), cost: Lakh });
 
+export type LeagueSettings = z.infer<typeof LeagueSettings>;
+export type LeagueSettingsPatch = z.infer<typeof LeagueSettingsPatch>;
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
 export type CreateLeagueResponse = z.infer<typeof CreateLeagueResponse>;
 export type JoinLeagueRequest = z.infer<typeof JoinLeagueRequest>;

@@ -21,6 +21,8 @@ import {
   JoinLeagueRequest,
   JoinLeagueResponse,
   LeagueDetailResponse,
+  LeagueSettings,
+  LeagueSettingsPatch,
   LegalDocResponse,
   MeResponse,
   MuteRequest,
@@ -100,6 +102,8 @@ export function createApi(o: ApiOptions = {}) {
     joinLeague: (b: z.infer<typeof JoinLeagueRequest>) =>
       call('POST', '/leagues/join', JoinLeagueResponse, JoinLeagueRequest.parse(b)),
     league: (id: string) => call('GET', `/leagues/${id}`, LeagueDetailResponse),
+    updateSettings: (id: string, b: z.infer<typeof LeagueSettingsPatch>) =>
+      call('PATCH', `/leagues/${id}/settings`, LeagueSettings, LeagueSettingsPatch.parse(b)),
     leave: (id: string) => call('POST', `/leagues/${id}/leave`, null),
     changePassword: (id: string, password: string) =>
       call('PUT', `/leagues/${id}/password`, null, ChangePasswordRequest.parse({ password })),

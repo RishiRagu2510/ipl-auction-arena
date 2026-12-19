@@ -981,7 +981,7 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 | Languages | **Decided:** English only at launch. |
 | 3D art | **Decided:** free assets (Mixamo, free stadium models). Check each licence. |
 | Module 2 name | **Decided:** "IPL-style tournament engine". |
-| Mega cycle length | 3 seasons is a game setting (`mega_every`), which matches the gap between the real mega auctions of 2022 and 2025. |
+| Mega cycle length | 3 seasons is a game setting (`mega_every`), which matches the gap between the real mega auctions of 2022 and 2025. **Decided (19 December 2026; `docs/adr/0037`):** 2 to 10; the creator can change it and every other league setting at any time on the league page, and a change applies from the next season. |
 | Player ratings across seasons | **Decided (17 December 2026):** no rating comes from real IPL history. A rating is the owner-approved starting value for the player's role plus a capped league adjustment, updated after each season from the league's own stats (at most 5 points a season, within ±15 of the starting value). Newcomers start from their role's value. Cricsheet is used only for league-wide base rates. **Open:** the starting values themselves (proposed in an ADR in P0-06 for the owner's approval), the tuning of K and the limits, and whether to split the update by pace and spin. |
 | Purse growth | **Decided:** ₹120 Cr plus ₹5 Cr per season, no reset at mega seasons, no carry-over of unspent money. Both numbers are league settings. |
 | New players each season | **Decided:** yearly import job with `is_capped` and `is_active` flags. New entrants come from the admin players import (owner decision, 19 December 2026; `docs/adr/0034`). |

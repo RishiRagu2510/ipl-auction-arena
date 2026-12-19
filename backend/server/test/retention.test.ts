@@ -331,13 +331,10 @@ describe('contracts and purses at the close (P2-03)', () => {
   });
 
   it('a cost over the purse is refused with PURSE_EXCEEDED', async () => {
-    // A league whose purse is ₹5 Cr a season (purse_base 500, no growth): three ₹2 Cr players do not fit.
-    const l = await seasonTwo('Purse', async (leagueId) => {
-      await app.db.query(
-        'UPDATE league.leagues SET purse_base = 500, purse_growth = 0 WHERE id = $1',
-        [leagueId],
-      );
-    });
+    // A season whose purse is ₹5 Cr (set on the season itself: the league settings allow ₹10 Cr
+    // at least since P3-01): three ₹2 Cr players do not fit.
+    const l = await seasonTwo('Purse');
+    await app.db.query('UPDATE league.seasons SET purse = 500 WHERE id = $1', [l.seasonId]);
     const dear = (squads[1] ?? []).filter((p) => p.base === 200).slice(0, 3);
     expect(dear).toHaveLength(3);
     const r = await put(

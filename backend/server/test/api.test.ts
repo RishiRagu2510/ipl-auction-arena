@@ -402,6 +402,7 @@ describe('API documentation', () => {
       '/api/leagues/{id}/seasons',
       '/api/leagues/{id}/seasons/end-early',
       '/api/leagues/{id}/seat',
+      '/api/leagues/{id}/settings',
       '/api/leagues/{id}/squads',
       '/api/legal/{doc}',
       '/api/me',

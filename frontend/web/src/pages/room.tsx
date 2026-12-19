@@ -348,6 +348,7 @@ export function RoomPage() {
               phase={view.phase}
               isCreator={Boolean(l?.isCreator)}
               live={live}
+              settings={l?.settings}
               onStartAuction={() => {
                 setProblem(null);
                 conn.current?.send('auction.start', {});

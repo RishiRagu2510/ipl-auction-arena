@@ -44,6 +44,19 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   );
   await expect(b.getByRole('listitem').filter({ hasText: 'Mumbai Indians' })).toContainText('Asha');
 
+  // P3-01: the creator changes the cycle (a mega auction every 2 seasons); members see it.
+  await a.reload();
+  const mega = a.getByLabel('Mega auction every (seasons)');
+  await mega.fill('11');
+  await a.getByRole('button', { name: 'Save settings' }).click();
+  await expect(a.getByRole('alert').filter({ hasText: '2 to 10 seasons' })).toBeVisible();
+  await mega.fill('2');
+  await a.getByRole('button', { name: 'Save settings' }).click();
+  await expect(a.getByText('Settings saved. They apply from the next season.')).toBeVisible();
+  await expect(a.getByText('season 2 mini, season 3 mega, season 4 mini')).toBeVisible();
+  await b.reload();
+  await expect(b.getByTestId('settings')).toContainText('Mega auction every 2 seasons');
+
   for (const p of [a, b]) {
     await p.getByRole('link', { name: 'Enter the room' }).click();
     await expect(p.getByTestId('room-status')).toHaveText('Live');

@@ -72,4 +72,5 @@ export {
 } from './room';
 export type { AuctionSettings } from './seasons';
 export { auctionSettings, startSeasonAuction } from './seasons';
+export { leagueSettings, updateLeagueSettings } from './settings';
 export type { SqlClient } from './sql';

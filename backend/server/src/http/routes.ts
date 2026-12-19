@@ -18,6 +18,8 @@ import {
   JoinLeagueRequest,
   JoinLeagueResponse,
   LeagueDetailResponse,
+  LeagueSettings,
+  LeagueSettingsPatch,
   LegalDocResponse,
   MeResponse,
   MuteRequest,
@@ -55,6 +57,7 @@ import {
   joinLeague,
   type LeagueDeps,
   leagueDetail,
+  leagueSettings,
   leaveLeague,
   memberFranchise,
   muteMember,
@@ -64,6 +67,7 @@ import {
   roomRoster,
   rotateRoomCode,
   unmuteMember,
+  updateLeagueSettings,
 } from '@arena/league';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -293,6 +297,20 @@ export function apiRoutes(
     },
   );
 
+  app.patch(
+    '/leagues/:id/settings',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Creator: change league settings (they apply from the next season)',
+        params: LeagueParams,
+        body: LeagueSettingsPatch,
+        response: { 200: LeagueSettings, ...errors },
+      },
+    },
+    async (req) => updateLeagueSettings(db, await player(auth, db, req), req.params.id, req.body),
+  );
+
   app.get(
     '/leagues/:id',
     {
@@ -319,6 +337,7 @@ export function apiRoutes(
         isCreator: d.ownerId === userId,
         bidTimerSeconds: d.bidTimerSeconds,
         lotGapSeconds: d.lotGapSeconds,
+        settings: (await leagueSettings(db, d.leagueId)) as LeagueSettings,
         franchises: await Promise.all(
           d.seats.map(async (s) => ({
             franchiseId: s.franchiseId,

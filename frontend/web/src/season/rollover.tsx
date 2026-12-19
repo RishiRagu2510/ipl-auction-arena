@@ -2,7 +2,7 @@
 // matches yet (until Phase 4 builds them; owner decision) and starts the next one. Others see
 // what they are waiting for.
 
-import type { RetentionView } from '@arena/contracts';
+import type { LeagueSettings, RetentionView } from '@arena/contracts';
 import { seasonKind, seasonPurse } from '@arena/rules';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card } from '@arena/ui';
@@ -20,7 +20,10 @@ export function SeasonCard({
   isCreator,
   live,
   onStartAuction,
+  settings,
 }: {
+  /** The league's settings (P3-01): the next season's kind and purse follow them. */
+  settings?: LeagueSettings | undefined;
   leagueId: string;
   seasonNo: number;
   phase: string;
@@ -46,8 +49,10 @@ export function SeasonCard({
     }
   };
   const next = seasonNo + 1;
-  // The league's settings decide these on the server; these are the defaults, shown as a guide.
-  const kind = seasonKind(next) === 'MEGA' ? 'mega auction' : 'mini auction';
+  // The next season is created from the league's settings as they are then.
+  const kind =
+    seasonKind(next, settings?.megaEvery ?? 3) === 'MEGA' ? 'mega auction' : 'mini auction';
+  const purse = seasonPurse(next, settings?.purseBase, settings?.purseGrowth);
 
   if (phase === 'LEAGUE_STAGE')
     return (
@@ -88,8 +93,8 @@ export function SeasonCard({
       <Card>
         <h2 className="mb-2 text-lg font-bold">Season {seasonNo} is over</h2>
         <p className="mb-3 text-sm text-ink-muted">
-          Season {next} is a {kind}. Every franchise gets a purse of {formatLakh(seasonPurse(next))}{' '}
-          (by default), keeps its squad for now, and then chooses whom to retain.
+          Season {next} is a {kind}. Every franchise gets a purse of {formatLakh(purse)}, keeps its
+          squad for now, and then chooses whom to retain. Settings can still change until it starts.
         </p>
         {problem ? <Alert tone="error">{problem}</Alert> : null}
         {isCreator ? (
