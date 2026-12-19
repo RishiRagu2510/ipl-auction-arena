@@ -194,7 +194,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `GET /leagues/:id/history/seasons` | List past seasons with champions |
 | `GET /seasons/:id/table` | Members: Table A and B (P, W, L, NR, points, NRR, qualified), playoff seeds and bracket, champion and runner-up, the Orange and Purple Cap races (top 5, holders; ties: strike rate, economy, then shared). Built in P4-04 |
 | `GET /seasons/:id/awards`, `/squads`, `/auction` | One season's awards, squads and auction results |
-| `GET /matches/:id` | Scorecard and ball-by-ball (from R2 for archived seasons) |
+| `GET /seasons/:id/scorecard/:matchNo` | Members: a played match's scorecard and ball-by-ball, from the database or, once the season is archived, its archive file. Built in P4-08 |
+| `GET /leagues/:id/trophies` | Members: the trophy cabinet: every archived season's awards and titles by franchise. Built in P4-08 |
 | `GET /leagues/:id/players/:playerId/career` | A player's career inside the league |
 | `GET /leagues/:id/head-to-head` | Owner versus owner records |
 

@@ -45,12 +45,14 @@ import {
   RetentionView,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
+  Scorecard,
   SeasonHistoryResponse,
   SeasonTable,
   SeatResponse,
   SessionsResponse,
   SessionView,
   SquadsResponse,
+  TrophyCabinet,
   Uuid,
 } from '@arena/contracts';
 import {
@@ -115,6 +117,7 @@ import {
   submitLineup,
 } from '../services/matches';
 import { retentionView, submitPicks } from '../services/retention';
+import { scorecard, trophyCabinet } from '../services/scorecard';
 import { nextSeason } from '../services/seasons';
 import { seasonTable } from '../services/table';
 import { ensureSeasonFixtures } from '../services/tournament';
@@ -903,6 +906,34 @@ export function apiRoutes(
       await pressReady(matches, req.params.id, await player(auth, db, req), req.body.mode);
       return reply.status(204).send(null);
     },
+  );
+  // History screens for matches (P4-08; docs/adr/0048): members only.
+  const CardParams = z.strictObject({ id: Uuid, matchNo: z.coerce.number().int().min(1).max(44) });
+  app.get(
+    '/seasons/:id/scorecard/:matchNo',
+    {
+      schema: {
+        tags: ['history'],
+        summary:
+          "Members: a played match's scorecard and ball-by-ball (from the archive once archived)",
+        params: CardParams,
+        response: { 200: Scorecard, ...errors },
+      },
+    },
+    async (req) =>
+      scorecard(db, archiveStore, req.params.id, req.params.matchNo, await player(auth, db, req)),
+  );
+  app.get(
+    '/leagues/:id/trophies',
+    {
+      schema: {
+        tags: ['history'],
+        summary: "Members: the trophy cabinet: every archived season's awards, titles by franchise",
+        params: LeagueParams,
+        response: { 200: TrophyCabinet, ...errors },
+      },
+    },
+    async (req) => trophyCabinet(db, req.params.id, await player(auth, db, req)),
   );
   // The tactical match center (P4-05; docs/adr/0045).
   const LiveParams = z.strictObject({ id: Uuid, matchNo: z.coerce.number().int().min(1).max(44) });

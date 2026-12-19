@@ -206,6 +206,16 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
     timeout: 30_000,
   });
   await expect(page.getByTestId('champion')).toBeVisible();
+  // P4-08: the history shows the trophy cabinet, the season's matches and a scorecard with its
+  // ball-by-ball (read from the season's archive file).
+  const hist = await page.context().newPage();
+  await hist.goto(`${leagueUrl}/history?season=1`);
+  await expect(hist.getByTestId('trophy-cabinet')).toContainText('Champion');
+  await hist.getByTestId('history-matches').getByRole('button').first().click();
+  await expect(hist.getByTestId('scorecard')).toContainText('Extras');
+  await hist.getByText('Ball by ball').first().click();
+  await expect(hist.getByTestId('ball-by-ball').first()).toContainText('Over 1');
+  await hist.close();
   await page.getByRole('button', { name: 'Start season 2' }).click();
   await expect(page.getByRole('heading', { name: 'Season 2: retention' })).toBeVisible();
   await expect(page.getByTestId('room-feed')).toContainText('The season moved to: Retention');

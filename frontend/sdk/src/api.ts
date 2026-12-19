@@ -48,12 +48,14 @@ import {
   RetentionView,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
+  Scorecard,
   SeasonHistoryResponse,
   SeasonTable,
   SeatResponse,
   SessionsResponse,
   SessionView,
   SquadsResponse,
+  TrophyCabinet,
 } from '@arena/contracts';
 import type { z } from 'zod';
 
@@ -161,6 +163,9 @@ export function createApi(o: ApiOptions = {}) {
         RetentionSubmitRequest.parse({ playerIds }),
       ),
     matches: (seasonId: string) => call('GET', `/seasons/${seasonId}/matches`, MatchesView),
+    scorecard: (seasonId: string, matchNo: number) =>
+      call('GET', `/seasons/${seasonId}/scorecard/${matchNo}`, Scorecard),
+    trophies: (leagueId: string) => call('GET', `/leagues/${leagueId}/trophies`, TrophyCabinet),
     seasonTable: (seasonId: string) => call('GET', `/seasons/${seasonId}/table`, SeasonTable),
     startMatches: (seasonId: string) => call('POST', `/seasons/${seasonId}/matches/start`, null),
     pauseMatches: (seasonId: string, pause: boolean) =>

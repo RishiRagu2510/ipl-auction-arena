@@ -392,6 +392,19 @@ describe('a whole season with two humans offline (P4-03 and P4-04 "done when")',
       tables: { A: number[]; B: number[] };
     };
     expect(h.tables.A.includes(final.winner as number)).toBe(!h.tables.A.includes(runnerUp));
+    // Gate G4: after the rollover, season 1's history is still viewable: its squads, its table,
+    // and every match's scorecard, read back from the archive file (P4-08).
+    expect((await call('GET', `/api/leagues/${leagueId}/history/1`, friend as string)).status).toBe(
+      200,
+    );
+    const old = (await call('GET', `/api/seasons/${seasonId}/table`, friend as string))
+      .body as SeasonTable;
+    expect(old.champion).toBe(final.winner);
+    for (const m of [1, 12, 24]) {
+      const card = await call('GET', `/api/seasons/${seasonId}/scorecard/${m}`, friend as string);
+      expect(card.status).toBe(200);
+      expect(card.body.summary).toEqual(done.results.find((r) => r.matchNo === m));
+    }
   }, 220_000);
 });
 

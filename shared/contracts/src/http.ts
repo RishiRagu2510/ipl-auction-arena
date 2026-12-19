@@ -764,6 +764,125 @@ export const SeasonTable = z.strictObject({
   ),
 });
 
+// History screens for matches (P4-08; docs/adr/0048): a match's scorecard and ball-by-ball, from
+// the database or the season's archive file, and the league's trophy cabinet. Members only.
+const CardPlayer = z.strictObject({ playerId: PlayerId, name: z.string() });
+const MatchStage = z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']);
+export const Scorecard = z.strictObject({
+  seasonNo: SeasonNo,
+  matchNo: z.int().min(1).max(44),
+  matchday: z.int().min(1).max(13),
+  stage: MatchStage,
+  table: z.enum(['A', 'B']).nullable(),
+  home: FranchiseId,
+  away: FranchiseId,
+  toss: z.strictObject({ winner: FranchiseId, choseTo: z.enum(['BAT', 'BOWL']) }),
+  summary: MatchSummary,
+  /** Each side's captain and wicketkeeper (labels; owner decision, P4-03). */
+  captains: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      captain: CardPlayer.nullable(),
+      keeper: CardPlayer.nullable(),
+    }),
+  ),
+  innings: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      runs: z.int().min(0),
+      wickets: z.int().min(0).max(10),
+      balls: z.int().min(0).max(120),
+      extras: z.strictObject({
+        wides: z.int().min(0),
+        noballs: z.int().min(0),
+        byes: z.int().min(0),
+        legbyes: z.int().min(0),
+      }),
+      batting: z.array(
+        z.strictObject({
+          playerId: PlayerId,
+          name: z.string(),
+          runs: z.int().min(0),
+          balls: z.int().min(0),
+          fours: z.int().min(0),
+          sixes: z.int().min(0),
+          /** How out ("lbw b Bowler", "run out"); null: not out. */
+          out: z.string().nullable(),
+        }),
+      ),
+      didNotBat: z.array(CardPlayer),
+      bowling: z.array(
+        z.strictObject({
+          playerId: PlayerId,
+          name: z.string(),
+          balls: z.int().min(0),
+          runs: z.int().min(0),
+          wickets: z.int().min(0),
+          wides: z.int().min(0),
+          noballs: z.int().min(0),
+        }),
+      ),
+      fallOfWickets: z.array(
+        z.strictObject({
+          wicket: z.int().min(1).max(10),
+          runs: z.int().min(0),
+          balls: z.int().min(0),
+          player: CardPlayer,
+        }),
+      ),
+      /** Ball by ball, over by over ("4", "W", "1wd", ...). */
+      overs: z.array(
+        z.strictObject({
+          over: z.int().min(0).max(19),
+          bowler: CardPlayer,
+          balls: z.array(z.string()),
+          runs: z.int().min(0),
+        }),
+      ),
+    }),
+  ),
+  impact: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      in: CardPlayer,
+      out: CardPlayer,
+      innings: z.int().min(1).max(2),
+      over: z.int().min(0).max(19),
+    }),
+  ),
+  superOvers: z.array(
+    z.strictObject({
+      innings: z.array(
+        z.strictObject({
+          franchiseId: FranchiseId,
+          runs: z.int().min(0),
+          wickets: z.int().min(0),
+          balls: z.array(z.string()),
+        }),
+      ),
+    }),
+  ),
+});
+const AwardEntry = z.strictObject({
+  award: z.enum(['CHAMPION', 'RUNNER_UP', 'ORANGE_CAP', 'PURPLE_CAP', 'MOST_SIXES', 'MVP']),
+  franchiseId: FranchiseId,
+  playerId: PlayerId.nullable(),
+  name: z.string().nullable(),
+  value: z.number().nullable(),
+});
+export const TrophyCabinet = z.strictObject({
+  /** Every archived season with its awards, newest first. */
+  seasons: z.array(z.strictObject({ seasonNo: SeasonNo, awards: z.array(AwardEntry) })),
+  /** Titles and runner-up places by franchise, most titles first. */
+  titles: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      champion: z.int().min(0),
+      runnerUp: z.int().min(0),
+    }),
+  ),
+});
+
 export type LeagueSettings = z.infer<typeof LeagueSettings>;
 export type LeagueSettingsPatch = z.infer<typeof LeagueSettingsPatch>;
 export type CreateLeagueRequest = z.infer<typeof CreateLeagueRequest>;
@@ -808,6 +927,8 @@ export type MatchSummary = z.infer<typeof MatchSummary>;
 export type MatchesView = z.infer<typeof MatchesView>;
 export type SeasonTable = z.infer<typeof SeasonTable>;
 export type LiveView = z.infer<typeof LiveView>;
+export type Scorecard = z.infer<typeof Scorecard>;
+export type TrophyCabinet = z.infer<typeof TrophyCabinet>;
 export type CallRequest = z.infer<typeof CallRequest>;
 export type TableRow = z.infer<typeof TableRow>;
 export type RetentionSubmitRequest = z.infer<typeof RetentionSubmitRequest>;

@@ -409,6 +409,7 @@ describe('API documentation', () => {
       '/api/leagues/{id}/sessions/{sessionId}',
       '/api/leagues/{id}/settings',
       '/api/leagues/{id}/squads',
+      '/api/leagues/{id}/trophies',
       '/api/legal/{doc}',
       '/api/me',
       '/api/me/analytics-consent',
@@ -426,6 +427,7 @@ describe('API documentation', () => {
       '/api/seasons/{id}/matches/start',
       '/api/seasons/{id}/ready',
       '/api/seasons/{id}/retention',
+      '/api/seasons/{id}/scorecard/{matchNo}',
       '/api/seasons/{id}/table',
     ]);
     const create = doc.paths['/api/leagues']?.post?.requestBody.content['application/json']?.schema;

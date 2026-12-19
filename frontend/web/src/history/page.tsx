@@ -11,6 +11,7 @@ import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises } from '../queries';
 import { TableCard } from '../season/table';
 import { Loading, Title } from '../shell';
+import { ScorecardView, SeasonMatches, TrophyCabinetCard } from './matches';
 import { filterLots, type LotFilter, sourceWords } from './view';
 
 const BY_WORDS = { OWNER: 'chosen by the owner', DEFAULT: 'window missed: default', BOT: 'bot' };
@@ -26,6 +27,7 @@ export function HistoryPage() {
   });
   const list = seasons.data?.seasons ?? [];
   const chosen = Number(params.get('season')) || list.at(-1)?.seasonNo || 0;
+  const match = Number(params.get('match')) || 0;
   const season = useQuery({
     queryKey: ['history', leagueId, chosen],
     queryFn: () => api.seasonHistory(leagueId, chosen),
@@ -36,7 +38,7 @@ export function HistoryPage() {
   if (seasons.error) return <Alert tone="error">{problemOf(seasons.error)}</Alert>;
   return (
     <div className="flex flex-col gap-6">
-      <Title sub="Squads, prices, retentions and right to match, season by season.">
+      <Title sub="Trophies, tables, scorecards, squads, prices, retentions and right to match, season by season.">
         League history
       </Title>
       <Link to={`/league/${leagueId}`} className="text-sm text-gold-400 underline">
@@ -55,18 +57,34 @@ export function HistoryPage() {
           </button>
         ))}
       </nav>
+      <TrophyCabinetCard leagueId={leagueId} />
       {season.isPending ? (
         <Loading />
       ) : season.error ? (
         <Alert tone="error">{problemOf(season.error)}</Alert>
+      ) : match ? (
+        <ScorecardView
+          seasonId={season.data.seasonId}
+          matchNo={match}
+          onBack={() => setParams({ season: String(chosen) })}
+        />
       ) : (
-        <Season data={season.data} />
+        <Season
+          data={season.data}
+          onOpen={(m) => setParams({ season: String(chosen), match: String(m) })}
+        />
       )}
     </div>
   );
 }
 
-function Season({ data }: { data: SeasonHistoryResponse }) {
+function Season({
+  data,
+  onOpen,
+}: {
+  data: SeasonHistoryResponse;
+  onOpen: (matchNo: number) => void;
+}) {
   const teams = useFranchises();
   const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
   const name = (id: number) => team(id)?.name ?? `Franchise ${id}`;
@@ -78,6 +96,7 @@ function Season({ data }: { data: SeasonHistoryResponse }) {
         {PHASE_WORDS[data.phase] ?? data.phase} · purse {formatLakh(data.purse)}
       </p>
       <TableCard seasonId={data.seasonId} />
+      <SeasonMatches seasonId={data.seasonId} onOpen={onOpen} />
 
       {data.seasonNo > 1 ? (
         <Card>
