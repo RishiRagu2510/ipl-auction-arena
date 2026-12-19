@@ -116,8 +116,8 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
     // The owner opted in to usage analytics (P2-07): the finish records AUCTION_FINISHED for them.
     await db.query(
       `INSERT INTO identity.user_profiles (user_id, display_name, age_confirmed_at, terms_version, terms_accepted_at,
-                                          analytics_consent_at, analytics_id)
-       VALUES ($1, 'Finisher', now(), '0.1', now(), now(), gen_random_uuid())`,
+                                          analytics_consent_at, analytics_id, privacy_version, privacy_seen_at)
+       VALUES ($1, 'Finisher', now(), '0.1', now(), now(), gen_random_uuid(), '0.1', now())`,
       [human],
     );
     const { leagueId } = await createLeague({ db, attempts: noAttempts }, human, {

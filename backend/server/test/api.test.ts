@@ -281,7 +281,7 @@ describe('public endpoints and the lobby (P1-11)', () => {
       franchises.every((f: { primaryColour: string }) => /^#[0-9A-F]{6}$/.test(f.primaryColour)),
     ).toBe(true);
     const terms = (await call('GET', '/api/legal/terms')).body;
-    expect([terms.version, terms.draft]).toEqual(['0.1', true]);
+    expect([terms.version, terms.draft, terms.changes]).toEqual(['0.1', true, null]);
     expect((await call('GET', '/api/legal/privacy')).body.text).toMatch(/Privacy/);
     expect((await call('GET', '/api/legal/cookies')).status).toBe(400);
   });
@@ -416,6 +416,7 @@ describe('API documentation', () => {
       '/api/me/notification-preferences',
       '/api/me/profile',
       '/api/me/push-subscriptions',
+      '/api/me/terms',
       '/api/seasons/{id}/retention',
     ]);
     const create = doc.paths['/api/leagues']?.post?.requestBody.content['application/json']?.schema;

@@ -41,6 +41,7 @@ export function WelcomePage() {
         displayName: name.trim(),
         ageConfirmed: adult,
         termsVersion: config.data?.termsVersion ?? '',
+        privacyVersion: me.data?.privacyVersion ?? '',
         analyticsConsent: usage,
       });
       await qc.invalidateQueries({ queryKey: ['me'] });

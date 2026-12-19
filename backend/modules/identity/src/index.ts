@@ -41,6 +41,7 @@ export {
 } from './notifications';
 export type { AccountState } from './profile';
 export {
+  acceptCurrentTerms,
   accountState,
   completeProfile,
   deleteIdentity,
@@ -48,6 +49,7 @@ export {
   displayNames,
   FORMER_OWNER,
   IdentityError,
+  PRIVACY_VERSION,
   requirePlayer,
   TERMS_VERSION,
 } from './profile';

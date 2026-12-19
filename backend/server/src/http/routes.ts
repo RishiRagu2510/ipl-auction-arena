@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { type AuctionEngine, soldLots } from '@arena/auction';
 import { franchises, playersById } from '@arena/catalog';
 import {
+  AcceptTermsRequest,
   AnalyticsConsentRequest,
   AnalyticsConsentResponse,
   ChangePasswordRequest,
@@ -47,6 +48,7 @@ import {
 } from '@arena/contracts';
 import {
   type Auth,
+  acceptCurrentTerms,
   accountState,
   analyticsConsent,
   completeProfile,
@@ -55,6 +57,7 @@ import {
   displayNames,
   isAdmin,
   notificationPrefs,
+  PRIVACY_VERSION,
   savePushSubscription,
   setAnalyticsConsent,
   setNotificationPrefs,
@@ -131,15 +134,27 @@ const errors = {
 const LeagueParams = z.strictObject({ id: Uuid });
 
 /** The plain-language drafts at the top of the project (lawyer review pending, README section 10). */
-function legalDoc(file: string) {
-  const text = readFileSync(new URL(`../../../../${file}`, import.meta.url), 'utf8');
-  const version = /Version: \[?([0-9.]+)\]?/.exec(text)?.[1] ?? '0';
-  return { version, draft: /draft/i.test(text.slice(0, 400)), text };
+/**
+ * A legal document as served (P1-11, P3-05; docs/adr/0040): its text, the number on its
+ * "Version:" line, whether it is still a draft, and its "What changed" section if it has one.
+ */
+export function legalDoc(text: string) {
+  const version = /Version: \[?(\d+(?:\.\d+)*)\]?/.exec(text)?.[1] ?? '0';
+  const changes = /^## What changed[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text)?.[1]?.trim();
+  return { version, draft: /draft/i.test(text.slice(0, 400)), text, changes: changes || null };
 }
+const readDoc = (file: string) =>
+  legalDoc(readFileSync(new URL(`../../../../${file}`, import.meta.url), 'utf8'));
 const LEGAL = {
-  terms: legalDoc('TERMS_OF_USE_DRAFT.md'),
-  privacy: legalDoc('PRIVACY_POLICY_DRAFT.md'),
+  terms: readDoc('TERMS_OF_USE_DRAFT.md'),
+  privacy: readDoc('PRIVACY_POLICY_DRAFT.md'),
 };
+// The versions people accept must be the documents' own (a new text needs its number changed in
+// @arena/identity too); a mismatch stops the server from starting.
+if (LEGAL.terms.version !== TERMS_VERSION || LEGAL.privacy.version !== PRIVACY_VERSION)
+  throw new Error(
+    `legal versions differ: terms file ${LEGAL.terms.version} vs ${TERMS_VERSION}, privacy file ${LEGAL.privacy.version} vs ${PRIVACY_VERSION}`,
+  );
 const Empty = z.null();
 
 export function apiRoutes(
@@ -210,7 +225,8 @@ export function apiRoutes(
       const { userId, email } = await signedIn(auth, req);
       const state = await accountState(db, userId);
       if (state === 'BANNED') throw new HttpError('BANNED');
-      if (state !== 'READY' && state !== 'NEEDS_PROFILE') throw new HttpError('NOT_SIGNED_IN');
+      if (state !== 'READY' && state !== 'NEEDS_PROFILE' && state !== 'NEEDS_TERMS')
+        throw new HttpError('NOT_SIGNED_IN');
       const name = state === 'READY' ? await displayName(db, userId) : null;
       return {
         userId,
@@ -218,6 +234,7 @@ export function apiRoutes(
         displayName: name,
         state,
         termsVersion: TERMS_VERSION,
+        privacyVersion: PRIVACY_VERSION,
         isAdmin: await isAdmin(db, admins, userId),
         analyticsConsent: await analyticsConsent(db, userId),
         notifications: await notificationPrefs(db, userId),
@@ -285,6 +302,25 @@ export function apiRoutes(
     },
     async (req, reply) => {
       await deletePushSubscription(db, req.body.endpoint, await player(auth, db, req));
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.put(
+    '/me/terms',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Accept the current terms and privacy policy again after a change',
+        body: AcceptTermsRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { userId } = await signedIn(auth, req);
+      const state = await accountState(db, userId);
+      if (state === 'BANNED') throw new HttpError('BANNED');
+      await acceptCurrentTerms(db, userId, req.body);
       return reply.status(204).send(null);
     },
   );

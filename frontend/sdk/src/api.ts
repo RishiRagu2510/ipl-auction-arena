@@ -1,6 +1,7 @@
 // Typed calls to the server's API (/api). Every reply is checked against the shared contract, so a
 // server that sends something unexpected fails loudly here rather than deep in a screen.
 import {
+  AcceptTermsRequest,
   AdminAnalyticsResponse,
   AdminPlayersResponse,
   AdminReportsResponse,
@@ -99,6 +100,8 @@ export function createApi(o: ApiOptions = {}) {
     franchises: () => call('GET', '/franchises', FranchisesResponse),
     legal: (doc: 'terms' | 'privacy') => call('GET', `/legal/${doc}`, LegalDocResponse),
     me: () => call('GET', '/me', MeResponse),
+    acceptTerms: (b: z.infer<typeof AcceptTermsRequest>) =>
+      call('PUT', '/me/terms', null, AcceptTermsRequest.parse(b)),
     completeProfile: (b: z.infer<typeof CompleteProfileRequest>) =>
       call('PUT', '/me/profile', null, CompleteProfileRequest.parse(b)),
     deleteAccount: () => call('DELETE', '/me', null),

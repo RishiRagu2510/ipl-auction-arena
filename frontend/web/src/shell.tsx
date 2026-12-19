@@ -98,6 +98,9 @@ export function RequirePlayer({ children }: { children?: ReactNode }) {
     return <Navigate to={`/sign-in?next=${encodeURIComponent(where.pathname)}`} replace />;
   if (me.data.state === 'NEEDS_PROFILE')
     return <Navigate to={`/welcome?next=${encodeURIComponent(where.pathname)}`} replace />;
+  // The terms or privacy policy changed: accept the new ones before playing (P3-05).
+  if (me.data.state === 'NEEDS_TERMS')
+    return <Navigate to={`/updated-terms?next=${encodeURIComponent(where.pathname)}`} replace />;
   return children ?? <Outlet />;
 }
 

@@ -7,6 +7,7 @@ import { RouterProvider } from 'react-router/dom';
 import { AdminPage } from './admin/page';
 import { HistoryPage } from './history/page';
 import { SettingsPage } from './pages/settings';
+import { UpdatedTermsPage } from './pages/updated-terms';
 import './app.css';
 import { LeaguePage } from './pages/league';
 import { LeaguesPage } from './pages/leagues';
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: 'sign-in', element: <SignInPage /> },
       { path: 'welcome', element: <WelcomePage /> },
+      { path: 'updated-terms', element: <UpdatedTermsPage /> },
       { path: 'terms', element: <LegalPage doc="terms" /> },
       { path: 'privacy', element: <LegalPage doc="privacy" /> },
       {

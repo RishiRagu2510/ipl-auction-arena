@@ -149,6 +149,8 @@ export const LegalDocResponse = z.strictObject({
   version: z.string(),
   draft: z.boolean(),
   text: z.string().min(1),
+  /** The document's "What changed" section, if it has one (shown when people accept again). */
+  changes: z.string().nullable(),
 });
 /** A league's lobby, for its members (P1-11). The password is never sent. */
 export const LeagueDetailResponse = z.strictObject({
@@ -265,10 +267,12 @@ export const MeResponse = z.strictObject({
   userId: Uuid,
   email: z.string().nullable(),
   displayName: z.string().nullable(),
-  /** NEEDS_PROFILE: sign-up is not finished (name, 18+ box, terms). */
-  state: z.enum(['NEEDS_PROFILE', 'READY']),
-  /** The terms version the profile form must send. */
+  /** NEEDS_PROFILE: sign-up is not finished (name, 18+ box, terms). NEEDS_TERMS: the terms or
+   *  privacy policy changed since they accepted; they accept again before playing (P3-05). */
+  state: z.enum(['NEEDS_PROFILE', 'NEEDS_TERMS', 'READY']),
+  /** The terms and privacy versions the forms must send. */
   termsVersion: z.string(),
+  privacyVersion: z.string(),
   /** On the admin allow-list (ADMIN_EMAILS): the app shows the Admin link. */
   isAdmin: z.boolean(),
   /** Usage analytics: opt-in, off by default (P2-07). */
@@ -329,11 +333,19 @@ export const AdminAnalyticsResponse = z.strictObject({
   ),
 });
 
+/** PUT /api/me/terms (P3-05): accepting the current terms and privacy policy after a change. */
+export const AcceptTermsRequest = z.strictObject({
+  termsVersion: z.string().min(1).max(20),
+  privacyVersion: z.string().min(1).max(20),
+});
+
 /** Completing sign-up (P1-03): the 18+ box and the terms version shown to the person. */
 export const CompleteProfileRequest = z.strictObject({
   displayName: z.string().trim().min(1).max(60),
   ageConfirmed: z.boolean(),
   termsVersion: z.string().min(1).max(20),
+  /** The privacy policy version shown (P3-05); absent = the current one. */
+  privacyVersion: z.string().min(1).max(20).optional(),
   /** The unticked analytics box at sign-up (P2-07); absent = no. */
   analyticsConsent: z.boolean().optional(),
 });
