@@ -8,6 +8,7 @@ import { leagueSeasons, retentionPicks, seasonContracts } from '@arena/league';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import { seasonRtmCards } from './retention';
+import { ensureSeasonFixtures } from './tournament';
 
 export async function historySeasons(db: Db, leagueId: string) {
   return {
@@ -28,6 +29,7 @@ export async function seasonHistory(
   const s = (await leagueSeasons(db, leagueId)).find((x) => x.seasonNo === seasonNo);
   if (!s) throw new HttpError('NOT_FOUND');
   const contracts = await seasonContracts(db, leagueId, seasonNo);
+  const stage = await ensureSeasonFixtures(db, s.seasonId);
   const record = await roomRecord(db, s.seasonId);
   const lots = record?.lots ?? [];
   // Picks stay hidden until the window closes (README); season 1 has none.
@@ -66,6 +68,15 @@ export async function seasonHistory(
         rtmUsed: lots.filter((l) => l.rtm && l.franchiseId === franchiseId).length,
       };
     }),
+    tables: stage ? { A: stage.tables.A, B: stage.tables.B } : null,
+    fixtures: (stage?.fixtures ?? []).map((f) => ({
+      matchNo: f.matchNo,
+      matchday: f.matchday,
+      table: f.table,
+      home: f.home,
+      away: f.away,
+      status: f.status,
+    })),
     lots: lots.map((l) => ({
       ...player(l.playerId),
       lotNo: l.lotNo,

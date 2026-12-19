@@ -252,7 +252,11 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
 
-  backend/modules/tournament: {}
+  backend/modules/tournament:
+    dependencies:
+      '@arena/rules':
+        specifier: workspace:*
+        version: link:../../../shared/rules
 
   backend/server:
     dependencies:

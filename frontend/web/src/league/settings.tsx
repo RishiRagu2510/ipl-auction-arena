@@ -23,6 +23,7 @@ export function formOf(s: LeagueSettings): Form {
     retentionDefault: s.retentionDefault,
     purseBase: String(s.purseBase / 100),
     purseGrowth: String(s.purseGrowth / 100),
+    groupMeetings: String(s.groupMeetings),
   };
 }
 
@@ -76,6 +77,7 @@ export function settingsPatch(
   next.acceleratedRound = f.acceleratedRound;
   next.rtmInMini = f.rtmInMini;
   next.retentionDefault = f.retentionDefault;
+  next.groupMeetings = f.groupMeetings === '2' ? 2 : 1;
   if (errors.length) return { patch: {}, errors };
   const patch: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(next))
@@ -144,6 +146,10 @@ export function SettingsCard({
           <li>
             Purse {formatLakh(settings.purseBase)} in season 1, +{formatLakh(settings.purseGrowth)}{' '}
             a season
+          </li>
+          <li>
+            League stage: each team meets its table rivals{' '}
+            {settings.groupMeetings === 2 ? 'twice (8 matches)' : 'once (4 matches)'}
           </li>
         </ul>
       </Card>
@@ -226,6 +232,29 @@ export function SettingsCard({
           value={form.purseGrowth}
           onChange={(e) => set('purseGrowth', e.target.value)}
         />
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-sm font-medium text-ink">League stage</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="group-meetings"
+              checked={form.groupMeetings !== '2'}
+              onChange={() => set('groupMeetings', '1')}
+              className="accent-gold-400"
+            />
+            Meet each table rival once (4 matches each)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="group-meetings"
+              checked={form.groupMeetings === '2'}
+              onChange={() => set('groupMeetings', '2')}
+              className="accent-gold-400"
+            />
+            Twice, home and away (8 matches each)
+          </label>
+        </fieldset>
         <Checkbox
           label="Accelerated round for unsold players"
           checked={form.acceleratedRound}

@@ -4,3 +4,6 @@ export const MIGRATIONS = {
   module: 'tournament',
   dir: new URL('../migrations/', import.meta.url),
 } as const;
+export type { StoredFixture } from './fixtures';
+export { createFixtures, seasonFixtures } from './fixtures';
+export type { SqlClient } from './sql';

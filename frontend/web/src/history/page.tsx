@@ -114,6 +114,8 @@ function Season({ data }: { data: SeasonHistoryResponse }) {
         </Card>
       ) : null}
 
+      {data.tables ? <Stage data={data} name={name} /> : null}
+
       <Card>
         <h2 className="mb-3 text-lg font-bold">Squads</h2>
         <div className="grid gap-3 md:grid-cols-2" data-testid="history-squads">
@@ -261,6 +263,65 @@ function Lots({ data, name }: { data: SeasonHistoryResponse; name: (id: number) 
         </table>
         {rows.length === 0 ? <p className="py-3 text-sm text-ink-muted">No lots match.</p> : null}
       </div>
+    </Card>
+  );
+}
+
+/** Table A and Table B and the league-stage fixtures by matchday (P4-01). */
+function Stage({ data, name }: { data: SeasonHistoryResponse; name: (id: number) => string }) {
+  const days = [...new Set(data.fixtures.map((f) => f.matchday))].sort((a, b) => a - b);
+  const rest = (day: number, table: 'A' | 'B') => {
+    const playing = new Set(
+      data.fixtures
+        .filter((f) => f.matchday === day && f.table === table)
+        .flatMap((f) => [f.home, f.away]),
+    );
+    return data.tables?.[table].find((id) => !playing.has(id));
+  };
+  return (
+    <Card>
+      <h2 className="mb-3 text-lg font-bold">League stage</h2>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2" data-testid="history-tables">
+        {(['A', 'B'] as const).map((t) => (
+          <div key={t} className="rounded-xl bg-night-800 p-3">
+            <h3 className="mb-1 font-semibold">Table {t}</h3>
+            <ul className="text-sm">
+              {data.tables?.[t].map((id) => (
+                <li key={id}>{name(id)}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <ol className="flex flex-col gap-3" data-testid="history-fixtures">
+        {days.map((d) => (
+          <li key={d}>
+            <h3 className="text-sm font-semibold text-ink-muted">Matchday {d}</h3>
+            <ul className="text-sm">
+              {data.fixtures
+                .filter((f) => f.matchday === d)
+                .map((f) => (
+                  <li key={f.matchNo}>
+                    Match {f.matchNo} · Table {f.table}: {name(f.home)} v {name(f.away)}
+                    {f.status === 'PLAYED'
+                      ? ' · played'
+                      : f.status === 'NO_RESULT'
+                        ? ' · no result'
+                        : ''}
+                  </li>
+                ))}
+              {(['A', 'B'] as const).map((t) => {
+                const r = rest(d, t);
+                return r ? (
+                  <li key={t} className="text-ink-faint">
+                    Table {t} rest: {name(r)}
+                  </li>
+                ) : null;
+              })}
+            </ul>
+          </li>
+        ))}
+      </ol>
     </Card>
   );
 }

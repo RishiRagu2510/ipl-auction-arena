@@ -4,6 +4,7 @@
 // Until matches exist (Phase 4), the creator may end a season in the league stage without matches
 // (owner decision, 18 December 2026); that step goes away when the tournament is built.
 import { AUCTION_DEFAULTS, seasonKind, seasonPurse } from '@arena/rules';
+import { drawSeasonTables } from './draw';
 import { type LeagueDb, LeagueError } from './leagues';
 import type { SqlClient } from './sql';
 
@@ -19,13 +20,14 @@ interface LeagueRow {
   accelerated_round: boolean;
   purse_base: number;
   purse_growth: number;
+  group_meetings: number;
 }
 
 /** Locks the league row (one rollover at a time) and checks the creator. */
 async function lockForCreator(tx: SqlClient, creatorId: string, leagueId: string) {
   const { rows } = await tx.query<LeagueRow>(
     `SELECT owner_id, mega_every, mini_max_retentions, rtm_in_mini, retention_minutes, retention_default,
-            bid_timer_seconds, lot_gap_seconds, accelerated_round, purse_base, purse_growth
+            bid_timer_seconds, lot_gap_seconds, accelerated_round, purse_base, purse_growth, group_meetings
        FROM league.leagues WHERE id = $1 FOR UPDATE`,
     [leagueId],
   );
@@ -105,6 +107,7 @@ export function startNextSeason(
       acceleratedRound: l.accelerated_round,
       purseBase: l.purse_base,
       purseGrowth: l.purse_growth,
+      groupMeetings: l.group_meetings,
       minSquad: AUCTION_DEFAULTS.minSquad,
       maxSquad: AUCTION_DEFAULTS.maxSquad,
       maxOverseas: AUCTION_DEFAULTS.maxOverseas,
@@ -118,6 +121,8 @@ export function startNextSeason(
       [leagueId, seasonNo, kind, purse, JSON.stringify(ruleset), l.retention_minutes],
     );
     const row = rows[0] as { id: string; retention_deadline: Date };
+    // Table A and Table B for the new season (P4-01).
+    await drawSeasonTables(tx, row.id, leagueId, seasonNo);
     // The retention window opens with the season (P2-02).
     return {
       seasonId: row.id,

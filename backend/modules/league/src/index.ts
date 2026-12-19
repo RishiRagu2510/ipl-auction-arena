@@ -31,6 +31,7 @@ export {
   seasonById,
   writeContracts,
 } from './contracts';
+export { drawSeasonTables, seasonTables } from './draw';
 export type { SeasonContract, SeasonSummary } from './history';
 export { leagueSeasons, seasonContracts } from './history';
 export type { LeagueDb, LeagueDeps, MyLeague } from './leagues';

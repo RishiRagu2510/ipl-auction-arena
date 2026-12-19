@@ -84,6 +84,14 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   await a.getByRole('button', { name: 'Cancel session' }).click();
   await expect(a.getByText('No sessions scheduled.')).toBeVisible();
 
+  // P4-01: season 1's Table A and Table B and its 20 fixtures were drawn with the league.
+  await a.getByRole('link', { name: 'Season history' }).click();
+  await expect(a.getByTestId('history-tables')).toContainText('Table A');
+  await expect(a.getByTestId('history-tables').locator('li')).toHaveCount(10);
+  await expect(a.getByTestId('history-fixtures')).toContainText('Matchday 5');
+  await expect(a.getByTestId('history-fixtures')).toContainText('Match 20');
+  await a.goBack();
+
   for (const p of [a, b]) {
     await p.getByRole('link', { name: 'Enter the room' }).click();
     await expect(p.getByTestId('room-status')).toHaveText('Live');

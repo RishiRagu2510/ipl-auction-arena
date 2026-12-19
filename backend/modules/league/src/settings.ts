@@ -17,6 +17,7 @@ const COLUMN = {
   retentionDefault: 'retention_default',
   purseBase: 'purse_base',
   purseGrowth: 'purse_growth',
+  groupMeetings: 'group_meetings',
 } as const satisfies Record<keyof LeagueSettings, string>;
 const KEYS = Object.keys(COLUMN) as (keyof LeagueSettings)[];
 

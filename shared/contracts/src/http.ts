@@ -41,6 +41,8 @@ export const LeagueSettings = z.strictObject({
   /** Season 1 purse (₹10 Cr to ₹500 Cr) and the rise each season (up to ₹50 Cr). */
   purseBase: z.int().min(1000).max(50000),
   purseGrowth: z.int().min(0).max(5000),
+  /** League stage: each team meets the others in its table once (4 matches) or twice (8). */
+  groupMeetings: z.union([z.literal(1), z.literal(2)]),
 });
 export const LeagueSettingsPatch = LeagueSettings.partial().refine(
   (p) => Object.keys(p).length > 0,
@@ -225,6 +227,21 @@ export const SeasonHistoryResponse = z.strictObject({
       }),
     )
     .length(10),
+  /** Table A and Table B, drawn when the season was created (P4-01); null for an older season. */
+  tables: z
+    .strictObject({ A: z.array(FranchiseId).length(5), B: z.array(FranchiseId).length(5) })
+    .nullable(),
+  /** The league stage's fixtures, in order. */
+  fixtures: z.array(
+    z.strictObject({
+      matchNo: z.int().min(1).max(40),
+      matchday: z.int().min(1).max(10),
+      table: z.enum(['A', 'B']),
+      home: FranchiseId,
+      away: FranchiseId,
+      status: z.enum(['SCHEDULED', 'PLAYED', 'NO_RESULT']),
+    }),
+  ),
   /** Who bought whom: every lot of the season's auction in order (empty before it starts). */
   lots: z.array(
     HistoryPlayer.extend({

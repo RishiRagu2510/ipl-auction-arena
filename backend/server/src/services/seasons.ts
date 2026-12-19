@@ -7,6 +7,7 @@ import type { Db } from '../db/client';
 import type { RoomEvents } from '../ws/room-events';
 import { announceRetention } from './retention';
 import { roomState } from './room-state';
+import { ensureSeasonFixtures } from './tournament';
 
 export async function endSeasonEarly(
   d: { db: Db; events: RoomEvents },
@@ -25,6 +26,7 @@ export async function nextSeason(
   const s = await startNextSeason(d.db, creatorId, leagueId, {
     ratingsVersion: await ratingsVersion(d.db),
   });
+  await ensureSeasonFixtures(d.db, s.seasonId); // from the draw made with the season (P4-01)
   const state = await roomState(d.db, leagueId);
   await d.events.publish(leagueId, 'season.phase', {
     seasonNo: s.seasonNo,

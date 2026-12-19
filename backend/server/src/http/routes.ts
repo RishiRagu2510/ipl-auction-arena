@@ -99,6 +99,7 @@ import { withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
 import { retentionView, submitPicks } from '../services/retention';
 import { endSeasonEarly, nextSeason } from '../services/seasons';
+import { ensureSeasonFixtures } from '../services/tournament';
 import type { ValkeyClient } from '../valkey/client';
 import type { RoomEvents } from '../ws/room-events';
 import { issueSeatToken } from '../ws/seats';
@@ -386,6 +387,8 @@ export function apiRoutes(
     async (req, reply) => {
       const userId = await player(auth, db, req);
       const made = await createLeague(league, userId, req.body);
+      const first = await leagueDetail(db, made.leagueId);
+      if (first) await ensureSeasonFixtures(db, first.seasonId); // season 1's tables and fixtures (P4-01)
       await track(db, userId, { event: 'LEAGUE_CREATED', props: {} }, req.log);
       return reply.status(201).send(made);
     },

@@ -1,8 +1,10 @@
 // Leagues: create, join, leave, remove, password, room code, "My leagues" (ROADMAP P1-04;
 // README "Leagues, seasons and history"; docs/adr/0017). Passwords are hashed and never logged.
+
 import { randomBytes } from 'node:crypto';
 import type { ErrorCode } from '@arena/contracts';
 import { hashSecret, verifySecret } from '@arena/identity';
+import { drawSeasonTables } from './draw';
 import type { JoinAttempts } from './limits';
 import type { SqlClient } from './sql';
 
@@ -82,11 +84,14 @@ export async function createLeague(
       [league.id, req.franchiseId, userId, FRANCHISE_IDS],
     );
     // Season 1 is a mega auction with the base purse (README); its rules are frozen when it starts.
-    await tx.query(
-      `INSERT INTO league.seasons (league_id, season_no, kind, status, purse)
-       SELECT id, 1, 'MEGA', 'SETUP', purse_base FROM league.leagues WHERE id = $1`,
+    const season = await tx.query<{ id: string }>(
+      `INSERT INTO league.seasons (league_id, season_no, kind, status, purse, ruleset)
+       SELECT id, 1, 'MEGA', 'SETUP', purse_base, jsonb_build_object('groupMeetings', group_meetings)
+         FROM league.leagues WHERE id = $1 RETURNING id`,
       [league.id],
     );
+    // Table A and Table B are drawn when the season is created (P4-01).
+    await drawSeasonTables(tx, (season.rows[0] as { id: string }).id, league.id, 1);
     return { leagueId: league.id, roomCode: league.room_code };
   });
 }

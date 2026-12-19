@@ -15,13 +15,20 @@ const DEFAULTS: LeagueSettings = {
   retentionDefault: 'AUTO_TOP',
   purseBase: 12000,
   purseGrowth: 500,
+  groupMeetings: 1,
 };
 
 describe('settingsPatch', () => {
   it('sends only what changed; purses are typed in crore and sent in lakh', () => {
-    const f = { ...formOf(DEFAULTS), megaEvery: '4', purseGrowth: '7.5', rtmInMini: false };
+    const f = {
+      ...formOf(DEFAULTS),
+      megaEvery: '4',
+      purseGrowth: '7.5',
+      rtmInMini: false,
+      groupMeetings: '2',
+    };
     expect(settingsPatch(DEFAULTS, f)).toEqual({
-      patch: { megaEvery: 4, purseGrowth: 750, rtmInMini: false },
+      patch: { megaEvery: 4, purseGrowth: 750, rtmInMini: false, groupMeetings: 2 },
       errors: [],
     });
     expect(formOf(DEFAULTS).purseBase).toBe('120');
