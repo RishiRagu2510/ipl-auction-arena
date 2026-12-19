@@ -19,6 +19,7 @@ import {
   STAGE_WORDS,
   sideNotes,
 } from './lineup';
+import { LiveMatches } from './live';
 
 const clock = (ms: number) => {
   const s = Math.ceil(Math.max(0, ms) / 1000);
@@ -110,7 +111,9 @@ export function MatchesCard({
                 ? 'Paused'
                 : v.step === 'LINEUPS'
                   ? `Lineups close in ${clock((v.deadline ?? now) - now)}`
-                  : `Ready check: ${clock((v.deadline ?? now) - now)}`}
+                  : v.step === 'PLAYING'
+                    ? 'Matches being played over by over'
+                    : `Ready check: ${clock((v.deadline ?? now) - now)}`}
               {v.playing
                 ? ` · ${v.step === 'LINEUPS' ? v.submitted : v.ready} of ${v.playing} ${v.playing === 1 ? 'owner' : 'owners'} ${v.step === 'LINEUPS' ? 'submitted' : 'ready'}`
                 : ''}
@@ -137,21 +140,41 @@ export function MatchesCard({
                 </p>
                 {v.step === 'LINEUPS' ? (
                   <LineupEditor key={`${v.matchday}`} v={v} seasonId={seasonId} live={live} />
+                ) : v.step === 'PLAYING' ? (
+                  <p className="text-ink-muted">
+                    {me.mode === 'TACTICAL'
+                      ? 'Your match is below: make your calls before each over.'
+                      : 'Your match has been played; the matchday ends when every match is over.'}
+                  </p>
                 ) : me.isReady ? (
-                  <p className="text-good">You are ready. The matches start when the check ends.</p>
+                  <p className="text-good">
+                    You are ready
+                    {me.mode === 'TACTICAL' ? ' to play over by over' : ' (quick simulation)'}. The
+                    matches start when the check ends.
+                  </p>
                 ) : (
                   <div className="flex flex-col gap-2">
                     <p className="text-ink-muted">
-                      Press Ready to play your side. If you don't, the AI covers it.
+                      Play your match over by over (your calls before each over), or let it be
+                      simulated quickly. If you choose neither, the AI covers your side.
                     </p>
-                    <Button
-                      className="self-start"
-                      disabled={!live}
-                      busy={busy}
-                      onClick={() => run(() => api.ready(seasonId))}
-                    >
-                      Ready
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        disabled={!live}
+                        busy={busy}
+                        onClick={() => run(() => api.ready(seasonId, 'TACTICAL'))}
+                      >
+                        Play over by over
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={!live}
+                        busy={busy}
+                        onClick={() => run(() => api.ready(seasonId, 'QUICK'))}
+                      >
+                        Simulate quickly
+                      </Button>
+                    </div>
                   </div>
                 )}
               </>
@@ -160,6 +183,11 @@ export function MatchesCard({
             ) : null}
           </div>
         )}
+        {v.step === 'PLAYING' && v.live.length ? (
+          <div className="mt-3">
+            <LiveMatches seasonId={seasonId} live={v.live} />
+          </div>
+        ) : null}
         {days.length ? (
           <div className="mt-4 flex flex-col gap-3" data-testid="results">
             {days.map((day) => (

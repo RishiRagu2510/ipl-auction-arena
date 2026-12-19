@@ -33,7 +33,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
 }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
   test.skip(info.project.name !== 'chrome', 'one complete auction is enough');
-  test.setTimeout(18 * 60_000);
+  test.setTimeout(20 * 60_000);
   const run = Date.now().toString(36);
   await signUp(page, `bidder.${run}@example.test`, 'Kavya');
   const roomCode = await createLeague(
@@ -148,10 +148,9 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   };
   const before = await api<Mv>(page, `/api/seasons/${seasonOne}/matches`);
   const pool = before.me.squad;
-  const xi = [
-    ...pool.filter((p) => p.isOverseas).slice(0, 4),
-    ...pool.filter((p) => !p.isOverseas).slice(0, 7),
-  ];
+  // Up to 4 overseas players, then domestic players to make 11 (her squad's mix depends on her bids).
+  const overseasXi = pool.filter((p) => p.isOverseas).slice(0, 4);
+  const xi = [...overseasXi, ...pool.filter((p) => !p.isOverseas).slice(0, 11 - overseasXi.length)];
   const subs = pool.filter((p) => !xi.includes(p)).slice(0, 5);
   const lineup = page.getByTestId('lineup');
   for (const p of xi) await lineup.getByLabel(`${p.name}: place`).selectOption('XI');
@@ -159,15 +158,26 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await lineup.getByRole('radio').nth(0).check(); // captain: the first batter
   await lineup.getByRole('radio').nth(3).check(); // keeper: the second batter
   await lineup.getByRole('button', { name: 'Save lineup' }).click();
-  await page.getByRole('button', { name: 'Ready', exact: true }).click({ timeout: 60_000 });
-  await expect(page.getByText('You are ready.')).toBeVisible();
+  // P4-05: she plays her match over by over: attacking in the first over she bats, or choosing
+  // the bowler of her first over in the field; then she lets the AI make the calls.
+  await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 60_000 });
+  const calls = page.getByTestId('calls');
+  await expect(calls).toBeVisible({ timeout: 60_000 });
+  if (await calls.getByLabel('Bowler').count())
+    await calls.getByLabel('Bowler').selectOption({ index: 2 });
+  else await calls.getByLabel('Attack').check();
+  await calls.getByRole('button', { name: 'Confirm over' }).click();
+  await expect(
+    page.getByText('Calls made. Waiting for the over…').or(page.getByTestId('live-window')),
+  ).toBeVisible();
+  await expect(page.getByTestId('live-window')).toContainText('over 2 of 20', { timeout: 15_000 });
   const kavyaMatch = (v: Mv) =>
     v.results.find((r) => r.matchday === before.matchday && (r.home === 8 || r.away === 8));
   await expect
     .poll(
       async () => Boolean(kavyaMatch(await api<Mv>(page, `/api/seasons/${seasonOne}/matches`))),
       {
-        timeout: 60_000,
+        timeout: 150_000,
       },
     )
     .toBe(true);
@@ -265,18 +275,19 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
         const text =
           (await arjun
             .getByTestId('rtm-text')
-            .textContent()
+            .textContent({ timeout: 200 })
             .catch(() => '')) ?? '';
         const use = arjun.getByTestId('rtm-use');
         if (await use.isVisible().catch(() => false)) {
-          const label = (await use.textContent()) ?? '';
+          // Short timeouts: the box can close between two looks (the offer timed out).
+          const label = (await use.textContent({ timeout: 200 }).catch(() => '')) ?? '';
           if (arjunUsed === 0 && label.startsWith('Use RTM') && text.includes('Rajasthan Royals')) {
-            await use.click().catch(() => {});
+            await use.click({ timeout: 500 }).catch(() => {});
             arjunUsed++;
           } else
             await arjun
               .getByTestId('rtm-pass')
-              .click()
+              .click({ timeout: 500 })
               .catch(() => {});
         }
       }

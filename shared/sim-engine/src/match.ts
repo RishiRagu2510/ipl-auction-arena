@@ -120,6 +120,34 @@ export interface MatchResult {
   result: Result;
 }
 
+/** An owner's batting intent for an over (P4-05; docs/adr/0045). NORMAL: the game situation only. */
+export type BattingIntent = 'DEFEND' | 'NORMAL' | 'ATTACK';
+
+/**
+ * An owner's calls before an over of the main match (tactical match center, P4-05): the batting
+ * side's intent, the fielding side's bowler, and either side's Impact swap. `over` is the over
+ * about to be bowled (0 to 19); innings 2 over 0 is the innings break, where `HOLD` keeps the AI
+ * from making its swap. Anything not called is the AI's. A call the laws refuse is an error.
+ */
+export interface OverCall {
+  innings: 1 | 2;
+  over: number;
+  franchiseId: number;
+  intent?: BattingIntent;
+  bowler?: number;
+  impact?: { in: number; out: number } | 'HOLD';
+}
+
+/**
+ * What a called intent does to a fair ball (per mille): ATTACK raises boundaries and wickets and
+ * cuts dot balls by these amounts; DEFEND does the opposite. On top of the game situation.
+ */
+export interface IntentModel {
+  boundary: number;
+  wicket: number;
+  dot: number;
+}
+
 export interface MatchInput {
   seed: number;
   home: TeamSheet;
@@ -128,6 +156,10 @@ export interface MatchInput {
   model?: RatingModel;
   /** Game situation; GAME_SITUATION by default, NO_SITUATION for the v0 engine. */
   situation?: SituationModel;
+  /** Owners' calls (P4-05); none means the AI captains both sides throughout. */
+  calls?: OverCall[];
+  /** The called intents' strength; INTENT_CALLS by default. */
+  intents?: IntentModel;
 }
 
 const OVERS = 20;
@@ -266,6 +298,38 @@ function chooseBowler(
   throw new Error('no bowler can bowl this over'); // cannot happen: swaps keep the overs possible
 }
 
+/** Why a called bowler may not bowl this over, or null. */
+function bowlerProblem(
+  field: Side,
+  oversBy: Map<number, number>,
+  last: number | undefined,
+  oversLeft: number,
+  id: number,
+): string | null {
+  if (!field.bowlers.has(id)) return "not one of the side's bowlers";
+  if (id === last) return 'bowled the last over';
+  const caps = capsOf(field.bowlers, oversBy);
+  if ((caps.get(id) ?? 0) <= 0) return 'has bowled 4 overs';
+  const after = new Map(caps).set(id, (caps.get(id) ?? 0) - 1);
+  if (!feasible(after, oversLeft - 1, id)) return 'the remaining overs could not then be bowled';
+  return null;
+}
+
+/** Thrown at a call window to stop the simulation there (simulateUntil). */
+class Paused {
+  constructor(
+    public readonly at: {
+      innings: InningsResult;
+      events: BallEvent[];
+      atCrease: number[];
+      batted: Set<number>;
+      oversBy: Map<number, number>;
+      last: number | undefined;
+      oversLeft: number;
+    },
+  ) {}
+}
+
 /**
  * Makes a swap if the rules allow it; returns why not otherwise. `batted`: players who have come
  * in this innings (a batter at the crease cannot be replaced); `oversBy` and `oversLeft` keep the
@@ -391,6 +455,14 @@ function playInnings(
   rates: BaseRates,
   model: RatingModel,
   situation: SituationModel,
+  intents: IntentModel,
+  /** Before each over (main match only): the over's batting intent and called bowler, if any. */
+  control?: {
+    intent: (over: number) => BattingIntent | undefined;
+    bowler: (over: number) => number | undefined;
+    /** At the start of an over: stop here (a call window), with the innings so far. */
+    pause: (over: number) => boolean;
+  },
   /** Called before each over (main match only): planned Impact swaps. */
   beforeOver?: (
     over: number,
@@ -442,7 +514,27 @@ function playInnings(
     [striker, nonStriker] = [nonStriker, striker];
   };
 
+  const partial = (): InningsResult => ({
+    franchiseId: bat.sheet.franchiseId,
+    runs,
+    wickets,
+    legalBalls: legal,
+    extras: { ...extras },
+    batting: batting.map((l) => ({ ...l })),
+    bowling: [...bowling.values()].map((b) => ({ ...b })),
+    fallOfWickets: [...fallOfWickets],
+  });
   for (let over = 0; over < spec.overs && !done(); over++) {
+    if (control?.pause(over))
+      throw new Paused({
+        innings: partial(),
+        events: [...events],
+        atCrease: over === 0 ? [] : [striker, nonStriker],
+        batted: new Set(batted),
+        oversBy: new Map(oversBy),
+        last,
+        oversLeft: spec.overs - over,
+      });
     beforeOver?.(over, {
       atCrease: over === 0 ? [] : [striker, nonStriker],
       batted,
@@ -453,7 +545,14 @@ function playInnings(
       striker = comeIn();
       nonStriker = comeIn();
     }
-    const bowler = spec.superOver?.bowler ?? chooseBowler(field, oversBy, last, spec.overs - over);
+    const called = control?.bowler(over);
+    if (called !== undefined) {
+      const why = bowlerProblem(field, oversBy, last, spec.overs - over, called);
+      if (why) throw new RangeError(`bowler ${called} for over ${over + 1}: ${why}`);
+    }
+    const bowler =
+      spec.superOver?.bowler ?? called ?? chooseBowler(field, oversBy, last, spec.overs - over);
+    const calledIntent = control?.intent(over);
     oversBy.set(bowler, (oversBy.get(bowler) ?? 0) + 1);
     last = bowler;
     const table: PhaseTable = tables[spec.superOver ? 'death' : phaseOfOver(over, rates)];
@@ -502,7 +601,7 @@ function playInnings(
         line.balls++;
         const bowlerRating = field.players.get(bowler)?.bowl ?? 50;
         const batterRating = bat.players.get(striker)?.bat ?? 50;
-        const want = intent(
+        const situational = intent(
           {
             wickets,
             legal: legal - 1,
@@ -513,11 +612,16 @@ function playInnings(
         );
         const outcomes = table.legalOutcomes.map((o) => ({
           value: o.value,
-          weight: situationWeight(
+          weight: callWeight(
             o.value,
-            adjustedWeight(o.value, o.weight, batterRating, bowlerRating, model),
-            want,
-            situation,
+            situationWeight(
+              o.value,
+              adjustedWeight(o.value, o.weight, batterRating, bowlerRating, model),
+              situational,
+              situation,
+            ),
+            calledIntent,
+            intents,
           ),
         }));
         let key = pick(rng, outcomes);
@@ -618,6 +722,7 @@ function superOvers(
       rates,
       model,
       situation,
+      INTENT_CALLS,
     );
     const pb = picks(b, a);
     const two = playInnings(
@@ -635,6 +740,7 @@ function superOvers(
       rates,
       model,
       situation,
+      INTENT_CALLS,
     );
     for (const [side, inn] of [
       [a, one.result],
@@ -651,15 +757,93 @@ function superOvers(
   throw new Error('no winner after 1000 Super Overs');
 }
 
+/**
+ * The called intents' strength (P4-05; docs/adr/0045; approved by the owner): ATTACK and DEFEND move the batting side's
+ * intent this far on the game-situation scale (per mille), on top of the situation itself.
+ */
+export const INTENT_CALLS: IntentModel = Object.freeze({ boundary: 200, wicket: 450, dot: 100 });
+
+/** A fair ball's weight under a called intent (none: unchanged). */
+function callWeight(key: string, w: number, called: BattingIntent | undefined, m: IntentModel) {
+  if (!called || called === 'NORMAL' || w === 0) return w;
+  const sign = called === 'ATTACK' ? 1 : -1;
+  const by =
+    key === 'bat_4' || key === 'bat_6'
+      ? m.boundary
+      : key === 'wicket'
+        ? m.wicket
+        : key === 'bat_0'
+          ? -m.dot
+          : 0;
+  return by === 0 ? w : Math.max(1, Math.floor((w * Math.max(100, 1000 + sign * by)) / 1000));
+}
+
+/** The match stopped at a call window: the state the owners decide from (P4-05). */
+export interface MatchSnapshot {
+  seed: number;
+  toss: { winner: number; choseTo: 'BAT' | 'BOWL' };
+  /** The over about to be bowled; innings 2 over 0 is the innings break. */
+  at: { innings: 1 | 2; over: number };
+  batting: number;
+  fielding: number;
+  /** The first innings, then the second so far (or the first so far). */
+  innings: InningsResult[];
+  /** Every ball so far. */
+  events: BallEvent[];
+  target: number | null;
+  /** The two batters at the crease (none before an innings starts), striker first. */
+  atCrease: number[];
+  /** Who comes in next, in order. */
+  toCome: number[];
+  lastBowler: number | null;
+  /** The fielding side's bowlers: overs bowled and whether they may bowl this over. */
+  bowlers: Array<{ playerId: number; overs: number; allowed: boolean }>;
+  /** The bowler the AI would choose. */
+  aiBowler: number;
+  /** Each side's Impact Player: the swap made, or the substitutes and the XI players who may go. */
+  impact: Array<{
+    franchiseId: number;
+    used: ImpactSwap | null;
+    substitutes: number[];
+    replaceable: number[];
+  }>;
+}
+
+const before = (a: { innings: number; over: number }, b: { innings: number; over: number }) =>
+  a.innings < b.innings || (a.innings === b.innings && a.over < b.over);
+
+/**
+ * Plays the match up to the first call window at or after `at` (the start of an over, or the
+ * innings break) and returns the state there; or the finished match if it ends first. Replaying
+ * with more calls changes nothing before the first new call (P4-05).
+ */
+export function simulateUntil(
+  input: MatchInput,
+  at: { innings: 1 | 2; over: number },
+): { paused: MatchSnapshot } | { finished: MatchResult } {
+  return run(input, at);
+}
+
 /** Plays one match. The same input and seed always give the same match. */
-export function simulateMatch({
-  seed,
-  home,
-  away,
-  rates,
-  model = APPROVED_MODEL,
-  situation = GAME_SITUATION,
-}: MatchInput): MatchResult {
+export function simulateMatch(input: MatchInput): MatchResult {
+  const r = run(input, null);
+  if (!('finished' in r)) throw new Error('unreachable: no pause was asked for');
+  return r.finished;
+}
+
+function run(
+  {
+    seed,
+    home,
+    away,
+    rates,
+    model = APPROVED_MODEL,
+    situation = GAME_SITUATION,
+    calls = [],
+    intents = INTENT_CALLS,
+  }: MatchInput,
+  pauseAt: { innings: 1 | 2; over: number } | null,
+): { paused: MatchSnapshot } | { finished: MatchResult } {
   checkSheet(home);
   checkSheet(away);
   if (home.franchiseId === away.franchiseId)
@@ -669,6 +853,19 @@ export function simulateMatch({
   );
   if ([...away.battingOrder, ...(away.substitutes ?? [])].some((p) => homeIds.has(p.playerId)))
     throw new RangeError('a player cannot play for both sides');
+  for (const c of calls) {
+    if (![home.franchiseId, away.franchiseId].includes(c.franchiseId))
+      throw new RangeError(`a call for franchise ${c.franchiseId}, who is not playing`);
+    if (
+      !Number.isInteger(c.over) ||
+      c.over < 0 ||
+      c.over >= OVERS ||
+      (c.innings !== 1 && c.innings !== 2)
+    )
+      throw new RangeError('a call is for an over from 1 to 20 of innings 1 or 2');
+  }
+  const callFor = (innings: 1 | 2, over: number, franchiseId: number) =>
+    calls.find((c) => c.innings === innings && c.over === over && c.franchiseId === franchiseId);
   const tables = phaseTables(rates);
   const rng = seededRandom(seed);
   const tossWinner = rng.nextInt(2) === 0 ? home : away;
@@ -678,13 +875,17 @@ export function simulateMatch({
     choseTo === 'BAT' ? [tossWinner, tossLoser] : [tossLoser, tossWinner];
   const first = sideOf(firstSheet);
   const second = sideOf(secondSheet);
+  const toss = { winner: tossWinner.franchiseId, choseTo } as const;
   const planned = (side: Side, innings: 1 | 2, over: number, isBreak: boolean) => {
+    if (side.swapped) return null;
+    const call = callFor(innings, over, side.sheet.franchiseId)?.impact;
+    if (call && call !== 'HOLD') return call;
     const p = side.sheet.impact;
-    if (!p || typeof p !== 'object' || side.swapped) return null;
+    if (!p || typeof p !== 'object') return null;
     if (p.at === 'INNINGS_BREAK') return isBreak ? p : null;
     return p.at.innings === innings && p.at.over === over ? p : null;
   };
-  /** Planned swaps for both sides before an over; a swap the rules refuse is an error in the plan. */
+  /** Planned and called swaps for both sides before an over; a swap the rules refuse is an error. */
   const hook =
     (innings: 1 | 2, batSide: Side, fieldSide: Side) =>
     (
@@ -718,32 +919,107 @@ export function simulateMatch({
         if (why) throw new RangeError(`franchise ${side.sheet.franchiseId}'s Impact swap: ${why}`);
       }
     };
-  const one = playInnings(
-    rng,
-    { inningsNo: 1, overs: OVERS, maxWickets: 10 },
-    first,
-    second,
-    tables,
-    rates,
-    model,
-    situation,
-    hook(1, first, second),
-  );
-  // The innings break: AI cover swaps for a side with no plan (owner decision).
+  const control = (innings: 1 | 2, batSide: Side, fieldSide: Side) => ({
+    intent: (over: number) => callFor(innings, over, batSide.sheet.franchiseId)?.intent,
+    bowler: (over: number) => callFor(innings, over, fieldSide.sheet.franchiseId)?.bowler,
+    pause: (over: number) =>
+      pauseAt !== null && !before({ innings, over }, pauseAt) && !(innings === 2 && over === 0),
+  });
+  const snapshot = (
+    innings: 1 | 2,
+    over: number,
+    batSide: Side,
+    fieldSide: Side,
+    done: InningsResult[],
+    st: Paused['at'] | null,
+    target: number | null,
+  ): MatchSnapshot => {
+    const oversBy = st?.oversBy ?? new Map<number, number>();
+    const last = st?.last;
+    const oversLeft = st?.oversLeft ?? OVERS;
+    const batted = st?.batted ?? new Set<number>();
+    return {
+      seed,
+      toss,
+      at: { innings, over },
+      batting: batSide.sheet.franchiseId,
+      fielding: fieldSide.sheet.franchiseId,
+      innings: st ? [...done, st.innings] : done,
+      events: [...(done.length ? firstEvents : []), ...(st?.events ?? [])],
+      target,
+      atCrease: st?.atCrease ?? [],
+      toCome: batSide.order.filter((id) => !batted.has(id)),
+      lastBowler: last ?? null,
+      bowlers: [...fieldSide.bowlers]
+        .sort((a, b) => a - b)
+        .map((id) => ({
+          playerId: id,
+          overs: oversBy.get(id) ?? 0,
+          allowed: bowlerProblem(fieldSide, oversBy, last, oversLeft, id) === null,
+        })),
+      aiBowler: chooseBowler(fieldSide, oversBy, last, oversLeft),
+      impact: [first, second].map((side) => ({
+        franchiseId: side.sheet.franchiseId,
+        used: side.swapped,
+        substitutes: side.swapped ? [] : (side.sheet.substitutes ?? []).map((p) => p.playerId),
+        replaceable: side.swapped
+          ? []
+          : xiOf(side).filter((id) => side !== batSide || !(st?.atCrease ?? []).includes(id)),
+      })),
+    };
+  };
+  let firstEvents: BallEvent[] = [];
+  let one: ReturnType<typeof playInnings>;
+  try {
+    one = playInnings(
+      rng,
+      { inningsNo: 1, overs: OVERS, maxWickets: 10 },
+      first,
+      second,
+      tables,
+      rates,
+      model,
+      situation,
+      intents,
+      control(1, first, second),
+      hook(1, first, second),
+    );
+  } catch (e) {
+    if (e instanceof Paused)
+      return { paused: snapshot(1, OVERS - e.at.oversLeft, first, second, [], e.at, null) };
+    throw e;
+  }
+  firstEvents = one.events;
+  const target = one.result.runs + 1;
+  // The innings break: a call window (P4-05), then AI cover swaps for a side with no call or plan.
+  if (pauseAt !== null && !before({ innings: 2, over: 0 }, pauseAt))
+    return { paused: snapshot(2, 0, second, first, [one.result], null, target) };
   const battedFirst = new Set(one.result.batting.map((l) => l.playerId));
-  autoSwap(first, 'BOWL', battedFirst);
-  autoSwap(second, 'BAT', new Set());
-  const two = playInnings(
-    rng,
-    { inningsNo: 2, overs: OVERS, maxWickets: 10, target: one.result.runs + 1 },
-    second,
-    first,
-    tables,
-    rates,
-    model,
-    situation,
-    hook(2, second, first),
-  );
+  const breakCall = (side: Side) => callFor(2, 0, side.sheet.franchiseId)?.impact !== undefined;
+  if (!breakCall(first)) autoSwap(first, 'BOWL', battedFirst);
+  if (!breakCall(second)) autoSwap(second, 'BAT', new Set());
+  let two: ReturnType<typeof playInnings>;
+  try {
+    two = playInnings(
+      rng,
+      { inningsNo: 2, overs: OVERS, maxWickets: 10, target },
+      second,
+      first,
+      tables,
+      rates,
+      model,
+      situation,
+      intents,
+      control(2, second, first),
+      hook(2, second, first),
+    );
+  } catch (e) {
+    if (e instanceof Paused)
+      return {
+        paused: snapshot(2, OVERS - e.at.oversLeft, second, first, [one.result], e.at, target),
+      };
+    throw e;
+  }
   const [r1, r2] = [one.result, two.result];
   let result: Result;
   let overs: SuperOverResult[] = [];
@@ -757,12 +1033,14 @@ export function simulateMatch({
     result = { kind: 'TIE', winner: so.winner, superOverWinner: so.winner };
   }
   return {
-    seed,
-    toss: { winner: tossWinner.franchiseId, choseTo },
-    innings: [r1, r2],
-    events: [...one.events, ...two.events],
-    impact: [first.swapped, second.swapped].filter((s): s is ImpactSwap => s !== null),
-    superOvers: overs,
-    result,
+    finished: {
+      seed,
+      toss,
+      innings: [r1, r2],
+      events: [...one.events, ...two.events],
+      impact: [first.swapped, second.swapped].filter((s): s is ImpactSwap => s !== null),
+      superOvers: overs,
+      result,
+    },
   };
 }

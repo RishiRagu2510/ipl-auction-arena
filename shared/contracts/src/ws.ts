@@ -195,7 +195,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
       seasonNo: SeasonNo,
       status: z.enum(['RUNNING', 'PAUSED', 'DONE']),
       matchday: z.int().min(0).max(13),
-      step: z.enum(['LINEUPS', 'READY']).nullable(),
+      step: z.enum(['LINEUPS', 'READY', 'PLAYING']).nullable(),
       deadline: EpochMs.nullable(),
     }),
   ),
@@ -203,6 +203,16 @@ export const ServerEvent = z.discriminatedUnion('type', [
   event(
     'matches.progress',
     z.strictObject({ submitted: z.int().min(0).max(10), ready: z.int().min(0).max(10) }),
+  ),
+  // A tactical match's next call window (P4-05), or its end; clients read GET /api/seasons/:id/live/:matchNo.
+  event(
+    'live.window',
+    z.strictObject({
+      matchNo: z.int().min(1).max(44),
+      innings: z.int().min(1).max(2).nullable(),
+      over: z.int().min(0).max(19).nullable(),
+      deadline: EpochMs.nullable(),
+    }),
   ),
   event('matches.played', z.strictObject({ seasonNo: SeasonNo, matchday: z.int().min(1).max(13) })),
   event('chat.message', ChatMessage),

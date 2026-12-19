@@ -87,6 +87,7 @@ describe('migrations', () => {
       'tournament/0002_fixtures.sql',
       'tournament/0003_matchdays.sql',
       'tournament/0004_playoffs.sql',
+      'tournament/0005_tactical.sql',
     ]);
     const schemas = await db.query<{ n: string }>(
       `SELECT nspname AS n FROM pg_namespace WHERE nspname IN ('identity','catalog','league','auction','tournament') ORDER BY 1`,

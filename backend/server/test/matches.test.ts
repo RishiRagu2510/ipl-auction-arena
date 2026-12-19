@@ -4,7 +4,7 @@
 // from players.csv at their real base prices, at most 8 overseas each.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { MatchesView, MatchSummary, SeasonTable } from '@arena/contracts';
+import type { LiveView, MatchesView, MatchSummary, SeasonTable } from '@arena/contracts';
 import {
   formatNrr,
   orangeCap,
@@ -24,6 +24,7 @@ import { type TestDatabase, testDatabase } from './support/postgres';
 
 const LINEUP_MS = 3000;
 const READY_MS = 2000;
+const CALL_MS = 1500;
 let tdb: TestDatabase;
 let app: Running;
 const inbox = new Map<string, string>();
@@ -39,6 +40,7 @@ beforeAll(async () => {
     VALKEY_PREFIX: `arena-test-${randomBytes(6).toString('hex')}`,
     DEV_LINEUP_MS: String(LINEUP_MS),
     DEV_READY_MS: String(READY_MS),
+    DEV_CALL_MS: String(CALL_MS),
   };
   const email = { sendSignInCode: async (to: string, code: string) => void inbox.set(to, code) };
   app = await startServer(
@@ -378,9 +380,10 @@ describe('an owner at the matchday (P4-03)', () => {
     };
     r = await call('PUT', `/api/seasons/${seasonId}/lineup`, creator, mine);
     expect(r.status).toBe(200);
-    expect((await call('POST', `/api/seasons/${seasonId}/ready`, creator)).body.error.code).toBe(
-      'READY_CLOSED',
-    );
+    expect(
+      (await call('POST', `/api/seasons/${seasonId}/ready`, creator, { mode: 'QUICK' })).body.error
+        .code,
+    ).toBe('READY_CLOSED');
     // Continue: the only human playing has submitted, so the ready check opens at once.
     expect((await call('POST', `/api/seasons/${seasonId}/matches/resume`, creator)).status).toBe(
       204,
@@ -393,7 +396,9 @@ describe('an owner at the matchday (P4-03)', () => {
       (await call('PUT', `/api/seasons/${seasonId}/lineup`, creator, mine)).body.error.code,
     ).toBe('LINEUPS_CLOSED');
     // Ready: everyone playing is ready, so the matchday is played at once.
-    expect((await call('POST', `/api/seasons/${seasonId}/ready`, creator)).status).toBe(204);
+    expect(
+      (await call('POST', `/api/seasons/${seasonId}/ready`, creator, { mode: 'QUICK' })).status,
+    ).toBe(204);
     v = await until(seasonId, creator, (x) => x.results.some((m) => m.matchday === md), 5000);
     const first = v.results.find(
       (m) => m.matchday === md && (m.home === 6 || m.away === 6),
@@ -436,4 +441,94 @@ describe('an owner at the matchday (P4-03)', () => {
     const v = await until(seasonId, creator, (x) => x.status === 'DONE', 70_000);
     expect(v.results.length).toBeLessThan(20);
   }, 90_000);
+});
+
+describe('the tactical match center (P4-05)', () => {
+  it("an owner plays over by over: calls change the over, wrong calls are refused, missed calls are the AI's", async () => {
+    const { seasonId, creator, friend } = await leagueStage('Tactical');
+    expect((await call('POST', `/api/seasons/${seasonId}/matches/start`, creator)).status).toBe(
+      204,
+    );
+    let v = await until(
+      seasonId,
+      creator,
+      (x) => x.step === 'READY' && x.me?.fixture !== null,
+      60_000,
+    );
+    const md = v.matchday;
+    const matchNo = v.me?.fixture?.matchNo as number;
+    expect(
+      (await call('POST', `/api/seasons/${seasonId}/ready`, creator, { mode: 'TACTICAL' })).status,
+    ).toBe(204);
+    v = await until(seasonId, creator, (x) => x.step === 'PLAYING' || x.matchday !== md, 10_000);
+    expect(v.step).toBe('PLAYING');
+    expect(v.me?.mode).toBe('TACTICAL');
+    expect(v.live.map((m) => m.matchNo)).toEqual([matchNo]);
+    const live = async (cookie: string) => {
+      const r = await call('GET', `/api/seasons/${seasonId}/live/${matchNo}`, cookie);
+      expect(r.status).toBe(200);
+      return r.body as LiveView;
+    };
+    let l = await live(creator);
+    expect(l.window).toMatchObject({ innings: 1, over: 0 });
+    expect(l.tactical).toEqual([6]);
+    expect(l.me?.franchiseId).toBe(6);
+    // A member watching sees the score, not anyone's options.
+    expect((await live(friend as string)).me).toBeNull();
+    const put = (cookie: string, body: object) =>
+      call('PUT', `/api/seasons/${seasonId}/live/${matchNo}/call`, cookie, body);
+    // Not his side's call, or not his match: refused.
+    const wrong =
+      l.me?.role === 'BAT'
+        ? { innings: 1, over: 0, bowler: l.atCrease[0]?.playerId ?? 1 }
+        : { innings: 1, over: 0, intent: 'ATTACK' };
+    expect((await put(creator, wrong)).body.error.code).toBe('CALL_REFUSED');
+    expect(
+      (await put(friend as string, { innings: 1, over: 0, intent: 'ATTACK' })).body.error.code,
+    ).toBe('CALL_REFUSED');
+    // The first over: his call; he is the only tactical owner, so the over is played at once.
+    let called: number | null = null;
+    const first =
+      l.me?.role === 'BAT'
+        ? { innings: 1, over: 0, intent: 'ATTACK' }
+        : (() => {
+            const options = (l.me?.bowlers ?? []).filter((b) => b.allowed);
+            called = (options.find((b) => b.playerId !== l.me?.aiBowler) ?? options[0])
+              ?.playerId as number;
+            return { innings: 1, over: 0, bowler: called };
+          })();
+    expect((await put(creator, first)).status).toBe(204);
+    l = await live(creator);
+    expect(l.window).toMatchObject({ innings: 1, over: 1 });
+    expect(l.recent.at(-1)?.balls.length).toBeGreaterThanOrEqual(6);
+    // Too late for over 1's window once it has moved on.
+    expect((await put(creator, first)).body.error.code).toBe('CALL_CLOSED');
+    // A bowler who bowled the last over is refused by the engine's laws.
+    if (l.me?.role === 'BOWL') {
+      const lastOver = (l.me.bowlers ?? []).find((b) => !b.allowed);
+      expect(
+        (await put(creator, { innings: 1, over: 1, bowler: lastOver?.playerId })).body.error.code,
+      ).toBe('CALL_REFUSED');
+    }
+    // From here he makes no calls: each window ends at its deadline and the AI decides.
+    v = await until(
+      seasonId,
+      creator,
+      (x) => x.results.some((m) => m.matchNo === matchNo),
+      120_000,
+    );
+    const done = await live(creator);
+    expect(done.status).toBe('DONE');
+    expect(done.window).toBeNull();
+    const r = v.results.find((m) => m.matchNo === matchNo) as MatchSummary;
+    const side = r.home === 6 ? 'home' : 'away';
+    expect(r[`${side}Covered`]).toBe(false);
+    const card = (await cards(seasonId)).find((c) => c.match_no === matchNo)?.card as MatchResult;
+    expect(scorecardProblems(card)).toEqual([]);
+    if (called !== null)
+      expect(card.events.find((e) => e.innings === 1 && e.over === 0)?.bowler).toBe(called);
+    expect(Number(card.seed)).toBe(matchSeed(seasonId, matchNo));
+    // The matchday ends after the tactical match and the next one starts.
+    await until(seasonId, creator, (x) => x.matchday > md || x.status === 'DONE', 20_000);
+  }, 200_000);
 });

@@ -575,7 +575,8 @@ export const MatchesView = z.strictObject({
   matchdays: z.int().min(0).max(13),
   /** The league stage's matchdays; later ones are the playoffs. */
   leagueMatchdays: z.int().min(0).max(10),
-  step: z.enum(['LINEUPS', 'READY']).nullable(),
+  /** PLAYING (P4-05): tactical matches are under way; the matchday waits for them. */
+  step: z.enum(['LINEUPS', 'READY', 'PLAYING']).nullable(),
   /** When the step ends; null while paused or not running. */
   deadline: EpochMs.nullable(),
   /** Human owners with a match on this matchday, and how many have submitted or are ready. */
@@ -607,11 +608,93 @@ export const MatchesView = z.strictObject({
       lineup: Lineup.nullable(),
       lineupSource: LineupSource.nullable(),
       isReady: z.boolean(),
+      /** How I chose to play at the ready check (P4-05). */
+      mode: z.enum(['TACTICAL', 'QUICK']).nullable(),
     })
     .nullable(),
   results: z.array(MatchSummary),
+  /** Matches being played over by over now (P4-05). */
+  live: z.array(
+    z.strictObject({ matchNo: z.int().min(1).max(44), home: FranchiseId, away: FranchiseId }),
+  ),
 });
 export const LineupResponse = z.strictObject({ lineup: Lineup });
+
+// The tactical match center (P4-05; docs/adr/0045).
+export const ReadyRequest = z.strictObject({ mode: z.enum(['TACTICAL', 'QUICK']) });
+export const BattingIntent = z.enum(['DEFEND', 'NORMAL', 'ATTACK']);
+export const CallRequest = z.strictObject({
+  /** The window being answered, so a late click is refused rather than applied to the next over. */
+  innings: z.int().min(1).max(2),
+  over: z.int().min(0).max(19),
+  intent: BattingIntent.optional(),
+  bowler: PlayerId.optional(),
+  /** A swap, HOLD (keep the AI from making one at the innings break), or nothing. */
+  impact: z.union([z.strictObject({ in: PlayerId, out: PlayerId }), z.literal('HOLD')]).optional(),
+});
+const LivePlayer = z.strictObject({ playerId: PlayerId, name: z.string() });
+export const LiveView = z.strictObject({
+  matchNo: z.int().min(1).max(44),
+  stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
+  home: FranchiseId,
+  away: FranchiseId,
+  /** Franchises whose owners play this match over by over. */
+  tactical: z.array(FranchiseId),
+  status: z.enum(['LIVE', 'DONE']),
+  /** The innings so far: first, then second. */
+  innings: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      runs: z.int().min(0),
+      wickets: z.int().min(0).max(10),
+      balls: z.int().min(0).max(120),
+    }),
+  ),
+  target: z.int().min(1).nullable(),
+  /** The call window now; null once the match is over. */
+  window: z
+    .strictObject({
+      innings: z.int().min(1).max(2),
+      over: z.int().min(0).max(19),
+      deadline: EpochMs,
+      batting: FranchiseId,
+      fielding: FranchiseId,
+    })
+    .nullable(),
+  atCrease: z.array(
+    z.strictObject({
+      playerId: PlayerId,
+      name: z.string(),
+      runs: z.int().min(0),
+      balls: z.int().min(0),
+    }),
+  ),
+  /** The last two overs, ball by ball, newest last ("4", "W", "1wd", ...). */
+  recent: z.array(z.strictObject({ innings: z.int(), over: z.int(), balls: z.array(z.string()) })),
+  /** My part, if I play this match over by over. */
+  me: z
+    .strictObject({
+      franchiseId: FranchiseId,
+      role: z.enum(['BAT', 'BOWL']).nullable(),
+      confirmed: z.boolean(),
+      bowlers: z.array(
+        z.strictObject({
+          playerId: PlayerId,
+          name: z.string(),
+          overs: z.int().min(0).max(4),
+          allowed: z.boolean(),
+        }),
+      ),
+      aiBowler: PlayerId.nullable(),
+      impact: z.strictObject({
+        used: z.boolean(),
+        substitutes: z.array(LivePlayer),
+        replaceable: z.array(LivePlayer),
+      }),
+    })
+    .nullable(),
+  result: MatchSummary.nullable(),
+});
 
 // The table, playoffs and caps (P4-04; docs/adr/0044): GET /api/seasons/:id/table.
 export const TableRow = z.strictObject({
@@ -706,5 +789,7 @@ export type LineupSource = z.infer<typeof LineupSource>;
 export type MatchSummary = z.infer<typeof MatchSummary>;
 export type MatchesView = z.infer<typeof MatchesView>;
 export type SeasonTable = z.infer<typeof SeasonTable>;
+export type LiveView = z.infer<typeof LiveView>;
+export type CallRequest = z.infer<typeof CallRequest>;
 export type TableRow = z.infer<typeof TableRow>;
 export type RetentionSubmitRequest = z.infer<typeof RetentionSubmitRequest>;

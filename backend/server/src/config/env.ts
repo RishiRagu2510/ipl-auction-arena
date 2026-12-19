@@ -29,8 +29,8 @@ export function parseRoles(argv: string[]): Role[] {
  */
 export interface DevSpeed {
   timing?: { timerMs: number; gapMs: number; rtmMs?: number };
-  /** Matchday steps (P4-03): DEV_LINEUP_MS and DEV_READY_MS. */
-  matches?: { lineupMs?: number; readyMs?: number };
+  /** Matchday steps (P4-03, P4-05): DEV_LINEUP_MS, DEV_READY_MS and DEV_CALL_MS. */
+  matches?: { lineupMs?: number; readyMs?: number; callMs?: number };
   botThinkMs?: number;
   workerTickMs?: number;
 }
@@ -44,6 +44,7 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
     'DEV_WORKER_TICK_MS',
     'DEV_LINEUP_MS',
     'DEV_READY_MS',
+    'DEV_CALL_MS',
   ] as const;
   const set = names.filter((n) => env[n] !== undefined && env[n] !== '');
   if (set.length === 0) return {};
@@ -65,11 +66,12 @@ export function devSpeed(env: Record<string, string | undefined>): DevSpeed {
           },
         }
       : {}),
-    ...(env.DEV_LINEUP_MS || env.DEV_READY_MS
+    ...(env.DEV_LINEUP_MS || env.DEV_READY_MS || env.DEV_CALL_MS
       ? {
           matches: {
             ...(env.DEV_LINEUP_MS ? { lineupMs: ms('DEV_LINEUP_MS') } : {}),
             ...(env.DEV_READY_MS ? { readyMs: ms('DEV_READY_MS') } : {}),
+            ...(env.DEV_CALL_MS ? { callMs: ms('DEV_CALL_MS') } : {}),
           },
         }
       : {}),

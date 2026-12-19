@@ -210,6 +210,10 @@ export function RoomPage() {
             else say(`Matchday ${e.payload.matchday}: ready check.`);
             void qc.invalidateQueries({ queryKey: ['matches'] });
             break;
+          case 'live.window':
+            void qc.invalidateQueries({ queryKey: ['live'] });
+            if (e.payload.innings === null) void qc.invalidateQueries({ queryKey: ['matches'] });
+            break;
           case 'matches.progress':
             void qc.invalidateQueries({ queryKey: ['matches'] });
             break;

@@ -10,6 +10,7 @@ import {
   ApiError,
   AuditResponse,
   BanRequest,
+  CallRequest,
   ChangePasswordRequest,
   ChatHistoryResponse,
   CompleteProfileRequest,
@@ -28,6 +29,7 @@ import {
   LegalDocResponse,
   Lineup,
   LineupResponse,
+  LiveView,
   MatchesView,
   MeResponse,
   MuteRequest,
@@ -38,6 +40,7 @@ import {
   NotificationPrefsPatch,
   PublicConfigResponse,
   PushSubscriptionRequest,
+  ReadyRequest,
   RenamePlayerRequest,
   ReportMessageRequest,
   RetentionSubmitRequest,
@@ -164,7 +167,12 @@ export function createApi(o: ApiOptions = {}) {
       call('POST', `/seasons/${seasonId}/matches/${pause ? 'pause' : 'resume'}`, null),
     submitLineup: (seasonId: string, lineup: z.infer<typeof Lineup>) =>
       call('PUT', `/seasons/${seasonId}/lineup`, LineupResponse, Lineup.parse(lineup)),
-    ready: (seasonId: string) => call('POST', `/seasons/${seasonId}/ready`, null),
+    ready: (seasonId: string, mode: 'TACTICAL' | 'QUICK') =>
+      call('POST', `/seasons/${seasonId}/ready`, null, ReadyRequest.parse({ mode })),
+    live: (seasonId: string, matchNo: number) =>
+      call('GET', `/seasons/${seasonId}/live/${matchNo}`, LiveView),
+    call: (seasonId: string, matchNo: number, c: z.infer<typeof CallRequest>) =>
+      call('PUT', `/seasons/${seasonId}/live/${matchNo}/call`, null, CallRequest.parse(c)),
     chat: (id: string, before?: number) =>
       call('GET', `/leagues/${id}/chat${before ? `?before=${before}` : ''}`, ChatHistoryResponse),
     report: (messageId: number, b: z.infer<typeof ReportMessageRequest>) =>

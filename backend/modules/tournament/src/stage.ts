@@ -3,7 +3,7 @@
 import type { SqlClient } from './sql';
 
 export type StageStatus = 'RUNNING' | 'PAUSED' | 'DONE';
-export type StageStep = 'LINEUPS' | 'READY';
+export type StageStep = 'LINEUPS' | 'READY' | 'PLAYING';
 export type LineupSource = 'OWNER' | 'LAST' | 'AI';
 
 export interface Stage {
@@ -18,6 +18,8 @@ export interface Stage {
   ratingsVersion: string;
   lineupMs: number;
   readyMs: number;
+  /** A tactical match's call window (P4-05). */
+  callMs: number;
   /** Playoff seeds #1 to #4, once the league stage is over. */
   seeds: [number, number, number, number] | null;
 }
@@ -68,9 +70,10 @@ export async function stageOf(db: SqlClient, tournamentId: string): Promise<Stag
     lineup_ms: number;
     ready_ms: number;
     seeds: number[] | null;
+    call_ms: number;
   }>(
     `SELECT status, matchday, step, deadline, remaining_ms, base_rates_version, ratings_version,
-            lineup_ms, ready_ms, seeds
+            lineup_ms, ready_ms, seeds, call_ms
        FROM tournament.stage WHERE tournament_id = $1`,
     [tournamentId],
   );
@@ -87,6 +90,7 @@ export async function stageOf(db: SqlClient, tournamentId: string): Promise<Stag
     ratingsVersion: r.ratings_version,
     lineupMs: r.lineup_ms,
     readyMs: r.ready_ms,
+    callMs: r.call_ms,
     seeds: r.seeds ? (r.seeds as [number, number, number, number]) : null,
   };
 }
@@ -147,17 +151,25 @@ export async function startStage(
   db: SqlClient,
   s: Pick<
     Stage,
-    'tournamentId' | 'baseRatesVersion' | 'ratingsVersion' | 'lineupMs' | 'readyMs'
+    'tournamentId' | 'baseRatesVersion' | 'ratingsVersion' | 'lineupMs' | 'readyMs' | 'callMs'
   > & {
     deadline: number;
   },
 ): Promise<boolean> {
   const { rows } = await db.query(
     `INSERT INTO tournament.stage (tournament_id, status, matchday, step, deadline, base_rates_version,
-                                   ratings_version, lineup_ms, ready_ms)
-     VALUES ($1, 'RUNNING', 1, 'LINEUPS', to_timestamp($2 / 1000.0), $3, $4, $5, $6)
+                                   ratings_version, lineup_ms, ready_ms, call_ms)
+     VALUES ($1, 'RUNNING', 1, 'LINEUPS', to_timestamp($2 / 1000.0), $3, $4, $5, $6, $7)
      ON CONFLICT (tournament_id) DO NOTHING RETURNING tournament_id`,
-    [s.tournamentId, s.deadline, s.baseRatesVersion, s.ratingsVersion, s.lineupMs, s.readyMs],
+    [
+      s.tournamentId,
+      s.deadline,
+      s.baseRatesVersion,
+      s.ratingsVersion,
+      s.lineupMs,
+      s.readyMs,
+      s.callMs,
+    ],
   );
   return rows.length === 1;
 }
@@ -265,12 +277,117 @@ export async function markReady(
   tournamentId: string,
   matchday: number,
   franchiseId: number,
+  mode: 'QUICK' | 'TACTICAL' = 'QUICK',
 ): Promise<void> {
   await db.query(
-    `INSERT INTO tournament.ready (tournament_id, matchday, franchise_id) VALUES ($1, $2, $3)
-     ON CONFLICT DO NOTHING`,
-    [tournamentId, matchday, franchiseId],
+    `INSERT INTO tournament.ready (tournament_id, matchday, franchise_id, mode) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (tournament_id, matchday, franchise_id) DO UPDATE SET mode = EXCLUDED.mode`,
+    [tournamentId, matchday, franchiseId, mode],
   );
+}
+
+/** Owners who chose to play over by over on this matchday (P4-05). */
+export async function tacticalFranchises(
+  db: SqlClient,
+  tournamentId: string,
+  matchday: number,
+): Promise<Set<number>> {
+  const { rows } = await db.query<{ franchise_id: number }>(
+    `SELECT franchise_id FROM tournament.ready WHERE tournament_id = $1 AND matchday = $2 AND mode = 'TACTICAL'`,
+    [tournamentId, matchday],
+  );
+  return new Set(rows.map((r) => r.franchise_id));
+}
+
+/** A match played over by over (P4-05). Calls are stored as the engine takes them. */
+export interface LiveMatch {
+  matchNo: number;
+  tactical: number[];
+  status: 'LIVE' | 'DONE';
+  window: {
+    innings: 1 | 2;
+    over: number;
+    batting: number;
+    fielding: number;
+    deadline: number;
+  } | null;
+  confirmed: number[];
+  calls: Array<Record<string, unknown> & { innings: 1 | 2; over: number; franchiseId: number }>;
+}
+
+type LiveRow = {
+  match_no: number;
+  tactical: number[];
+  status: 'LIVE' | 'DONE';
+  innings: 1 | 2 | null;
+  over: number | null;
+  batting: number | null;
+  fielding: number | null;
+  deadline: Date | null;
+  confirmed: number[];
+  calls: LiveMatch['calls'];
+};
+const liveOf = (r: LiveRow): LiveMatch => ({
+  matchNo: r.match_no,
+  tactical: r.tactical,
+  status: r.status,
+  window:
+    r.status === 'LIVE' && r.innings !== null && r.over !== null && r.deadline
+      ? {
+          innings: r.innings,
+          over: r.over,
+          batting: r.batting as number,
+          fielding: r.fielding as number,
+          deadline: r.deadline.getTime(),
+        }
+      : null,
+  confirmed: r.confirmed,
+  calls: r.calls,
+});
+
+export async function liveMatches(db: SqlClient, tournamentId: string): Promise<LiveMatch[]> {
+  const { rows } = await db.query<LiveRow>(
+    `SELECT match_no, tactical, status, innings, over, batting, fielding, deadline, confirmed, calls
+       FROM tournament.live WHERE tournament_id = $1 ORDER BY match_no`,
+    [tournamentId],
+  );
+  return rows.map(liveOf);
+}
+
+/** Creates or updates a live match's row. */
+export async function saveLive(db: SqlClient, tournamentId: string, m: LiveMatch): Promise<void> {
+  await db.query(
+    `INSERT INTO tournament.live
+       (tournament_id, match_no, tactical, status, innings, over, batting, fielding, deadline, confirmed, calls)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+             CASE WHEN $9::bigint IS NULL THEN NULL ELSE to_timestamp($9::bigint / 1000.0) END, $10, $11)
+     ON CONFLICT (tournament_id, match_no) DO UPDATE SET
+       status = EXCLUDED.status, innings = EXCLUDED.innings, over = EXCLUDED.over,
+       batting = EXCLUDED.batting, fielding = EXCLUDED.fielding, deadline = EXCLUDED.deadline,
+       confirmed = EXCLUDED.confirmed, calls = EXCLUDED.calls`,
+    [
+      tournamentId,
+      m.matchNo,
+      m.tactical,
+      m.status,
+      m.window?.innings ?? null,
+      m.window?.over ?? null,
+      m.window?.batting ?? null,
+      m.window?.fielding ?? null,
+      m.window?.deadline ?? null,
+      m.confirmed,
+      JSON.stringify(m.calls),
+    ],
+  );
+}
+
+/** Seasons with a live window past its deadline (the sweep). */
+export async function dueLive(db: SqlClient): Promise<string[]> {
+  const { rows } = await db.query<{ season_id: string }>(
+    `SELECT DISTINCT t.season_id FROM tournament.live l JOIN tournament.tournaments t ON t.id = l.tournament_id
+      WHERE l.status = 'LIVE' AND l.deadline <= now()`,
+  );
+  return rows.map((r) => r.season_id);
 }
 
 export async function readyFranchises(

@@ -14,7 +14,14 @@
 // soon as every human owner playing that matchday has submitted or is ready. A matchday with no
 // human owner playing goes straight to its matches, so the season never waits for nobody.
 import { baseRates, playersById, ratingsVersion, roleRatings } from '@arena/catalog';
-import type { ErrorCode, Lineup, MatchesView, MatchSummary } from '@arena/contracts';
+import type {
+  CallRequest,
+  ErrorCode,
+  Lineup,
+  LiveView,
+  MatchesView,
+  MatchSummary,
+} from '@arena/contracts';
 import {
   archiveSeason,
   completeSeasons,
@@ -38,31 +45,40 @@ import {
   type BaseRates,
   ENGINE_VERSION,
   type MatchResult,
+  type MatchSnapshot,
   matchLines,
+  type OverCall,
   scorecardProblems,
   simulateMatch,
+  simulateUntil,
   type TeamSheet,
 } from '@arena/sim-engine';
 import {
   addPlayoffFixture,
   allFixtures,
+  dueLive,
   dueStages,
   type FixtureStage,
+  type LiveMatch,
   lastOwnerLineup,
+  liveMatches,
   type MatchFixture,
   markReady,
+  matchCard,
   matchdayLineups,
   readyFranchises,
   resultSummaries,
   type Stage,
   type StoredLineup,
   saveLineup,
+  saveLive,
   savePlayerLines,
   saveResult,
   setSeeds,
   setStage,
   stageOf,
   startStage,
+  tacticalFranchises,
   tournamentOf,
 } from '@arena/tournament';
 import type { PgBoss } from 'pg-boss';
@@ -76,13 +92,17 @@ import { ensureSeasonFixtures } from './tournament';
 /** README "Live sessions": lineups 3 minutes, ready check 45 seconds. */
 export const LINEUP_MS = 180_000;
 export const READY_MS = 45_000;
+/** A tactical match's call window before each over (owner decision, 19 December 2026). */
+export const CALL_MS = 20_000;
+/** README "long matches finish in Instant mode": a matchday waits this long for tactical matches. */
+export const instantAfter = (callMs: number) => 42 * callMs + 60_000;
 
 export interface MatchesDeps {
   db: Db;
   events: RoomEvents;
   boss: PgBoss;
-  /** Development and browser tests only: shorter steps (DEV_LINEUP_MS, DEV_READY_MS). */
-  timing?: { lineupMs?: number; readyMs?: number } | undefined;
+  /** Development and browser tests only: shorter steps (DEV_LINEUP_MS, DEV_READY_MS, DEV_CALL_MS). */
+  timing?: { lineupMs?: number; readyMs?: number; callMs?: number } | undefined;
 }
 
 type Player = LineupPlayer & { name: string };
@@ -90,7 +110,7 @@ interface StepPayload {
   seasonNo: number;
   status: 'RUNNING' | 'PAUSED' | 'DONE';
   matchday: number;
-  step: 'LINEUPS' | 'READY' | null;
+  step: 'LINEUPS' | 'READY' | 'PLAYING' | null;
   deadline: number | null;
 }
 type Event =
@@ -99,7 +119,16 @@ type Event =
       type: 'season.phase';
       payload: { seasonNo: number; phase: 'PLAYOFFS' | 'COMPLETE' | 'ARCHIVED' };
     }
-  | { type: 'matches.played'; payload: { seasonNo: number; matchday: number } };
+  | { type: 'matches.played'; payload: { seasonNo: number; matchday: number } }
+  | {
+      type: 'live.window';
+      payload: {
+        matchNo: number;
+        innings: number | null;
+        over: number | null;
+        deadline: number | null;
+      };
+    };
 
 /** A match's seed: fixed by the season and match number, different for every match. */
 export const matchSeed = (seasonId: string, matchNo: number) =>
@@ -204,6 +233,7 @@ async function publish(d: MatchesDeps, leagueId: string, events: Event[]) {
   for (const e of events)
     if (e.type === 'matches.step') await d.events.publish(leagueId, e.type, e.payload);
     else if (e.type === 'season.phase') await d.events.publish(leagueId, e.type, e.payload);
+    else if (e.type === 'live.window') await d.events.publish(leagueId, e.type, e.payload);
     else await d.events.publish(leagueId, e.type, e.payload);
 }
 
@@ -248,6 +278,7 @@ export async function startMatches(
       ratingsVersion: ratings,
       lineupMs,
       readyMs: d.timing?.readyMs ?? READY_MS,
+      callMs: d.timing?.callMs ?? CALL_MS,
     });
     if (!started) throw new HttpError('MATCHES_ALREADY_STARTED');
     const locked = (await lockStage(tx, seasonId)) as Locked;
@@ -331,7 +362,12 @@ export async function submitLineup(
 }
 
 /** An owner playing on this matchday presses Ready in the ready check. */
-export async function pressReady(d: MatchesDeps, seasonId: string, userId: string): Promise<void> {
+export async function pressReady(
+  d: MatchesDeps,
+  seasonId: string,
+  userId: string,
+  mode: 'TACTICAL' | 'QUICK' = 'QUICK',
+): Promise<void> {
   const out = await d.db.transaction(async (tx) => {
     const s = await lockStage(tx, seasonId);
     if (s?.stage.step !== 'READY' || s.stage.status !== 'RUNNING')
@@ -340,7 +376,7 @@ export async function pressReady(d: MatchesDeps, seasonId: string, userId: strin
     if (franchise === null) throw new HttpError('NOT_A_MEMBER');
     if (!playingHumans(fixturesOn(s.fixtures, s.stage.matchday), s.humans).has(franchise))
       throw new HttpError('NOT_PLAYING');
-    await markReady(tx, s.tournamentId, s.stage.matchday, franchise);
+    await markReady(tx, s.tournamentId, s.stage.matchday, franchise, mode);
     return { leagueId: s.info.leagueId, counts: await counts(tx, s) };
   });
   await d.events.publish(out.leagueId, 'matches.progress', out.counts);
@@ -393,39 +429,422 @@ export async function advance(d: MatchesDeps, seasonId: string): Promise<void> {
         if (!due && !allIn) break;
         await lockLineups(tx, s, stage.matchday, today, teams, lineups);
         stage = { ...stage, step: 'READY', deadline: now + stage.readyMs };
-      } else {
+      } else if (stage.step === 'READY') {
         const ready = await readyFranchises(tx, s.tournamentId, stage.matchday);
         const allReady = [...playing].every((f) => ready.has(f));
         if (!due && !allReady) break;
-        if (!rates) {
-          const r = await baseRates(tx, stage.baseRatesVersion);
-          if (!r) throw new Error(`base rates ${stage.baseRatesVersion} missing`);
-          rates = r.data as BaseRates;
+        rates ??= await ratesOf(tx, stage.baseRatesVersion);
+        // Owners who chose to play over by over (P4-05): their matches go live; the rest now.
+        const tactical = await tacticalFranchises(tx, s.tournamentId, stage.matchday);
+        const isLive = (f: MatchFixture) => tactical.has(f.home) || tactical.has(f.away);
+        await playMatchday(
+          tx,
+          s,
+          stage.matchday,
+          today.filter((f) => !isLive(f)),
+          teams,
+          ready,
+          rates,
+        );
+        const live = today.filter(isLive);
+        for (const f of live) {
+          const m = await startLive(d, tx, s, stage, f, teams, rates, tactical, now);
+          events.push(liveEvent(m));
         }
-        await playMatchday(tx, s, stage.matchday, today, teams, ready, rates);
-        events.push({
-          type: 'matches.played',
-          payload: { seasonNo: s.info.seasonNo, matchday: stage.matchday },
-        });
-        const over = await afterMatchday(d, tx, s, stage.matchday, events);
-        stage = over
-          ? { ...stage, status: 'DONE', step: null, deadline: null }
-          : {
-              ...stage,
-              matchday: stage.matchday + 1,
-              step: 'LINEUPS',
-              deadline: now + stage.lineupMs,
-            };
+        if (live.length) {
+          stage = { ...stage, step: 'PLAYING', deadline: now + instantAfter(stage.callMs) };
+        } else {
+          stage = await endMatchday(d, tx, s, stage, events, now);
+        }
+      } else {
+        // PLAYING: tactical matches move window by window; when all are over, the matchday ends.
+        rates ??= await ratesOf(tx, stage.baseRatesVersion);
+        const ready = await readyFranchises(tx, s.tournamentId, stage.matchday);
+        let open = 0;
+        for (const m of await liveMatches(tx, s.tournamentId)) {
+          const f = today.find((x) => x.matchNo === m.matchNo);
+          if (!f || m.status !== 'LIVE' || !m.window) continue;
+          // Instant mode at the matchday's limit; otherwise one window at a time.
+          const windowDue =
+            due || m.window.deadline <= now || m.tactical.every((t) => m.confirmed.includes(t));
+          if (!windowDue) {
+            open++;
+            continue;
+          }
+          const next = due ? null : nextWindow(m.window);
+          const moved = await moveLive(d, tx, s, stage, f, m, teams, rates, ready, next, now);
+          events.push(liveEvent(moved));
+          if (moved.status === 'LIVE') open++;
+        }
+        if (open > 0) break;
+        stage = await endMatchday(d, tx, s, stage, events, now);
       }
       events.push(stepEvent(s, stage));
     }
     if (events.length) {
       await setStage(tx, s.tournamentId, stage);
       await scheduleStep(d, tx, seasonId, stage);
+      for (const m of await liveMatches(tx, s.tournamentId))
+        if (m.status === 'LIVE' && m.window)
+          await enqueue(
+            d.boss,
+            tx,
+            'matches.advance',
+            { seasonId },
+            {
+              startAfter: new Date(m.window.deadline),
+              singletonKey: `${seasonId}:live:${m.matchNo}:${m.window.innings}:${m.window.over}`,
+            },
+          );
     }
     return { leagueId: s.info.leagueId, events };
   });
   if (out) await publish(d, out.leagueId, out.events);
+}
+
+/** The base rates of a version (kept in memory: they never change). */
+const rateCache = new Map<string, BaseRates>();
+async function ratesOf(db: Db, version: string): Promise<BaseRates> {
+  const hit = rateCache.get(version);
+  if (hit) return hit;
+  const r = await baseRates(db, version);
+  if (!r) throw new Error(`base rates ${version} missing`);
+  rateCache.set(version, r.data as BaseRates);
+  return r.data as BaseRates;
+}
+
+/** All of a matchday's matches are over: on to the playoffs, the next matchday or the end. */
+async function endMatchday(
+  d: MatchesDeps,
+  tx: Db,
+  s: Locked,
+  stage: Stage,
+  events: Event[],
+  now: number,
+): Promise<Stage> {
+  events.push({
+    type: 'matches.played',
+    payload: { seasonNo: s.info.seasonNo, matchday: stage.matchday },
+  });
+  const over = await afterMatchday(d, tx, s, stage.matchday, events);
+  return over
+    ? { ...stage, status: 'DONE', step: null, deadline: null }
+    : { ...stage, matchday: stage.matchday + 1, step: 'LINEUPS', deadline: now + stage.lineupMs };
+}
+
+type Window = { innings: 1 | 2; over: number };
+/** The window after this one: the next over, the innings break (2, 0), or none (the last over). */
+const nextWindow = (w: Window): Window | null =>
+  w.over < 19
+    ? { innings: w.innings, over: w.over + 1 }
+    : w.innings === 1
+      ? { innings: 2, over: 0 }
+      : null;
+
+const liveEvent = (m: LiveMatch): Event => ({
+  type: 'live.window',
+  payload: {
+    matchNo: m.matchNo,
+    innings: m.window?.innings ?? null,
+    over: m.window?.over ?? null,
+    deadline: m.window?.deadline ?? null,
+  },
+});
+
+/** The engine's input for a fixture: the matchday's lineups, and the calls so far. */
+async function inputOf(
+  tx: Db,
+  s: Locked,
+  matchday: number,
+  f: MatchFixture,
+  teams: Map<number, Player[]>,
+  rates: BaseRates,
+  calls: OverCall[],
+) {
+  const lineups = await matchdayLineups(tx, s.tournamentId, matchday);
+  const lineupOf = (id: number) => {
+    const l = lineups.get(id);
+    if (!l) throw new Error(`no lineup for franchise ${id} on matchday ${matchday}`);
+    return l;
+  };
+  const [hl, al] = [lineupOf(f.home), lineupOf(f.away)];
+  return {
+    hl,
+    al,
+    input: {
+      seed: matchSeed(s.info.seasonId, f.matchNo),
+      home: teamSheet(f.home, teams.get(f.home) ?? [], hl),
+      away: teamSheet(f.away, teams.get(f.away) ?? [], al),
+      rates,
+      calls,
+    },
+  };
+}
+
+/** A tactical match starts: its first window, before the first ball. */
+async function startLive(
+  d: MatchesDeps,
+  tx: Db,
+  s: Locked,
+  stage: Stage,
+  f: MatchFixture,
+  teams: Map<number, Player[]>,
+  rates: BaseRates,
+  tactical: Set<number>,
+  now: number,
+): Promise<LiveMatch> {
+  const m: LiveMatch = {
+    matchNo: f.matchNo,
+    tactical: [f.home, f.away].filter((x) => tactical.has(x)),
+    status: 'LIVE',
+    window: null,
+    confirmed: [],
+    calls: [],
+  };
+  return moveLive(d, tx, s, stage, f, m, teams, rates, new Set(), { innings: 1, over: 0 }, now);
+}
+
+/**
+ * Moves a tactical match to the window at or after `to`, or finishes it (`to` null, or the match
+ * ends first): the result is stored like any other match.
+ */
+async function moveLive(
+  _d: MatchesDeps,
+  tx: Db,
+  s: Locked,
+  stage: Stage,
+  f: MatchFixture,
+  m: LiveMatch,
+  teams: Map<number, Player[]>,
+  rates: BaseRates,
+  ready: Set<number>,
+  to: Window | null,
+  now: number,
+): Promise<LiveMatch> {
+  const { hl, al, input } = await inputOf(
+    tx,
+    s,
+    stage.matchday,
+    f,
+    teams,
+    rates,
+    m.calls as unknown as OverCall[],
+  );
+  const r = to ? simulateUntil(input, to) : { finished: simulateMatch(input) };
+  let next: LiveMatch;
+  if ('paused' in r) {
+    next = {
+      ...m,
+      window: {
+        innings: r.paused.at.innings,
+        over: r.paused.at.over,
+        batting: r.paused.batting,
+        fielding: r.paused.fielding,
+        deadline: now + stage.callMs,
+      },
+      confirmed: [],
+    };
+  } else {
+    await storeResult(tx, s, f, r.finished, hl, al, ready);
+    next = { ...m, status: 'DONE', window: null, confirmed: [] };
+  }
+  await saveLive(tx, s.tournamentId, next);
+  return next;
+}
+
+/** An owner's calls for the current window of a tactical match (P4-05). */
+export async function submitCall(
+  d: MatchesDeps,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+  c: CallRequest,
+): Promise<void> {
+  const out = await d.db.transaction(async (tx) => {
+    const s = await lockStage(tx, seasonId);
+    if (!s) throw new HttpError('CALL_CLOSED');
+    const franchise = await memberFranchise(tx, s.info.leagueId, userId);
+    if (franchise === null) throw new HttpError('NOT_A_MEMBER');
+    const m = (await liveMatches(tx, s.tournamentId)).find((x) => x.matchNo === matchNo);
+    const w = m?.window;
+    if (!m || !w || w.innings !== c.innings || w.over !== c.over || w.deadline <= Date.now())
+      throw new HttpError('CALL_CLOSED');
+    if (!m.tactical.includes(franchise)) throw new HttpError('CALL_REFUSED');
+    const batting = w.batting === franchise;
+    if ((c.intent && !batting) || (c.bowler !== undefined && batting))
+      throw new HttpError('CALL_REFUSED');
+    if (c.impact === 'HOLD' && !(w.innings === 2 && w.over === 0))
+      throw new HttpError('CALL_REFUSED');
+    const call: OverCall = {
+      innings: w.innings,
+      over: w.over,
+      franchiseId: franchise,
+      ...(c.intent ? { intent: c.intent } : {}),
+      ...(c.bowler !== undefined ? { bowler: c.bowler } : {}),
+      ...(c.impact ? { impact: c.impact } : {}),
+    };
+    const calls = [
+      ...(m.calls as unknown as OverCall[]).filter(
+        (x) => !(x.innings === w.innings && x.over === w.over && x.franchiseId === franchise),
+      ),
+      call,
+    ];
+    // The engine is the judge: a call the laws refuse (a bowler who may not bowl, a swap that
+    // breaks the overseas rule or the overs) fails here, before it is stored.
+    const f = s.fixtures.find((x) => x.matchNo === matchNo) as MatchFixture;
+    const teams = await squads(tx, s.info.leagueId, s.stage.ratingsVersion);
+    const rates = await ratesOf(tx, s.stage.baseRatesVersion);
+    const { input } = await inputOf(tx, s, s.stage.matchday, f, teams, rates, calls);
+    try {
+      const to = nextWindow(w);
+      if (to) simulateUntil(input, to);
+      else simulateMatch(input);
+    } catch (e) {
+      if (e instanceof RangeError) throw new HttpError('CALL_REFUSED');
+      throw e;
+    }
+    const confirmed = [...new Set([...m.confirmed, franchise])];
+    await saveLive(tx, s.tournamentId, {
+      ...m,
+      calls: calls as unknown as LiveMatch['calls'],
+      confirmed,
+    });
+    return m.tactical.every((t) => confirmed.includes(t));
+  });
+  if (out) await advance(d, seasonId);
+}
+
+const ballText = (e: MatchSnapshot['events'][number]) => {
+  const extra = e.extras.wides
+    ? `${e.extras.wides}wd`
+    : e.extras.noballs
+      ? `${e.batRuns ? e.batRuns : ''}nb`
+      : e.extras.byes
+        ? `${e.extras.byes}b`
+        : e.extras.legbyes
+          ? `${e.extras.legbyes}lb`
+          : null;
+  if (e.wicket) return 'W';
+  return extra ?? String(e.batRuns);
+};
+
+/** Members: a tactical match as it stands, and my calls' options if I play it (P4-05). */
+export async function liveView(
+  db: Db,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+): Promise<LiveView> {
+  const info = await seasonInfo(db, seasonId);
+  if (!info) throw new HttpError('NOT_FOUND');
+  const franchise = await memberFranchise(db, info.leagueId, userId);
+  if (franchise === null) throw new HttpError('NOT_A_MEMBER');
+  const tournamentId = await tournamentOf(db, seasonId);
+  const stage = tournamentId ? await stageOf(db, tournamentId) : null;
+  const m = tournamentId
+    ? (await liveMatches(db, tournamentId)).find((x) => x.matchNo === matchNo)
+    : undefined;
+  if (!tournamentId || !stage || !m) throw new HttpError('NOT_FOUND');
+  const fixtures = await allFixtures(db, tournamentId);
+  const f = fixtures.find((x) => x.matchNo === matchNo) as MatchFixture;
+  const summary =
+    (await resultSummaries<MatchSummary>(db, tournamentId)).find((x) => x.matchNo === matchNo) ??
+    null;
+  const teams = await squads(db, info.leagueId, stage.ratingsVersion);
+  const names = new Map([...teams.values()].flat().map((p) => [p.playerId, p.name]));
+  const named = (id: number) => ({ playerId: id, name: names.get(id) ?? `Player ${id}` });
+  const base = {
+    matchNo,
+    stage: f.stage,
+    home: f.home,
+    away: f.away,
+    tactical: m.tactical,
+    status: m.status,
+  };
+  if (m.status === 'DONE' || !m.window) {
+    const card = await matchCard<MatchResult>(db, tournamentId, matchNo);
+    return {
+      ...base,
+      innings: (card?.card.innings ?? []).map((i) => ({
+        franchiseId: i.franchiseId,
+        runs: i.runs,
+        wickets: i.wickets,
+        balls: i.legalBalls,
+      })),
+      target: card ? card.card.innings[0].runs + 1 : null,
+      window: null,
+      atCrease: [],
+      recent: [],
+      me: null,
+      result: summary,
+    };
+  }
+  const rates = await ratesOf(db, stage.baseRatesVersion);
+  const locked = { info, tournamentId, stage, fixtures, leagueMatchdays: 0, humans: new Map() };
+  const { input } = await inputOf(
+    db,
+    locked,
+    f.matchday,
+    f,
+    teams,
+    rates,
+    m.calls as unknown as OverCall[],
+  );
+  const r = simulateUntil(input, { innings: m.window.innings, over: m.window.over });
+  if (!('paused' in r)) throw new Error(`live match ${matchNo} has no window`);
+  const snap = r.paused;
+  const cur = snap.innings[snap.innings.length - 1];
+  const line = (id: number) => cur?.batting.find((l) => l.playerId === id);
+  const overs = [...new Set(snap.events.map((e) => `${e.innings}:${e.over}`))].slice(-2);
+  const mine = m.tactical.includes(franchise) ? franchise : null;
+  const impactOf = snap.impact.find((x) => x.franchiseId === mine);
+  return {
+    ...base,
+    innings: snap.innings.map((i) => ({
+      franchiseId: i.franchiseId,
+      runs: i.runs,
+      wickets: i.wickets,
+      balls: i.legalBalls,
+    })),
+    target: snap.target,
+    window: { ...m.window },
+    atCrease: snap.atCrease.map((id) => ({
+      ...named(id),
+      runs: line(id)?.runs ?? 0,
+      balls: line(id)?.balls ?? 0,
+    })),
+    recent: overs.map((k) => {
+      const [inn, ov] = k.split(':').map(Number) as [number, number];
+      return {
+        innings: inn,
+        over: ov,
+        balls: snap.events.filter((e) => e.innings === inn && e.over === ov).map(ballText),
+      };
+    }),
+    me:
+      mine === null
+        ? null
+        : {
+            franchiseId: mine,
+            role: snap.batting === mine ? 'BAT' : 'BOWL',
+            confirmed: m.confirmed.includes(mine),
+            bowlers:
+              snap.fielding === mine
+                ? snap.bowlers.map((b) => ({
+                    ...named(b.playerId),
+                    overs: b.overs,
+                    allowed: b.allowed,
+                  }))
+                : [],
+            aiBowler: snap.fielding === mine ? snap.aiBowler : null,
+            impact: {
+              used: Boolean(impactOf?.used),
+              substitutes: (impactOf?.substitutes ?? []).map(named),
+              replaceable: (impactOf?.replaceable ?? []).map(named),
+            },
+          },
+    result: null,
+  };
 }
 
 /**
@@ -562,7 +981,7 @@ function teamSheet(franchiseId: number, squad: Player[], l: StoredLineup): TeamS
     battingOrder: l.battingOrder.map(asPlayer),
     substitutes: l.substitutes.map(asPlayer),
     bowlers: lineupBowlers(squad, asLineup(l)),
-    // Tactical calls come with the match center (P4-05): the AI makes the Impact swap for everyone.
+    // The AI's swap at the innings break unless a tactical owner calls or holds one (P4-05).
     impact: 'AUTO',
   };
 }
@@ -576,39 +995,38 @@ async function playMatchday(
   ready: Set<number>,
   rates: BaseRates,
 ) {
-  const lineups = await matchdayLineups(tx, s.tournamentId, matchday);
   for (const f of today) {
-    const seed = matchSeed(s.info.seasonId, f.matchNo);
-    const lineupOf = (id: number) => {
-      const l = lineups.get(id);
-      if (!l) throw new Error(`no lineup for franchise ${id} on matchday ${matchday}`);
-      return l;
-    };
-    const [hl, al] = [lineupOf(f.home), lineupOf(f.away)];
-    const m = simulateMatch({
-      seed,
-      home: teamSheet(f.home, teams.get(f.home) ?? [], hl),
-      away: teamSheet(f.away, teams.get(f.away) ?? [], al),
-      rates,
-    });
-    const problems = scorecardProblems(m);
-    if (problems.length) throw new Error(`match ${f.matchNo}: ${problems.join('; ')}`);
-    if (f.stage !== 'LEAGUE' && m.result.kind === 'NO_RESULT')
-      throw new Error(`playoff ${f.stage} has no winner`); // cannot happen: simulated matches finish
-    const covered = (id: number) => s.humans.has(id) && !ready.has(id);
-    const winner = m.result.kind === 'NO_RESULT' ? null : m.result.winner;
-    await saveResult(tx, s.tournamentId, {
-      matchNo: f.matchNo,
-      seed,
-      engineVersion: ENGINE_VERSION,
-      winner,
-      homeCovered: covered(f.home),
-      awayCovered: covered(f.away),
-      summary: summaryOf(f, m, hl.source, al.source, covered(f.home), covered(f.away)),
-      card: m,
-    });
-    await savePlayerLines(tx, s.tournamentId, f.matchNo, matchLines(m));
+    const { hl, al, input } = await inputOf(tx, s, matchday, f, teams, rates, []);
+    await storeResult(tx, s, f, simulateMatch(input), hl, al, ready);
   }
+}
+
+/** A finished match, checked by the engine's own checks, stored with every player's line. */
+async function storeResult(
+  tx: Db,
+  s: Locked,
+  f: MatchFixture,
+  m: MatchResult,
+  hl: StoredLineup,
+  al: StoredLineup,
+  ready: Set<number>,
+) {
+  const problems = scorecardProblems(m);
+  if (problems.length) throw new Error(`match ${f.matchNo}: ${problems.join('; ')}`);
+  if (f.stage !== 'LEAGUE' && m.result.kind === 'NO_RESULT')
+    throw new Error(`playoff ${f.stage} has no winner`); // cannot happen: simulated matches finish
+  const covered = (id: number) => s.humans.has(id) && !ready.has(id);
+  await saveResult(tx, s.tournamentId, {
+    matchNo: f.matchNo,
+    seed: m.seed,
+    engineVersion: ENGINE_VERSION,
+    winner: m.result.kind === 'NO_RESULT' ? null : m.result.winner,
+    homeCovered: covered(f.home),
+    awayCovered: covered(f.away),
+    summary: summaryOf(f, m, hl.source, al.source, covered(f.home), covered(f.away)),
+    card: m,
+  });
+  await savePlayerLines(tx, s.tournamentId, f.matchNo, matchLines(m));
 }
 
 export function summaryOf(
@@ -674,11 +1092,13 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
       submitted: 0,
       ready: 0,
       me: null,
+      live: [],
     };
   const today = stage.step ? fixturesOn(fixtures, stage.matchday) : [];
   const playing = playingHumans(today, humans);
   const lineups = await matchdayLineups(db, tournamentId, stage.matchday);
   const ready = await readyFranchises(db, tournamentId, stage.matchday);
+  const tactical = await tacticalFranchises(db, tournamentId, stage.matchday);
   const mine = today.find((f) => f.home === franchise || f.away === franchise);
   const squad = (await squads(db, info.leagueId, stage.ratingsVersion)).get(franchise) ?? [];
   // What will be used if I submit nothing: my lineup for today, else my last one, else none yet.
@@ -723,7 +1143,14 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
       lineup,
       lineupSource: source,
       isReady: ready.has(franchise),
+      mode: ready.has(franchise) ? (tactical.has(franchise) ? 'TACTICAL' : 'QUICK') : null,
     },
+    live: (await liveMatches(db, tournamentId))
+      .filter((m) => m.status === 'LIVE')
+      .map((m) => {
+        const f = fixtures.find((x) => x.matchNo === m.matchNo) as MatchFixture;
+        return { matchNo: m.matchNo, home: f.home, away: f.away };
+      }),
   };
 }
 
@@ -734,14 +1161,19 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
 export async function advanceAtDeadline(d: MatchesDeps, seasonId: string): Promise<void> {
   const tournamentId = await tournamentOf(d.db, seasonId);
   const stage = tournamentId ? await stageOf(d.db, tournamentId) : null;
-  const wait = stage?.status === 'RUNNING' && stage.deadline ? stage.deadline - Date.now() : 0;
+  const lives = tournamentId ? await liveMatches(d.db, tournamentId) : [];
+  const deadlines = [
+    ...(stage?.status === 'RUNNING' && stage.deadline ? [stage.deadline] : []),
+    ...lives.flatMap((m) => (m.window ? [m.window.deadline] : [])),
+  ];
+  const wait = deadlines.length ? Math.min(...deadlines) - Date.now() : 0;
   if (wait > 0 && wait <= 5000) await new Promise((r) => setTimeout(r, wait + 20));
   await advance(d, seasonId);
 }
 
 /** The sweep: every running stage whose step is past its deadline, and every season left COMPLETE. */
 export async function advanceDueStages(d: MatchesDeps): Promise<number> {
-  const due = await dueStages(d.db);
+  const due = [...new Set([...(await dueStages(d.db)), ...(await dueLive(d.db))])];
   for (const id of due) await advance(d, id);
   for (const id of await completeSeasons(d.db)) await archiveCompleteSeason(d, id);
   return due.length;

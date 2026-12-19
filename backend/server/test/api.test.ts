@@ -418,6 +418,8 @@ describe('API documentation', () => {
       '/api/me/push-subscriptions',
       '/api/me/terms',
       '/api/seasons/{id}/lineup',
+      '/api/seasons/{id}/live/{matchNo}',
+      '/api/seasons/{id}/live/{matchNo}/call',
       '/api/seasons/{id}/matches',
       '/api/seasons/{id}/matches/pause',
       '/api/seasons/{id}/matches/resume',

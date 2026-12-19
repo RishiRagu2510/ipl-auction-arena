@@ -8,6 +8,7 @@ import {
   AcceptTermsRequest,
   AnalyticsConsentRequest,
   AnalyticsConsentResponse,
+  CallRequest,
   ChangePasswordRequest,
   ChatHistoryQuery,
   ChatHistoryResponse,
@@ -25,6 +26,7 @@ import {
   LegalDocResponse,
   Lineup,
   LineupResponse,
+  LiveView,
   MatchesView,
   MeResponse,
   MuteRequest,
@@ -36,6 +38,7 @@ import {
   PublicConfigResponse,
   PushSubscriptionRequest,
   PushUnsubscribeRequest,
+  ReadyRequest,
   ReportMessageRequest,
   RetentionSubmitRequest,
   RetentionSubmitResponse,
@@ -102,10 +105,12 @@ import { track } from '../services/analytics';
 import { withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
 import {
+  liveView,
   matchesView,
   pauseMatches,
   pressReady,
   startMatches,
+  submitCall,
   submitLineup,
 } from '../services/matches';
 import { retentionView, submitPicks } from '../services/retention';
@@ -131,8 +136,8 @@ export interface ApiDeps {
   admins: Set<string>;
   /** Jobs (the retention window's close, P2-02). */
   boss: PgBoss;
-  /** Development and browser tests only: shorter matchday steps (P4-03). */
-  matchTiming?: { lineupMs?: number; readyMs?: number } | undefined;
+  /** Development and browser tests only: shorter matchday steps (P4-03, P4-05). */
+  matchTiming?: { lineupMs?: number; readyMs?: number; callMs?: number } | undefined;
   googleEnabled: boolean;
   /** The web-push public key (P3-03), or null when push is off. */
   pushPublicKey: string | null;
@@ -883,13 +888,51 @@ export function apiRoutes(
       schema: {
         tags: ['matches'],
         summary:
-          'Owners playing today: ready in the ready check (otherwise the AI covers the side)',
+          'Owners playing today: ready in the ready check, to play over by over or simulate quickly (otherwise the AI covers the side)',
         params: SeasonParams,
+        body: ReadyRequest,
         response: { 204: Empty, ...errors },
       },
     },
     async (req, reply) => {
-      await pressReady(matches, req.params.id, await player(auth, db, req));
+      await pressReady(matches, req.params.id, await player(auth, db, req), req.body.mode);
+      return reply.status(204).send(null);
+    },
+  );
+  // The tactical match center (P4-05; docs/adr/0045).
+  const LiveParams = z.strictObject({ id: Uuid, matchNo: z.coerce.number().int().min(1).max(44) });
+  app.get(
+    '/seasons/:id/live/:matchNo',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Members: a match played over by over, as it stands; my call options if I play it',
+        params: LiveParams,
+        response: { 200: LiveView, ...errors },
+      },
+    },
+    async (req) => liveView(db, req.params.id, req.params.matchNo, await player(auth, db, req)),
+  );
+  app.put(
+    '/seasons/:id/live/:matchNo/call',
+    {
+      schema: {
+        tags: ['matches'],
+        summary:
+          "Tactical owners: this window's calls (batting intent, the bowler, the Impact swap); confirms the window",
+        params: LiveParams,
+        body: CallRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await submitCall(
+        matches,
+        req.params.id,
+        req.params.matchNo,
+        await player(auth, db, req),
+        req.body,
+      );
       return reply.status(204).send(null);
     },
   );

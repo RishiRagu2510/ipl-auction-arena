@@ -10,6 +10,7 @@ export type { SqlClient } from './sql';
 export type {
   FixtureStage,
   LineupSource,
+  LiveMatch,
   MatchFixture,
   NewResult,
   Stage,
@@ -21,8 +22,10 @@ export type {
 export {
   addPlayoffFixture,
   allFixtures,
+  dueLive,
   dueStages,
   lastOwnerLineup,
+  liveMatches,
   markReady,
   matchCard,
   matchdayLineups,
@@ -30,11 +33,13 @@ export {
   readyFranchises,
   resultSummaries,
   saveLineup,
+  saveLive,
   savePlayerLines,
   saveResult,
   setSeeds,
   setStage,
   stageOf,
   startStage,
+  tacticalFranchises,
   tournamentOf,
 } from './stage';

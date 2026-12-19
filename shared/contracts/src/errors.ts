@@ -38,6 +38,11 @@ export const ERROR_CODES = [
   'MATCHES_ALREADY_STARTED',
   'MATCHES_NOT_RUNNING',
   'MATCHES_NOT_PAUSED',
+  // The tactical match center (P4-05).
+  /** The call window being answered has closed. */
+  'CALL_CLOSED',
+  /** The call is not allowed (not your side's call, or the laws refuse it). */
+  'CALL_REFUSED',
   // Live auction
   'STALE_BID',
   'NOT_NEXT_INCREMENT',

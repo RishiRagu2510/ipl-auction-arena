@@ -6,20 +6,24 @@ export type { PlayerLine } from './lines';
 export { matchLines } from './lines';
 export type {
   BallEvent,
+  BattingIntent,
   BattingLine,
   BowlingLine,
   DeliveryKind,
   ImpactPlan,
   ImpactSwap,
   InningsResult,
+  IntentModel,
   MatchInput,
   MatchResult,
+  MatchSnapshot,
+  OverCall,
   Player,
   Result,
   SuperOverResult,
   TeamSheet,
 } from './match';
-export { simulateMatch } from './match';
+export { INTENT_CALLS, simulateMatch, simulateUntil } from './match';
 export type { RatingModel } from './model';
 export { APPROVED_MODEL, adjustedWeight, NEUTRAL_MODEL } from './model';
 export type { SeededRandom } from './random';
