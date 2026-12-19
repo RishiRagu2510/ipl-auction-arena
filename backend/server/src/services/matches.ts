@@ -24,6 +24,7 @@ import type {
 } from '@arena/contracts';
 import {
   type Award,
+  addMatchStats,
   archiveSeason,
   auctionSettings,
   completeSeasons,
@@ -39,6 +40,7 @@ import {
   type LineupPlayer,
   lineupBowlers,
   lineupErrors,
+  matchStats,
   mostSixes,
   mvp,
   mvpTenths,
@@ -1081,7 +1083,7 @@ async function storeResult(
   if (f.stage !== 'LEAGUE' && m.result.kind === 'NO_RESULT')
     throw new Error(`playoff ${f.stage} has no winner`); // cannot happen: simulated matches finish
   const covered = (id: number) => s.humans.has(id) && !ready.has(id);
-  await saveResult(tx, s.tournamentId, {
+  const saved = await saveResult(tx, s.tournamentId, {
     matchNo: f.matchNo,
     seed: m.seed,
     engineVersion: ENGINE_VERSION,
@@ -1091,7 +1093,22 @@ async function storeResult(
     summary: summaryOf(f, m, hl.source, al.source, covered(f.home), covered(f.away)),
     card: m,
   });
-  await savePlayerLines(tx, s.tournamentId, f.matchNo, matchLines(m));
+  if (!saved) return;
+  const lines = matchLines(m);
+  await savePlayerLines(tx, s.tournamentId, f.matchNo, lines);
+  // The Arena record (P5-01): every player who appeared (the XI, and an Impact substitute who came
+  // on) has played the match; his line gives the rest. Super Overs are not in the lines.
+  const byId = new Map(lines.map((l) => [l.playerId, l]));
+  const stats = [
+    [f.home, hl],
+    [f.away, al],
+  ].flatMap(([franchiseId, l]) => {
+    const fid = franchiseId as number;
+    const swap = m.impact.find((x) => x.franchiseId === fid);
+    const appeared = [...(l as StoredLineup).battingOrder, ...(swap ? [swap.in] : [])];
+    return appeared.map((id) => matchStats(id, fid, byId.get(id)));
+  });
+  await addMatchStats(tx, s.info.leagueId, s.info.seasonId, stats);
 }
 
 export function summaryOf(

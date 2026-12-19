@@ -156,7 +156,10 @@ export async function archiveSeason(
   awards: Award[],
 ): Promise<boolean> {
   const { rows } = await db.query(
-    `UPDATE league.seasons SET status = 'ARCHIVED' WHERE id = $1 AND status = 'COMPLETE' RETURNING id`,
+    // statsAsOf (README "Frozen per season", P5-01): the season's Arena record is fixed from here.
+    `UPDATE league.seasons SET status = 'ARCHIVED',
+            ruleset = ruleset || jsonb_build_object('statsAsOf', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+      WHERE id = $1 AND status = 'COMPLETE' RETURNING id`,
     [seasonId],
   );
   if (!rows.length) return false;

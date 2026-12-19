@@ -20,6 +20,8 @@ export interface PlayerLine {
   wickets: number;
   /** Dot balls bowled: fair balls with nothing off the bat (byes and leg byes are not his). */
   dots: number;
+  /** Maidens (P5-01): complete overs (6 fair balls) in which he conceded nothing. */
+  maidens: number;
 }
 
 export function matchLines(m: MatchResult): PlayerLine[] {
@@ -40,6 +42,7 @@ export function matchLines(m: MatchResult): PlayerLine[] {
         runsConceded: 0,
         wickets: 0,
         dots: 0,
+        maidens: 0,
       };
       lines.set(playerId, l);
     }
@@ -68,6 +71,20 @@ export function matchLines(m: MatchResult): PlayerLine[] {
     if (e.kind === 'LEGAL' && e.batRuns === 0) {
       const l = lines.get(e.bowler);
       if (l) l.dots++;
+    }
+  // Maidens: a full over with nothing conceded (off the bat, wides, no balls; byes do not count).
+  const overs = new Map<string, { bowler: number; fair: number; conceded: number }>();
+  for (const e of m.events) {
+    const k = `${e.innings}:${e.over}`;
+    const o = overs.get(k) ?? { bowler: e.bowler, fair: 0, conceded: 0 };
+    if (e.kind === 'LEGAL') o.fair++;
+    o.conceded += e.batRuns + e.extras.wides + e.extras.noballs;
+    overs.set(k, o);
+  }
+  for (const o of overs.values())
+    if (o.fair === 6 && o.conceded === 0) {
+      const l = lines.get(o.bowler);
+      if (l) l.maidens++;
     }
   return [...lines.values()].sort((a, b) => a.playerId - b.playerId);
 }

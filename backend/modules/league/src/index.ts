@@ -99,3 +99,4 @@ export {
 } from './sessions';
 export { leagueSettings, updateLeagueSettings } from './settings';
 export type { SqlClient } from './sql';
+export { addMatchStats, playerSeasons, seasonStats } from './stats';

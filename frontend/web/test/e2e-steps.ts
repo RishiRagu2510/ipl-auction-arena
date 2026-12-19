@@ -84,8 +84,11 @@ export async function joinLeague(page: Page, roomCode: string, password: string,
 export async function signInOrUp(page: Page, email: string, name: string) {
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(email);
+  // Count the codes this address already has (the code log outlives runs), and wait for a new one:
+  // an old code from an earlier run is wrong by now.
+  const sent = codesSent(email);
   await page.getByRole('button', { name: 'Email me a code' }).click();
-  await page.getByLabel('6-digit code').fill(await codeFor(email));
+  await page.getByLabel('6-digit code').fill(await codeFor(email, sent));
   await page.getByRole('button', { name: 'Sign in' }).click();
   // A new account lands on Welcome (after passing through /home); a known one on My leagues.
   const welcome = page.getByRole('heading', { name: 'Welcome' });

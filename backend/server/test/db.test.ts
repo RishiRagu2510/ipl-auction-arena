@@ -80,6 +80,7 @@ describe('migrations', () => {
       'league/0006_settings.sql',
       'league/0007_sessions.sql',
       'league/0008_awards.sql',
+      'league/0009_stats.sql',
       'auction/0001_auction.sql',
       'auction/0002_lots_and_bids.sql',
       'auction/0003_accelerated_round.sql',

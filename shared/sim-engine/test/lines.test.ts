@@ -26,6 +26,17 @@ describe('matchLines', () => {
           );
         }
         expect(new Set(lines.map((l) => l.playerId)).size).toBe(lines.length);
+        // Maidens: every 6-ball over in which the bowler conceded nothing.
+        let maidens = 0;
+        for (const o of new Set(m.events.map((e) => `${e.innings}:${e.over}`))) {
+          const balls = m.events.filter((e) => `${e.innings}:${e.over}` === o);
+          if (
+            balls.filter((e) => e.kind === 'LEGAL').length === 6 &&
+            balls.every((e) => e.batRuns + e.extras.wides + e.extras.noballs === 0)
+          )
+            maidens++;
+        }
+        expect(lines.reduce((t, l) => t + l.maidens, 0)).toBe(maidens);
         expect(lines.reduce((t, l) => t + l.dots, 0)).toBe(
           m.events.filter((e) => e.kind === 'LEGAL' && e.batRuns === 0).length,
         );

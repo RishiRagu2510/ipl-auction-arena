@@ -1,0 +1,161 @@
+// The Arena record in the database (ROADMAP P5-01; docs/adr/0049): one row per player per season,
+// added to after every match and fixed once the season is archived (README "Frozen per season").
+import { addStats, type PlayerStats } from '@arena/rules';
+import type { SqlClient } from './sql';
+
+type Row = {
+  player_id: string;
+  franchise_id: number;
+  matches: number;
+  bat_innings: number;
+  not_outs: number;
+  runs: number;
+  balls_faced: number;
+  highest_score: number;
+  highest_not_out: boolean;
+  fours: number;
+  sixes: number;
+  fifties: number;
+  hundreds: number;
+  bowl_innings: number;
+  balls_bowled: number;
+  runs_conceded: number;
+  wickets: number;
+  maidens: number;
+  best_wickets: number;
+  best_runs: number;
+  four_wickets: number;
+  five_wickets: number;
+  mvp_points: number;
+};
+const COLUMNS =
+  'player_id, franchise_id, matches, bat_innings, not_outs, runs, balls_faced, highest_score, highest_not_out, fours, sixes, fifties, hundreds, bowl_innings, balls_bowled, runs_conceded, wickets, maidens, best_wickets, best_runs, four_wickets, five_wickets, mvp_points';
+
+const statsOf = (r: Row): PlayerStats => ({
+  playerId: Number(r.player_id),
+  franchiseId: r.franchise_id,
+  matches: r.matches,
+  batInnings: r.bat_innings,
+  notOuts: r.not_outs,
+  runs: r.runs,
+  ballsFaced: r.balls_faced,
+  highestScore: r.highest_score,
+  highestNotOut: r.highest_not_out,
+  fours: r.fours,
+  sixes: r.sixes,
+  fifties: r.fifties,
+  hundreds: r.hundreds,
+  bowlInnings: r.bowl_innings,
+  ballsBowled: r.balls_bowled,
+  runsConceded: r.runs_conceded,
+  wickets: r.wickets,
+  maidens: r.maidens,
+  bestWickets: r.best_wickets,
+  bestRuns: r.best_runs,
+  fourWickets: r.four_wickets,
+  fiveWickets: r.five_wickets,
+  mvpTenths: r.mvp_points,
+});
+
+/**
+ * Adds one match's figures to the season's rows (inside the transaction that stores the match).
+ * Refused once the season is complete or archived: a past season's record never changes.
+ */
+export async function addMatchStats(
+  db: SqlClient,
+  leagueId: string,
+  seasonId: string,
+  stats: PlayerStats[],
+): Promise<void> {
+  const status = (
+    await db.query<{ status: string }>(
+      'SELECT status FROM league.seasons WHERE id = $1 AND league_id = $2',
+      [seasonId, leagueId],
+    )
+  ).rows[0]?.status;
+  if (status !== 'LEAGUE_STAGE' && status !== 'PLAYOFFS')
+    throw new Error(`season ${seasonId} is ${status ?? 'missing'}: its stats are fixed`);
+  if (!stats.length) return;
+  const { rows } = await db.query<Row>(
+    `SELECT ${COLUMNS} FROM league.league_player_season_stats
+      WHERE season_id = $1 AND player_id = ANY($2::bigint[]) FOR UPDATE`,
+    [seasonId, stats.map((s) => s.playerId)],
+  );
+  const had = new Map(rows.map((r) => [Number(r.player_id), statsOf(r)]));
+  const all = stats.map((add) => {
+    const before = had.get(add.playerId);
+    return before ? addStats(before, add) : add;
+  });
+  // One statement for the whole match (about 23 players).
+  const col = <K extends keyof PlayerStats>(k: K) => all.map((x) => x[k]);
+  await db.query(
+    `INSERT INTO league.league_player_season_stats (league_id, season_id, ${COLUMNS})
+     SELECT $1, $2, x.*
+       FROM unnest($3::bigint[], $4::smallint[], $5::smallint[], $6::smallint[], $7::smallint[],
+                   $8::int[], $9::int[], $10::smallint[], $11::boolean[], $12::smallint[], $13::smallint[],
+                   $14::smallint[], $15::smallint[], $16::smallint[], $17::int[], $18::int[], $19::smallint[],
+                   $20::smallint[], $21::smallint[], $22::smallint[], $23::smallint[], $24::smallint[], $25::int[]) AS x
+     ON CONFLICT (season_id, player_id) DO UPDATE SET
+       franchise_id = EXCLUDED.franchise_id, matches = EXCLUDED.matches, bat_innings = EXCLUDED.bat_innings,
+       not_outs = EXCLUDED.not_outs, runs = EXCLUDED.runs, balls_faced = EXCLUDED.balls_faced,
+       highest_score = EXCLUDED.highest_score, highest_not_out = EXCLUDED.highest_not_out,
+       fours = EXCLUDED.fours, sixes = EXCLUDED.sixes, fifties = EXCLUDED.fifties, hundreds = EXCLUDED.hundreds,
+       bowl_innings = EXCLUDED.bowl_innings, balls_bowled = EXCLUDED.balls_bowled,
+       runs_conceded = EXCLUDED.runs_conceded, wickets = EXCLUDED.wickets, maidens = EXCLUDED.maidens,
+       best_wickets = EXCLUDED.best_wickets, best_runs = EXCLUDED.best_runs,
+       four_wickets = EXCLUDED.four_wickets, five_wickets = EXCLUDED.five_wickets, mvp_points = EXCLUDED.mvp_points`,
+    [
+      leagueId,
+      seasonId,
+      col('playerId'),
+      col('franchiseId'),
+      col('matches'),
+      col('batInnings'),
+      col('notOuts'),
+      col('runs'),
+      col('ballsFaced'),
+      col('highestScore'),
+      col('highestNotOut'),
+      col('fours'),
+      col('sixes'),
+      col('fifties'),
+      col('hundreds'),
+      col('bowlInnings'),
+      col('ballsBowled'),
+      col('runsConceded'),
+      col('wickets'),
+      col('maidens'),
+      col('bestWickets'),
+      col('bestRuns'),
+      col('fourWickets'),
+      col('fiveWickets'),
+      col('mvpTenths'),
+    ],
+  );
+}
+
+/** A season's records, by player. */
+export async function seasonStats(db: SqlClient, seasonId: string): Promise<PlayerStats[]> {
+  const { rows } = await db.query<Row>(
+    `SELECT ${COLUMNS} FROM league.league_player_season_stats WHERE season_id = $1 ORDER BY player_id`,
+    [seasonId],
+  );
+  return rows.map(statsOf);
+}
+
+/** A player's record in this league, season by season (oldest first). */
+export async function playerSeasons(
+  db: SqlClient,
+  leagueId: string,
+  playerId: number,
+): Promise<Array<{ seasonNo: number; seasonId: string; stats: PlayerStats }>> {
+  const { rows } = await db.query<Row & { season_no: number; season_id: string }>(
+    `SELECT s.season_no, st.season_id, ${COLUMNS.split(', ')
+      .map((c) => `st.${c}`)
+      .join(', ')}
+       FROM league.league_player_season_stats st JOIN league.seasons s ON s.id = st.season_id
+      WHERE st.league_id = $1 AND st.player_id = $2 ORDER BY s.season_no`,
+    [leagueId, playerId],
+  );
+  return rows.map((r) => ({ seasonNo: r.season_no, seasonId: r.season_id, stats: statsOf(r) }));
+}

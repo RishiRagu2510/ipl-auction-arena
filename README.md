@@ -214,7 +214,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 
 **How it stays fast.** Averages, strike rates and economy are worked out in the app from stored counts, with a dash when the divisor is zero. When a lot opens, the server sends a small stats summary (about 2 KB) inside the `lot.opened` event, and the client preloads the summary of the next 3 lots, so the panel never delays a bid. Every owner sees identical numbers during a lot.
 
-**Frozen per season.** Stats update after each match and are fixed at the season rollover. A season stores `stats_as_of` in its ruleset, and a past season's auction history never changes.
+**Frozen per season.** Stats update after each match and are fixed at the season rollover. Built in P5-01 (docs/adr/0049): written in the transaction that stores each match; `statsAsOf` set when the season is archived; no fielding figures (owner decision, 19 December 2026: the simulator names no fielders). A season stores `stats_as_of` in its ruleset, and a past season's auction history never changes.
 
 ### Ratings after each season
 
