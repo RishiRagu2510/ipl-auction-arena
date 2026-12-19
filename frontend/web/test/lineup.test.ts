@@ -72,6 +72,7 @@ describe('result lines', () => {
   const m: MatchSummary = {
     matchNo: 1,
     matchday: 1,
+    stage: 'LEAGUE',
     table: 'A',
     home: 1,
     away: 2,

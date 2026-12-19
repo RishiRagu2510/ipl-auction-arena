@@ -9,7 +9,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
-import { check, type Draft, draftOf, move, place, resultLine, sideNotes } from './lineup';
+import {
+  check,
+  type Draft,
+  draftOf,
+  move,
+  place,
+  resultLine,
+  STAGE_WORDS,
+  sideNotes,
+} from './lineup';
 
 const clock = (ms: number) => {
   const s = Math.ceil(Math.max(0, ms) / 1000);
@@ -71,9 +80,9 @@ export function MatchesCard({
         {v.status === 'NOT_STARTED' ? (
           <div className="flex flex-col gap-3 text-sm">
             <p className="text-ink-muted">
-              {v.matchdays} matchdays. Each one: lineups ({clock(180_000)}), a ready check, then the
-              matches. Owners who are away get their last lineup or the AI's, and the AI plays for
-              them.
+              {v.leagueMatchdays} league matchdays, then 3 playoff matchdays. Each one: lineups (
+              {clock(180_000)}), a ready check, then the matches. Owners who are away get their last
+              lineup or the AI's, and the AI plays for them.
             </p>
             {isCreator ? (
               <Button
@@ -90,12 +99,13 @@ export function MatchesCard({
           </div>
         ) : v.status === 'DONE' ? (
           <p className="text-sm text-ink-muted" data-testid="matches-done">
-            The league stage is complete. The table and the playoffs come next.
+            Every match of the season has been played. The table and the champion are below.
           </p>
         ) : (
           <div className="flex flex-col gap-3 text-sm">
             <p data-testid="matches-step">
-              Matchday {v.matchday} of {v.matchdays} ·{' '}
+              Matchday {v.matchday} of {v.matchdays}
+              {v.matchday > v.leagueMatchdays ? ' (playoffs)' : ''} ·{' '}
               {v.status === 'PAUSED'
                 ? 'Paused'
                 : v.step === 'LINEUPS'
@@ -119,7 +129,11 @@ export function MatchesCard({
             {me?.fixture ? (
               <>
                 <p className="font-semibold">
-                  You play {name(me.fixture.opponent)} ({me.fixture.home ? 'home' : 'away'}).
+                  You play {name(me.fixture.opponent)}
+                  {me.fixture.stage === 'LEAGUE'
+                    ? ` (${me.fixture.home ? 'home' : 'away'})`
+                    : ` in the ${STAGE_WORDS[me.fixture.stage]}`}
+                  .
                 </p>
                 {v.step === 'LINEUPS' ? (
                   <LineupEditor key={`${v.matchday}`} v={v} seasonId={seasonId} live={live} />
@@ -150,7 +164,10 @@ export function MatchesCard({
           <div className="mt-4 flex flex-col gap-3" data-testid="results">
             {days.map((day) => (
               <div key={day}>
-                <h3 className="mb-1 text-sm font-semibold">Matchday {day}</h3>
+                <h3 className="mb-1 text-sm font-semibold">
+                  Matchday {day}
+                  {day > v.leagueMatchdays ? ' · playoffs' : ''}
+                </h3>
                 <ul className="flex flex-col gap-1 text-sm">
                   {v.results
                     .filter((r) => r.matchday === day)
@@ -161,7 +178,9 @@ export function MatchesCard({
                       ];
                       return (
                         <li key={r.matchNo} className="rounded-lg bg-night-800 px-3 py-2">
-                          <span className="mr-2 text-xs text-ink-faint">Table {r.table}</span>
+                          <span className="mr-2 text-xs text-ink-faint">
+                            {r.table ? `Table ${r.table}` : STAGE_WORDS[r.stage]}
+                          </span>
                           {resultLine(r, name)}
                           {notes.length ? (
                             <span className="ml-2 text-xs text-ink-faint">

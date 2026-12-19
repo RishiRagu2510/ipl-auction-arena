@@ -43,6 +43,7 @@ import {
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   SeasonHistoryResponse,
+  SeasonTable,
   SeatResponse,
   SessionsResponse,
   SessionView,
@@ -109,6 +110,7 @@ import {
 } from '../services/matches';
 import { retentionView, submitPicks } from '../services/retention';
 import { endSeasonEarly, nextSeason } from '../services/seasons';
+import { seasonTable } from '../services/table';
 import { ensureSeasonFixtures } from '../services/tournament';
 import type { ValkeyClient } from '../valkey/client';
 import type { RoomEvents } from '../ws/room-events';
@@ -809,6 +811,19 @@ export function apiRoutes(
       },
     },
     async (req) => matchesView(db, req.params.id, await player(auth, db, req)),
+  );
+  app.get(
+    '/seasons/:id/table',
+    {
+      schema: {
+        tags: ['matches'],
+        summary:
+          'Members: Table A and B, the playoff bracket, champion, Orange and Purple Caps (P4-04)',
+        params: SeasonParams,
+        response: { 200: SeasonTable, ...errors },
+      },
+    },
+    async (req) => seasonTable(db, req.params.id, await player(auth, db, req)),
   );
   app.post(
     '/seasons/:id/matches/start',

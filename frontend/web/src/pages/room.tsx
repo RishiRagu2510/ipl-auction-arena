@@ -15,6 +15,7 @@ import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
 import { MatchesCard } from '../season/matches';
 import { SeasonCard } from '../season/rollover';
+import { TableCard } from '../season/table';
 import { Loading, Title } from '../shell';
 
 const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
@@ -178,6 +179,7 @@ export function RoomPage() {
             break;
           case 'season.phase':
             say(`The season moved to: ${PHASE_WORDS[e.payload.phase] ?? e.payload.phase}.`);
+            void qc.invalidateQueries({ queryKey: ['table'] });
             void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
             break;
@@ -214,6 +216,7 @@ export function RoomPage() {
           case 'matches.played':
             say(`Matchday ${e.payload.matchday} has been played.`);
             void qc.invalidateQueries({ queryKey: ['matches'] });
+            void qc.invalidateQueries({ queryKey: ['table'] });
             break;
           case 'season.held':
             say('Some squads are still short. The season waits for the reserve list.');
@@ -357,7 +360,7 @@ export function RoomPage() {
                 <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
               </Card>
             ) : null}
-            {view.phase === 'LEAGUE_STAGE' && l?.seasonId ? (
+            {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE'].includes(view.phase) && l?.seasonId ? (
               <MatchesCard
                 seasonId={l.seasonId}
                 seasonNo={view.seasonNo}
@@ -365,6 +368,10 @@ export function RoomPage() {
                 live={live}
                 isBot={(id) => view.franchises.find((f) => f.franchiseId === id)?.isBot ?? true}
               />
+            ) : null}
+            {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE', 'ARCHIVED'].includes(view.phase) &&
+            l?.seasonId ? (
+              <TableCard seasonId={l.seasonId} />
             ) : null}
             <SeasonCard
               leagueId={leagueId}

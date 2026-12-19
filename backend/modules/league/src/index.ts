@@ -74,7 +74,15 @@ export {
   touchMember,
 } from './room';
 export type { AuctionSettings, SeasonInfo } from './seasons';
-export { auctionSettings, seasonInfo, startSeasonAuction } from './seasons';
+export {
+  archiveSeason,
+  auctionSettings,
+  completeSeasons,
+  moveSeason,
+  seasonInfo,
+  seasonPlaces,
+  startSeasonAuction,
+} from './seasons';
 export type { DueReminder, ReminderKind, Session } from './sessions';
 export {
   cancelSession,

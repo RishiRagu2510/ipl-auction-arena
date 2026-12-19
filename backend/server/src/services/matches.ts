@@ -7,41 +7,59 @@
 //     for that match (P4-05 later uses it to choose tactical play);
 //   - a missed lineup is the owner's last submitted lineup of the season if still valid, else the AI's;
 //   - captain and keeper are labels; any XI player may keep.
+// P4-04 (owner decisions, 19 December 2026): the league stage is followed by 3 playoff matchdays
+// (Qualifier 1 and the Eliminator, Qualifier 2, the Final) run the same way; after the Final the
+// season is COMPLETE and a job archives it at once with the champion and runner-up.
 // A step ends at its deadline (a job, plus a once-a-minute sweep so nothing can stall it), or as
 // soon as every human owner playing that matchday has submitted or is ready. A matchday with no
 // human owner playing goes straight to its matches, so the season never waits for nobody.
-import { createHash } from 'node:crypto';
 import { baseRates, playersById, ratingsVersion, roleRatings } from '@arena/catalog';
 import type { ErrorCode, Lineup, MatchesView, MatchSummary } from '@arena/contracts';
 import {
+  archiveSeason,
+  completeSeasons,
   currentSquads,
   humanOwners,
   memberFranchise,
+  moveSeason,
   type SeasonInfo,
   seasonInfo,
 } from '@arena/league';
-import { aiLineup, type LineupPlayer, lineupBowlers, lineupErrors } from '@arena/rules';
+import {
+  aiLineup,
+  type LineupPlayer,
+  lineupBowlers,
+  lineupErrors,
+  nextPlayoffs,
+  type PlayoffSeeds,
+  playoffSeeds,
+} from '@arena/rules';
 import {
   type BaseRates,
   ENGINE_VERSION,
   type MatchResult,
+  matchLines,
   scorecardProblems,
   simulateMatch,
   type TeamSheet,
 } from '@arena/sim-engine';
 import {
+  addPlayoffFixture,
+  allFixtures,
   dueStages,
+  type FixtureStage,
   lastOwnerLineup,
+  type MatchFixture,
   markReady,
   matchdayLineups,
   readyFranchises,
   resultSummaries,
   type Stage,
-  type StoredFixture,
   type StoredLineup,
   saveLineup,
+  savePlayerLines,
   saveResult,
-  seasonFixtures,
+  setSeeds,
   setStage,
   stageOf,
   startStage,
@@ -52,6 +70,7 @@ import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import { enqueue } from '../jobs/queues';
 import type { RoomEvents } from '../ws/room-events';
+import { hashSeed, leagueTables } from './table';
 import { ensureSeasonFixtures } from './tournament';
 
 /** README "Live sessions": lineups 3 minutes, ready check 45 seconds. */
@@ -76,14 +95,18 @@ interface StepPayload {
 }
 type Event =
   | { type: 'matches.step'; payload: StepPayload }
+  | {
+      type: 'season.phase';
+      payload: { seasonNo: number; phase: 'PLAYOFFS' | 'COMPLETE' | 'ARCHIVED' };
+    }
   | { type: 'matches.played'; payload: { seasonNo: number; matchday: number } };
 
 /** A match's seed: fixed by the season and match number, different for every match. */
 export const matchSeed = (seasonId: string, matchNo: number) =>
-  Number.parseInt(
-    createHash('sha256').update(`${seasonId}:match:${matchNo}`).digest('hex').slice(0, 8),
-    16,
-  );
+  hashSeed(`${seasonId}:match:${matchNo}`);
+
+/** The 3 playoff matchdays after the league stage (owner decision, 19 December 2026). */
+export const PLAYOFF_MATCHDAYS = 3;
 
 /** Every franchise's squad with its ratings (league ratings come in phase 5: role values now). */
 async function squads(db: Db, leagueId: string, version: string): Promise<Map<number, Player[]>> {
@@ -117,11 +140,14 @@ async function squads(db: Db, leagueId: string, version: string): Promise<Map<nu
   return out;
 }
 
-const fixturesOn = (fixtures: StoredFixture[], matchday: number) =>
+const leagueDays = (fixtures: MatchFixture[]) =>
+  Math.max(0, ...fixtures.filter((f) => f.stage === 'LEAGUE').map((f) => f.matchday));
+
+const fixturesOn = (fixtures: MatchFixture[], matchday: number) =>
   fixtures.filter((f) => f.matchday === matchday);
 
 /** Human owners with a match on this matchday. */
-const playingHumans = (today: StoredFixture[], humans: Map<number, string>) =>
+const playingHumans = (today: MatchFixture[], humans: Map<number, string>) =>
   new Set(today.flatMap((f) => [f.home, f.away]).filter((id) => humans.has(id)));
 
 const asLineup = (l: StoredLineup): Lineup => ({
@@ -135,8 +161,9 @@ interface Locked {
   info: SeasonInfo;
   tournamentId: string;
   stage: Stage;
-  fixtures: StoredFixture[];
-  matchdays: number;
+  fixtures: MatchFixture[];
+  /** The league stage's last matchday; the playoffs follow on the next 3. */
+  leagueMatchdays: number;
   humans: Map<number, string>;
 }
 
@@ -148,14 +175,13 @@ async function lockStage(tx: Db, seasonId: string): Promise<Locked | null> {
   if (!tournamentId) return null;
   const stage = await stageOf(tx, tournamentId);
   if (!stage) return null;
-  const f = await seasonFixtures(tx, seasonId);
-  const fixtures = f?.fixtures ?? [];
+  const fixtures = await allFixtures(tx, tournamentId);
   return {
     info,
     tournamentId,
     stage,
     fixtures,
-    matchdays: Math.max(0, ...fixtures.map((x) => x.matchday)),
+    leagueMatchdays: leagueDays(fixtures),
     humans: await humanOwners(tx, info.leagueId),
   };
 }
@@ -177,6 +203,7 @@ const stepEvent = (
 async function publish(d: MatchesDeps, leagueId: string, events: Event[]) {
   for (const e of events)
     if (e.type === 'matches.step') await d.events.publish(leagueId, e.type, e.payload);
+    else if (e.type === 'season.phase') await d.events.publish(leagueId, e.type, e.payload);
     else await d.events.publish(leagueId, e.type, e.payload);
 }
 
@@ -339,7 +366,7 @@ export async function advance(d: MatchesDeps, seasonId: string): Promise<void> {
     const s = await lockStage(tx, seasonId);
     if (s?.stage.status !== 'RUNNING') return null;
     const events: Event[] = [];
-    if (s.info.status !== 'LEAGUE_STAGE') {
+    if (s.info.status !== 'LEAGUE_STAGE' && s.info.status !== 'PLAYOFFS') {
       // The season moved on without its matches (the creator ended it early): stop here.
       await setStage(tx, s.tournamentId, {
         status: 'DONE',
@@ -380,15 +407,15 @@ export async function advance(d: MatchesDeps, seasonId: string): Promise<void> {
           type: 'matches.played',
           payload: { seasonNo: s.info.seasonNo, matchday: stage.matchday },
         });
-        stage =
-          stage.matchday >= s.matchdays
-            ? { ...stage, status: 'DONE', step: null, deadline: null }
-            : {
-                ...stage,
-                matchday: stage.matchday + 1,
-                step: 'LINEUPS',
-                deadline: now + stage.lineupMs,
-              };
+        const over = await afterMatchday(d, tx, s, stage.matchday, events);
+        stage = over
+          ? { ...stage, status: 'DONE', step: null, deadline: null }
+          : {
+              ...stage,
+              matchday: stage.matchday + 1,
+              step: 'LINEUPS',
+              deadline: now + stage.lineupMs,
+            };
       }
       events.push(stepEvent(s, stage));
     }
@@ -401,12 +428,112 @@ export async function advance(d: MatchesDeps, seasonId: string): Promise<void> {
   if (out) await publish(d, out.leagueId, out.events);
 }
 
+/**
+ * After a matchday (README "Playoffs"; P4-04): the end of the league stage seeds the playoffs and
+ * adds Qualifier 1 and the Eliminator; then Qualifier 2; then the Final; after the Final the season
+ * is COMPLETE and a job archives it. True when the season's matches are over.
+ */
+async function afterMatchday(
+  d: MatchesDeps,
+  tx: Db,
+  s: Locked,
+  matchday: number,
+  events: Event[],
+): Promise<boolean> {
+  const L = s.leagueMatchdays;
+  if (matchday < L) return false;
+  const leagueCount = s.fixtures.filter((f) => f.stage === 'LEAGUE').length;
+  const summaries = await resultSummaries<MatchSummary>(tx, s.tournamentId);
+  const winnerOf = (stage: FixtureStage) => {
+    const w = summaries.find((m) => m.stage === stage)?.winner;
+    if (w === undefined || w === null) throw new Error(`${stage} has no winner`);
+    return w;
+  };
+  const add = async (stage: FixtureStage, n: number, [home, away]: [number, number]) => {
+    const f: MatchFixture = {
+      matchNo: leagueCount + n,
+      matchday: L + (n === 1 ? 1 : n - 1),
+      stage,
+      table: null,
+      home,
+      away,
+      status: 'SCHEDULED',
+    };
+    await addPlayoffFixture(tx, s.tournamentId, f);
+    s.fixtures.push(f);
+  };
+  const phase = (p: 'PLAYOFFS' | 'COMPLETE') =>
+    events.push({ type: 'season.phase', payload: { seasonNo: s.info.seasonNo, phase: p } });
+  if (matchday === L) {
+    const tables = leagueTables(s.info.seasonId, s.fixtures, summaries);
+    const seeds = playoffSeeds(tables.A, tables.B, hashSeed(`${s.info.seasonId}:seeds`));
+    await setSeeds(tx, s.tournamentId, seeds);
+    s.stage.seeds = seeds;
+    const first = nextPlayoffs(seeds, {}) as {
+      qualifier1: [number, number];
+      eliminator: [number, number];
+    };
+    await add('Q1', 1, first.qualifier1);
+    await add('ELIM', 2, first.eliminator);
+    await moveSeason(tx, s.info.seasonId, 'LEAGUE_STAGE', 'PLAYOFFS');
+    phase('PLAYOFFS');
+    return false;
+  }
+  const seeds = s.stage.seeds as PlayoffSeeds;
+  if (matchday === L + 1) {
+    const next = nextPlayoffs(seeds, { qualifier1: winnerOf('Q1'), eliminator: winnerOf('ELIM') });
+    await add('Q2', 3, (next as { qualifier2: [number, number] }).qualifier2);
+    return false;
+  }
+  if (matchday === L + 2) {
+    const next = nextPlayoffs(seeds, {
+      qualifier1: winnerOf('Q1'),
+      eliminator: winnerOf('ELIM'),
+      qualifier2: winnerOf('Q2'),
+    });
+    await add('FINAL', 4, (next as { final: [number, number] }).final);
+    return false;
+  }
+  await moveSeason(tx, s.info.seasonId, 'PLAYOFFS', 'COMPLETE');
+  await enqueue(
+    d.boss,
+    tx,
+    'season.archive',
+    { seasonId: s.info.seasonId },
+    { singletonKey: s.info.seasonId },
+  );
+  phase('COMPLETE');
+  return true;
+}
+
+/** COMPLETE to ARCHIVED with the champion and runner-up (a job; the sweep catches a lost one). */
+export async function archiveCompleteSeason(d: MatchesDeps, seasonId: string): Promise<boolean> {
+  const done = await d.db.transaction(async (tx) => {
+    const info = await seasonInfo(tx, seasonId, true);
+    if (info?.status !== 'COMPLETE') return null;
+    const tournamentId = await tournamentOf(tx, seasonId);
+    const final = tournamentId
+      ? (await resultSummaries<MatchSummary>(tx, tournamentId)).find((m) => m.stage === 'FINAL')
+      : undefined;
+    if (!final || final.winner === null) throw new Error(`season ${seasonId} has no final result`);
+    const runnerUp = final.winner === final.home ? final.away : final.home;
+    if (!(await archiveSeason(tx, seasonId, final.winner, runnerUp))) return null;
+    return info;
+  });
+  if (!done) return false;
+  await d.events.publish(done.leagueId, 'season.phase', {
+    seasonNo: done.seasonNo,
+    phase: 'ARCHIVED',
+  });
+  return true;
+}
+
 /** The lineup step closes: owners without one get their last valid lineup, else the AI's; bots the AI's. */
 async function lockLineups(
   tx: Db,
   s: Locked,
   matchday: number,
-  today: StoredFixture[],
+  today: MatchFixture[],
   teams: Map<number, Player[]>,
   lineups: Map<number, StoredLineup>,
 ) {
@@ -444,7 +571,7 @@ async function playMatchday(
   tx: Db,
   s: Locked,
   matchday: number,
-  today: StoredFixture[],
+  today: MatchFixture[],
   teams: Map<number, Player[]>,
   ready: Set<number>,
   rates: BaseRates,
@@ -466,6 +593,8 @@ async function playMatchday(
     });
     const problems = scorecardProblems(m);
     if (problems.length) throw new Error(`match ${f.matchNo}: ${problems.join('; ')}`);
+    if (f.stage !== 'LEAGUE' && m.result.kind === 'NO_RESULT')
+      throw new Error(`playoff ${f.stage} has no winner`); // cannot happen: simulated matches finish
     const covered = (id: number) => s.humans.has(id) && !ready.has(id);
     const winner = m.result.kind === 'NO_RESULT' ? null : m.result.winner;
     await saveResult(tx, s.tournamentId, {
@@ -478,11 +607,12 @@ async function playMatchday(
       summary: summaryOf(f, m, hl.source, al.source, covered(f.home), covered(f.away)),
       card: m,
     });
+    await savePlayerLines(tx, s.tournamentId, f.matchNo, matchLines(m));
   }
 }
 
 export function summaryOf(
-  f: StoredFixture,
+  f: MatchFixture,
   m: MatchResult,
   homeLineup: StoredLineup['source'],
   awayLineup: StoredLineup['source'],
@@ -497,6 +627,7 @@ export function summaryOf(
   return {
     matchNo: f.matchNo,
     matchday: f.matchday,
+    stage: f.stage,
     table: f.table,
     home: f.home,
     away: f.away,
@@ -522,12 +653,14 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
   if (franchise === null) throw new HttpError('NOT_A_MEMBER');
   const tournamentId = await tournamentOf(db, seasonId);
   const stage = tournamentId ? await stageOf(db, tournamentId) : null;
-  const fixtures = (await seasonFixtures(db, seasonId))?.fixtures ?? [];
-  const matchdays = Math.max(0, ...fixtures.map((f) => f.matchday));
+  const fixtures = tournamentId ? await allFixtures(db, tournamentId) : [];
+  const leagueMatchdays = leagueDays(fixtures);
+  const matchdays = leagueMatchdays ? leagueMatchdays + PLAYOFF_MATCHDAYS : 0;
   const humans = await humanOwners(db, info.leagueId);
   const base = {
     seasonNo: info.seasonNo,
     matchdays,
+    leagueMatchdays,
     results: tournamentId ? await resultSummaries<MatchSummary>(db, tournamentId) : [],
   };
   if (!stage || !tournamentId)
@@ -578,6 +711,7 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
             matchNo: mine.matchNo,
             opponent: mine.home === franchise ? mine.away : mine.home,
             home: mine.home === franchise,
+            stage: mine.stage,
           }
         : null,
       squad: squad.map((p) => ({
@@ -605,9 +739,10 @@ export async function advanceAtDeadline(d: MatchesDeps, seasonId: string): Promi
   await advance(d, seasonId);
 }
 
-/** The sweep: every running stage whose step is past its deadline. */
+/** The sweep: every running stage whose step is past its deadline, and every season left COMPLETE. */
 export async function advanceDueStages(d: MatchesDeps): Promise<number> {
   const due = await dueStages(d.db);
   for (const id of due) await advance(d, id);
+  for (const id of await completeSeasons(d.db)) await archiveCompleteSeason(d, id);
   return due.length;
 }

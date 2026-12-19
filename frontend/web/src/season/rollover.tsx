@@ -54,13 +54,14 @@ export function SeasonCard({
     seasonKind(next, settings?.megaEvery ?? 3) === 'MEGA' ? 'mega auction' : 'mini auction';
   const purse = seasonPurse(next, settings?.purseBase, settings?.purseGrowth);
 
-  if (phase === 'LEAGUE_STAGE')
+  if (phase === 'LEAGUE_STAGE' || phase === 'PLAYOFFS')
     return (
       <Card>
-        <h2 className="mb-2 text-lg font-bold">Season {seasonNo}: squads are set</h2>
+        <h2 className="mb-2 text-lg font-bold">Season {seasonNo} is under way</h2>
         <p className="mb-3 text-sm text-ink-muted">
-          The table, playoffs and awards arrive in a later update. Until then the creator can end
-          the season, during or after the league stage, and start season {next}. Squads carry over.
+          The matches run below; after the Final the season is archived and the creator can start
+          season {next}. Until the real season end arrives, the creator can also end the season
+          early. Squads carry over.
         </p>
         {problem ? <Alert tone="error">{problem}</Alert> : null}
         {!isCreator ? (

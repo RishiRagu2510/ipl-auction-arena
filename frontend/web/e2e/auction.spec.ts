@@ -178,6 +178,9 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   expect(played[`${kavyaSide}Lineup`]).toBe('OWNER');
   expect(played[`${kavyaSide}Covered`]).toBe(false);
   await expect(page.getByTestId('results')).toContainText(`Matchday ${before.matchday}`);
+  // P4-04: the table and the cap races are up as soon as matches are played.
+  await expect(page.getByTestId('season-table')).toContainText('Rajasthan Royals');
+  await expect(page.getByTestId('orange-cap')).toContainText('runs off');
   // Arjun was away for every match of his so far: the AI picked and played his side.
   const sofar = await api<Mv>(page, `/api/seasons/${seasonOne}/matches`);
   for (const r of sofar.results.filter((x) => x.home === arjunId || x.away === arjunId)) {

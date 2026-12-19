@@ -120,3 +120,65 @@ export async function seasonInfo(
       }
     : null;
 }
+
+/** A season's move in the tournament (P4-04): LEAGUE_STAGE to PLAYOFFS, PLAYOFFS to COMPLETE. */
+export async function moveSeason(
+  db: SqlClient,
+  seasonId: string,
+  from: 'LEAGUE_STAGE' | 'PLAYOFFS',
+  to: 'PLAYOFFS' | 'COMPLETE',
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `UPDATE league.seasons SET status = $3${to === 'COMPLETE' ? ', completed_at = now()' : ''}
+      WHERE id = $1 AND status = $2 RETURNING id`,
+    [seasonId, from, to],
+  );
+  return rows.length === 1;
+}
+
+/**
+ * COMPLETE to ARCHIVED (P4-04; owner decision 19 December 2026: archive at once), with the
+ * champion and runner-up. P4-06 adds the other awards and the archive file to this step.
+ * False if the season was not COMPLETE.
+ */
+export async function archiveSeason(
+  db: SqlClient,
+  seasonId: string,
+  champion: number,
+  runnerUp: number,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `UPDATE league.seasons SET status = 'ARCHIVED' WHERE id = $1 AND status = 'COMPLETE' RETURNING id`,
+    [seasonId],
+  );
+  if (!rows.length) return false;
+  await db.query(
+    `INSERT INTO league.season_awards (season_id, award, franchise_id) VALUES ($1, 'CHAMPION', $2), ($1, 'RUNNER_UP', $3)
+     ON CONFLICT DO NOTHING`,
+    [seasonId, champion, runnerUp],
+  );
+  return true;
+}
+
+/** Seasons waiting at COMPLETE (the archive job's sweep). */
+export async function completeSeasons(db: SqlClient): Promise<string[]> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT id FROM league.seasons WHERE status = 'COMPLETE'`,
+  );
+  return rows.map((r) => r.id);
+}
+
+/** The season's champion and runner-up, once archived. */
+export async function seasonPlaces(
+  db: SqlClient,
+  seasonId: string,
+): Promise<{ champion: number | null; runnerUp: number | null }> {
+  const { rows } = await db.query<{ award: string; franchise_id: number }>(
+    `SELECT award, franchise_id FROM league.season_awards WHERE season_id = $1 AND award IN ('CHAMPION', 'RUNNER_UP')`,
+    [seasonId],
+  );
+  return {
+    champion: rows.find((r) => r.award === 'CHAMPION')?.franchise_id ?? null,
+    runnerUp: rows.find((r) => r.award === 'RUNNER_UP')?.franchise_id ?? null,
+  };
+}

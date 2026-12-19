@@ -18,6 +18,20 @@ export interface Stage {
   ratingsVersion: string;
   lineupMs: number;
   readyMs: number;
+  /** Playoff seeds #1 to #4, once the league stage is over. */
+  seeds: [number, number, number, number] | null;
+}
+
+export type FixtureStage = 'LEAGUE' | 'Q1' | 'ELIM' | 'Q2' | 'FINAL';
+/** Any fixture of the season, league or playoff. */
+export interface MatchFixture {
+  matchNo: number;
+  matchday: number;
+  stage: FixtureStage;
+  table: 'A' | 'B' | null;
+  home: number;
+  away: number;
+  status: 'SCHEDULED' | 'PLAYED' | 'NO_RESULT';
 }
 
 export interface StoredLineup {
@@ -53,9 +67,10 @@ export async function stageOf(db: SqlClient, tournamentId: string): Promise<Stag
     ratings_version: string;
     lineup_ms: number;
     ready_ms: number;
+    seeds: number[] | null;
   }>(
     `SELECT status, matchday, step, deadline, remaining_ms, base_rates_version, ratings_version,
-            lineup_ms, ready_ms
+            lineup_ms, ready_ms, seeds
        FROM tournament.stage WHERE tournament_id = $1`,
     [tournamentId],
   );
@@ -72,7 +87,59 @@ export async function stageOf(db: SqlClient, tournamentId: string): Promise<Stag
     ratingsVersion: r.ratings_version,
     lineupMs: r.lineup_ms,
     readyMs: r.ready_ms,
+    seeds: r.seeds ? (r.seeds as [number, number, number, number]) : null,
   };
+}
+
+export async function setSeeds(
+  db: SqlClient,
+  tournamentId: string,
+  seeds: [number, number, number, number],
+): Promise<void> {
+  await db.query('UPDATE tournament.stage SET seeds = $2 WHERE tournament_id = $1', [
+    tournamentId,
+    seeds,
+  ]);
+}
+
+/** Every fixture of the tournament, league and playoffs, in match order. */
+export async function allFixtures(db: SqlClient, tournamentId: string): Promise<MatchFixture[]> {
+  const { rows } = await db.query<{
+    match_no: number;
+    matchday: number;
+    stage: FixtureStage;
+    tbl: 'A' | 'B' | null;
+    home: number;
+    away: number;
+    status: MatchFixture['status'];
+  }>(
+    `SELECT match_no, matchday, stage, tbl, home, away, status FROM tournament.fixtures
+      WHERE tournament_id = $1 ORDER BY match_no`,
+    [tournamentId],
+  );
+  return rows.map((r) => ({
+    matchNo: r.match_no,
+    matchday: r.matchday,
+    stage: r.stage,
+    table: r.tbl,
+    home: r.home,
+    away: r.away,
+    status: r.status,
+  }));
+}
+
+/** Adds a playoff fixture once its teams are known; safe to repeat (one row per playoff). */
+export async function addPlayoffFixture(
+  db: SqlClient,
+  tournamentId: string,
+  f: Pick<MatchFixture, 'matchNo' | 'matchday' | 'stage' | 'home' | 'away'>,
+): Promise<void> {
+  await db.query(
+    `INSERT INTO tournament.fixtures (tournament_id, match_no, matchday, round, tbl, home, away, stage)
+     VALUES ($1, $2, $3, $3, NULL, $4, $5, $6)
+     ON CONFLICT DO NOTHING`,
+    [tournamentId, f.matchNo, f.matchday, f.home, f.away, f.stage],
+  );
 }
 
 /** Starts the stage at matchday 1; false if it had started already. */
@@ -258,6 +325,105 @@ export async function saveResult(
     [tournamentId, r.matchNo, r.winner === null ? 'NO_RESULT' : 'PLAYED'],
   );
   return true;
+}
+
+export interface StoredPlayerLine {
+  playerId: number;
+  franchiseId: number;
+  batted: boolean;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  out: boolean;
+  ballsBowled: number;
+  runsConceded: number;
+  wickets: number;
+}
+
+export async function savePlayerLines(
+  db: SqlClient,
+  tournamentId: string,
+  matchNo: number,
+  lines: StoredPlayerLine[],
+): Promise<void> {
+  if (!lines.length) return;
+  const col = <K extends keyof StoredPlayerLine>(k: K) => lines.map((l) => l[k]);
+  await db.query(
+    `INSERT INTO tournament.player_lines
+       (tournament_id, match_no, player_id, franchise_id, batted, runs, balls, fours, sixes, out,
+        balls_bowled, runs_conceded, wickets)
+     SELECT $1, $2, x.*
+       FROM unnest($3::bigint[], $4::smallint[], $5::boolean[], $6::int[], $7::int[], $8::int[],
+                   $9::int[], $10::boolean[], $11::int[], $12::int[], $13::int[])
+         AS x(player_id, franchise_id, batted, runs, balls, fours, sixes, out, balls_bowled, runs_conceded, wickets)
+     ON CONFLICT DO NOTHING`,
+    [
+      tournamentId,
+      matchNo,
+      col('playerId'),
+      col('franchiseId'),
+      col('batted'),
+      col('runs'),
+      col('balls'),
+      col('fours'),
+      col('sixes'),
+      col('out'),
+      col('ballsBowled'),
+      col('runsConceded'),
+      col('wickets'),
+    ],
+  );
+}
+
+/** Each player's season totals so far (league and playoffs; never Super Overs). */
+export async function playerTotals(
+  db: SqlClient,
+  tournamentId: string,
+): Promise<
+  Array<{
+    playerId: number;
+    franchiseId: number;
+    innings: number;
+    runs: number;
+    balls: number;
+    fours: number;
+    sixes: number;
+    ballsBowled: number;
+    runsConceded: number;
+    wickets: number;
+  }>
+> {
+  const { rows } = await db.query<{
+    player_id: string;
+    franchise_id: number;
+    innings: string;
+    runs: string;
+    balls: string;
+    fours: string;
+    sixes: string;
+    balls_bowled: string;
+    runs_conceded: string;
+    wickets: string;
+  }>(
+    `SELECT player_id, min(franchise_id) AS franchise_id, count(*) FILTER (WHERE batted) AS innings,
+            sum(runs) AS runs, sum(balls) AS balls, sum(fours) AS fours, sum(sixes) AS sixes,
+            sum(balls_bowled) AS balls_bowled, sum(runs_conceded) AS runs_conceded, sum(wickets) AS wickets
+       FROM tournament.player_lines WHERE tournament_id = $1 GROUP BY player_id`,
+    [tournamentId],
+  );
+  return rows.map((r) => ({
+    playerId: Number(r.player_id),
+    franchiseId: r.franchise_id,
+    innings: Number(r.innings),
+    runs: Number(r.runs),
+    balls: Number(r.balls),
+    fours: Number(r.fours),
+    sixes: Number(r.sixes),
+    ballsBowled: Number(r.balls_bowled),
+    runsConceded: Number(r.runs_conceded),
+    wickets: Number(r.wickets),
+  }));
 }
 
 /** The stored summaries, in match order. */

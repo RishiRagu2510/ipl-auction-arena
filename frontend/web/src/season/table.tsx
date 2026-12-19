@@ -1,0 +1,155 @@
+// The season's points tables, playoff bracket, champion and the Orange and Purple Cap races
+// (P4-04; docs/adr/0044). Shown in the room during and after the matches, and in Season history.
+import type { SeasonTable } from '@arena/contracts';
+import { Card } from '@arena/ui';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../client';
+import { useFranchises } from '../queries';
+import { overs, STAGE_WORDS } from './lineup';
+
+export function TableCard({ seasonId }: { seasonId: string }) {
+  const q = useQuery({ queryKey: ['table', seasonId], queryFn: () => api.seasonTable(seasonId) });
+  const teams = useFranchises();
+  const name = (id: number) =>
+    teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
+  const v = q.data;
+  if (!v?.tables) return null;
+  return (
+    <Card>
+      <div className="flex flex-col gap-4 text-sm" data-testid="season-table">
+        <h2 className="text-lg font-bold">Season {v.seasonNo}: table</h2>
+        {v.champion ? (
+          <p className="rounded-lg bg-night-800 px-3 py-2" data-testid="champion">
+            <span className="font-bold">Champion: {name(v.champion)}</span>
+            {v.runnerUp ? (
+              <span className="text-ink-muted"> · runner-up {name(v.runnerUp)}</span>
+            ) : null}
+          </p>
+        ) : null}
+        <div className="grid gap-4 md:grid-cols-2">
+          {(['A', 'B'] as const).map((t) => (
+            <Standings key={t} label={`Table ${t}`} rows={v.tables?.[t] ?? []} name={name} />
+          ))}
+        </div>
+        <p className="text-xs text-ink-faint">
+          Points, then wins, then net run rate, then wickets per ball, then a draw of lots. The top
+          2 of each table reach the playoffs.
+        </p>
+        {v.playoffs.length ? <Bracket v={v} name={name} /> : null}
+        <Caps v={v} name={name} />
+      </div>
+    </Card>
+  );
+}
+
+function Standings({
+  label,
+  rows,
+  name,
+}: {
+  label: string;
+  rows: NonNullable<SeasonTable['tables']>['A'];
+  name: (id: number) => string;
+}) {
+  return (
+    <table className="w-full text-left" aria-label={label}>
+      <caption className="mb-1 text-left font-semibold">{label}</caption>
+      <thead className="text-xs text-ink-faint">
+        <tr>
+          <th className="pr-2">#</th>
+          <th>Team</th>
+          <th className="px-1 text-right">P</th>
+          <th className="px-1 text-right">W</th>
+          <th className="px-1 text-right">L</th>
+          <th className="px-1 text-right">NR</th>
+          <th className="px-1 text-right">Pts</th>
+          <th className="pl-1 text-right">NRR</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.franchiseId} className={r.qualified ? 'font-semibold' : ''}>
+            <td className="pr-2 text-ink-faint">{r.position}</td>
+            <td>
+              {name(r.franchiseId)}
+              {r.qualified ? <span className="ml-1 text-xs text-good">Q</span> : null}
+            </td>
+            <td className="px-1 text-right">{r.played}</td>
+            <td className="px-1 text-right">{r.won}</td>
+            <td className="px-1 text-right">{r.lost}</td>
+            <td className="px-1 text-right">{r.noResult}</td>
+            <td className="px-1 text-right">{r.points}</td>
+            <td className="pl-1 text-right font-mono">
+              {r.nrr.startsWith('-') || r.nrr === '0.000' ? r.nrr : `+${r.nrr}`}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Bracket({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
+  return (
+    <div data-testid="bracket">
+      <h3 className="mb-1 font-semibold">Playoffs</h3>
+      {v.seeds ? (
+        <p className="mb-1 text-xs text-ink-faint">
+          Seeds: {v.seeds.map((id, i) => `#${i + 1} ${name(id)}`).join(' · ')}
+        </p>
+      ) : null}
+      <ul className="flex flex-col gap-1">
+        {v.playoffs.map((m) => (
+          <li key={m.stage} className="rounded-lg bg-night-800 px-3 py-1.5">
+            <span className="mr-2 text-xs text-ink-faint">{STAGE_WORDS[m.stage]}</span>
+            {name(m.home)} v {name(m.away)}
+            {m.winner ? <span className="text-good"> · {name(m.winner)} won</span> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
+  // Strike rate and economy are for display only; the caps are decided on whole numbers.
+  const sr = (runs: number, balls: number) => (balls ? ((100 * runs) / balls).toFixed(1) : '–');
+  const econ = (runs: number, balls: number) => (balls ? ((6 * runs) / balls).toFixed(2) : '–');
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <div data-testid="orange-cap">
+        <h3 className="mb-1 font-semibold">Orange Cap (runs)</h3>
+        {v.orangeCap.length ? (
+          <ol className="flex flex-col gap-0.5">
+            {v.orangeCap.map((p) => (
+              <li key={p.playerId} className={p.holder ? 'font-semibold' : ''}>
+                {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
+                {p.runs} runs off {p.balls} (SR {sr(p.runs, p.balls)})
+                {p.holder ? <span className="ml-1 text-xs text-gold-400">cap</span> : null}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-ink-faint">No runs yet.</p>
+        )}
+      </div>
+      <div data-testid="purple-cap">
+        <h3 className="mb-1 font-semibold">Purple Cap (wickets)</h3>
+        {v.purpleCap.length ? (
+          <ol className="flex flex-col gap-0.5">
+            {v.purpleCap.map((p) => (
+              <li key={p.playerId} className={p.holder ? 'font-semibold' : ''}>
+                {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
+                {p.wickets} wickets in {overs(p.ballsBowled)} overs (econ{' '}
+                {econ(p.runsConceded, p.ballsBowled)})
+                {p.holder ? <span className="ml-1 text-xs text-gold-400">cap</span> : null}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-ink-faint">No wickets yet.</p>
+        )}
+      </div>
+    </div>
+  );
+}

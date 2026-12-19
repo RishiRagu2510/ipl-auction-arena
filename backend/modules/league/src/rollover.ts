@@ -55,7 +55,9 @@ export function endSeasonWithoutMatches(
 ): Promise<number> {
   return db.transaction(async (tx) => {
     const { season } = await lockForCreator(tx, creatorId, leagueId);
-    if (season.status !== 'LEAGUE_STAGE') throw new LeagueError('SEASON_NOT_OVER');
+    // During the league stage or the playoffs (P4-04): unplayed matches are dropped.
+    if (season.status !== 'LEAGUE_STAGE' && season.status !== 'PLAYOFFS')
+      throw new LeagueError('SEASON_NOT_OVER');
     await tx.query(
       `UPDATE league.seasons SET status = 'ARCHIVED', completed_at = now(),
               ruleset = ruleset || '{"endedWithoutMatches": true}'::jsonb

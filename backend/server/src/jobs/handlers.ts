@@ -4,7 +4,12 @@ import { purgeOldAnalytics } from '@arena/identity';
 import { heldSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
 import { type FinishDeps, finishAuction } from '../services/finish';
-import { advanceAtDeadline, advanceDueStages, type MatchesDeps } from '../services/matches';
+import {
+  advanceAtDeadline,
+  advanceDueStages,
+  archiveCompleteSeason,
+  type MatchesDeps,
+} from '../services/matches';
 import { type ReminderDeps, sendDueReminders } from '../services/reminders';
 import { closeDueRetentions, closeRetention } from '../services/retention';
 import type { Handlers } from './queues';
@@ -44,6 +49,11 @@ export function appHandlers(
       const seasonId = (job?.data as { seasonId?: string } | undefined)?.seasonId;
       if (!seasonId) throw new Error('matches.advance needs a seasonId');
       if (matches) await advanceAtDeadline(matches, seasonId);
+    },
+    'season.archive': async ([job]) => {
+      const seasonId = (job?.data as { seasonId?: string } | undefined)?.seasonId;
+      if (!seasonId) throw new Error('season.archive needs a seasonId');
+      if (matches) await archiveCompleteSeason(matches, seasonId);
     },
     'matches.sweep': async () => {
       if (matches) await advanceDueStages(matches);

@@ -191,7 +191,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `POST /seasons/:id/matches/start`, `/pause`, `/resume` | Creator: start the league stage's matches once (matchdays then run on their own: lineups, ready check, matches); pause keeps the step's time left. Built in P4-03 |
 | `PUT /seasons/:id/lineup`, `POST /seasons/:id/ready` | Owners playing on the matchday: submit the XI in batting order, up to 5 Impact substitutes, captain and keeper (checked by `lineupErrors`); press Ready in the ready check. A step ends early once every owner playing has acted. Built in P4-03 |
 | `GET /leagues/:id/history/seasons` | List past seasons with champions |
-| `GET /seasons/:id/table`, `/awards`, `/squads`, `/auction` | One season's table, awards, squads and auction results |
+| `GET /seasons/:id/table` | Members: Table A and B (P, W, L, NR, points, NRR, qualified), playoff seeds and bracket, champion and runner-up, the Orange and Purple Cap races (top 5, holders; ties: strike rate, economy, then shared). Built in P4-04 |
+| `GET /seasons/:id/awards`, `/squads`, `/auction` | One season's awards, squads and auction results |
 | `GET /matches/:id` | Scorecard and ball-by-ball (from R2 for archived seasons) |
 | `GET /leagues/:id/players/:playerId/career` | A player's career inside the league |
 | `GET /leagues/:id/head-to-head` | Owner versus owner records |
@@ -259,6 +260,8 @@ Nothing is guessed or filled in. Super Overs are not counted.
 |---|---|
 | Format | 10 teams in **Table A and Table B**, 5 teams each. Each team plays the other 4 teams in its own table once: 4 matches per team, 10 per table, **20 league matches** in total. They are played over 5 rounds, with one team resting in each round of a table. A team plays at most once per matchday and has 2 home and 2 away matches. Teams never meet teams from the other table in the league stage. |
 | Playoffs | The **top 2 of each table qualify** (4 teams). The two table winners are seeds 1 and 2, and the two runners-up are seeds 3 and 4; within each pair, the order is by the table order below, compared across the two tables. Then, as in the IPL: Qualifier 1 (#1 v #2), Eliminator (#3 v #4), Qualifier 2 (loser of Q1 v winner of Eliminator), Final. Total with the league stage: 24 matches. |
+| Playoff matchdays | Decided 19 December 2026 (P4-04): 3 matchdays after the league stage, run like league matchdays (lineups, ready check): Qualifier 1 and the Eliminator; Qualifier 2; the Final. The higher seed is the home side. After the Final the season is complete and is archived at once with the champion and runner-up. |
+| Orange and Purple Caps | Most runs and most wickets over the league stage and the playoffs, Super Overs excluded. Decided 19 December 2026: equal runs go to the higher strike rate, equal wickets to the better economy; still level, the cap is shared. |
 | Points | Win 2, no result 1, loss 0. A tie goes to a Super Over. |
 | Table order (inside each table) | Points, then wins, then net run rate, then wickets per fair ball, then a seeded draw of lots. The official text has no head-to-head step, so head-to-head is an optional setting, off by default. |
 | Net run rate | An all-out side counts as having faced the full 20 overs, both for its own run rate and for the opposition's run rate against it. Balls are stored as integers (`19.4` is 118 balls). No-result matches and Super Overs are excluded. |

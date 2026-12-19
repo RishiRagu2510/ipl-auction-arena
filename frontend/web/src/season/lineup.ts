@@ -78,7 +78,17 @@ export function check(squad: Squad, d: Draft): { lineup: Lineup | null; problems
   return { lineup: problems.length ? null : lineup, problems };
 }
 
-const overs = (balls: number) => `${Math.floor(balls / 6)}${balls % 6 ? `.${balls % 6}` : ''}`;
+/** The playoff matches' names (README "Playoffs"). */
+export const STAGE_WORDS: Record<MatchSummary['stage'], string> = {
+  LEAGUE: 'League',
+  Q1: 'Qualifier 1',
+  ELIM: 'Eliminator',
+  Q2: 'Qualifier 2',
+  FINAL: 'Final',
+};
+
+export const overs = (balls: number) =>
+  `${Math.floor(balls / 6)}${balls % 6 ? `.${balls % 6}` : ''}`;
 
 /** "Mumbai 187/6 (20) beat Chennai 170/9 (20) by 17 runs" (team names from the caller). */
 export function resultLine(m: MatchSummary, name: (id: number) => string): string {

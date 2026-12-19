@@ -1,16 +1,24 @@
-// The league stage, matchday by matchday (ROADMAP P4-03 "done when": a full season completes with
-// two humans offline; docs/adr/0043). Lineups, the ready check and the AI cover run on real jobs
+// The league stage, matchday by matchday, then the playoffs (ROADMAP P4-03 "done when": a full
+// season completes with two humans offline; P4-04: table, caps and bracket; docs/adr/0043, 0044). Lineups, the ready check and the AI cover run on real jobs
 // (worker role) with short steps (DEV_LINEUP_MS, DEV_READY_MS). Season 1 squads are real players
 // from players.csv at their real base prices, at most 8 overseas each.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { MatchesView, MatchSummary } from '@arena/contracts';
-import { standings } from '@arena/rules';
-import { type MatchResult, scorecardProblems } from '@arena/sim-engine';
+import type { MatchesView, MatchSummary, SeasonTable } from '@arena/contracts';
+import {
+  formatNrr,
+  orangeCap,
+  type PlayerTotals,
+  playoffSeeds,
+  purpleCap,
+  standings,
+} from '@arena/rules';
+import { type MatchResult, matchLines, scorecardProblems } from '@arena/sim-engine';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Running, startServer } from '../src/app';
 import { serverSettings } from '../src/config/env';
 import { matchSeed } from '../src/services/matches';
+import { hashSeed } from '../src/services/table';
 import { httpClient } from './support/client';
 import { type TestDatabase, testDatabase } from './support/postgres';
 
@@ -137,9 +145,9 @@ const cards = async (seasonId: string) =>
     )
   ).rows;
 
-describe('the league stage with two humans offline (P4-03 "done when")', () => {
-  it('runs every matchday on its own: AI lineups, AI cover, all 20 matches played and checked', async () => {
-    const { seasonId, creator, friend } = await leagueStage('Offline');
+describe('a whole season with two humans offline (P4-03 and P4-04 "done when")', () => {
+  it('league stage, table, playoffs and caps run on their own; the season archives and the next starts', async () => {
+    const { leagueId, seasonId, creator, friend } = await leagueStage('Offline');
     expect((await view(seasonId, creator)).status).toBe('NOT_STARTED');
     expect(
       (await call('POST', `/api/seasons/${seasonId}/matches/start`, friend as string)).status,
@@ -150,13 +158,16 @@ describe('the league stage with two humans offline (P4-03 "done when")', () => {
     expect(
       (await call('POST', `/api/seasons/${seasonId}/matches/start`, creator)).body.error.code,
     ).toBe('MATCHES_ALREADY_STARTED');
-    const done = await until(seasonId, creator, (v) => v.status === 'DONE', 110_000);
-    expect(done.results).toHaveLength(20);
-    expect(done.matchdays).toBe(5);
+    const done = await until(seasonId, creator, (v) => v.status === 'DONE', 170_000);
+    expect(done.results).toHaveLength(24);
+    expect([done.leagueMatchdays, done.matchdays]).toEqual([5, 8]);
+    const league = done.results.filter((r) => r.stage === 'LEAGUE');
+    expect(league).toHaveLength(20);
     const fixtures = await app.db.query<{ status: string }>(
       `SELECT f.status FROM tournament.fixtures f JOIN tournament.tournaments t ON t.id = f.tournament_id WHERE t.season_id = $1`,
       [seasonId],
     );
+    expect(fixtures.rows).toHaveLength(24);
     expect(fixtures.rows.every((r) => r.status === 'PLAYED')).toBe(true);
     // Neither human did anything: their sides had AI lineups and were covered; bots are not "covered".
     const human = new Set([2, 6]);
@@ -169,12 +180,11 @@ describe('the league stage with two humans offline (P4-03 "done when")', () => {
         expect(covered).toBe(human.has(side));
       }
     }
-    expect(done.results.flatMap((r) => [r.home, r.away]).filter((f) => human.has(f))).toHaveLength(
-      8,
-    );
+    expect(league.flatMap((r) => [r.home, r.away]).filter((f) => human.has(f))).toHaveLength(8);
     // Every stored match passes the engine's checks, carries its seed and engine version, and its
     // summary agrees with the scorecard.
     const stored = await cards(seasonId);
+    expect(stored).toHaveLength(24);
     for (const c of stored) {
       expect(scorecardProblems(c.card)).toEqual([]);
       expect(Number(c.seed)).toBe(matchSeed(seasonId, c.match_no));
@@ -185,24 +195,137 @@ describe('the league stage with two humans offline (P4-03 "done when")', () => {
       expect(s.awayScore.wickets).toBe(inn(s.away)?.wickets);
       expect(s.winner).toBe(c.card.result.kind === 'NO_RESULT' ? null : c.card.result.winner);
     }
-    // The results make a points table (P4-04 shows it): 2 points a win, net run rate from the innings.
-    const results = (table: 'A' | 'B') =>
-      done.results
-        .filter((r) => r.table === table)
-        .map((r) => ({
-          home: r.home,
-          away: r.away,
-          homeBatting: r.homeScore,
-          awayBatting: r.awayScore,
-          winner: r.winner as number,
-        }));
-    for (const table of ['A', 'B'] as const) {
-      const teams = [...new Set(results(table).flatMap((r) => [r.home, r.away]))];
-      const rows = standings(teams, results(table), 1);
-      expect(rows.reduce((s, r) => s + r.points, 0)).toBe(20);
-      for (const r of rows) expect(r.played).toBe(4);
+
+    // The table: worked out again here from the scorecards with the rules package (all-out sides
+    // count 120 balls, Super Overs left out), in the same order, with the same net run rate.
+    const table = (await call('GET', `/api/seasons/${seasonId}/table`, friend as string))
+      .body as SeasonTable;
+    expect(table.leagueDone).toBe(true);
+    const fromCards = (t: 'A' | 'B') => {
+      const ms = stored.filter((c) => league.find((r) => r.matchNo === c.match_no)?.table === t);
+      const teams = [...new Set(ms.flatMap((c) => c.card.innings.map((i) => i.franchiseId)))];
+      return standings(
+        teams,
+        ms.map((c) => {
+          const r = league.find((x) => x.matchNo === c.match_no) as MatchSummary;
+          const inn = (id: number) => {
+            const i = c.card.innings.find((x) => x.franchiseId === id);
+            return { runs: i?.runs ?? 0, balls: i?.legalBalls ?? 0, wickets: i?.wickets ?? 0 };
+          };
+          return {
+            home: r.home,
+            away: r.away,
+            homeBatting: inn(r.home),
+            awayBatting: inn(r.away),
+            winner: c.card.result.kind === 'NO_RESULT' ? 0 : c.card.result.winner,
+          };
+        }),
+        hashSeed(`${seasonId}:lots:${t}`),
+      );
+    };
+    const expected = { A: fromCards('A'), B: fromCards('B') };
+    for (const t of ['A', 'B'] as const) {
+      expect(table.tables?.[t].map((r) => [r.franchiseId, r.points, r.nrr, r.qualified])).toEqual(
+        expected[t].map((r, i) => [r.franchiseId, r.points, formatNrr(r), i < 2]),
+      );
+      expect(table.tables?.[t].reduce((s, r) => s + r.points, 0)).toBe(20);
+      for (const r of table.tables?.[t] ?? []) expect(r.played).toBe(4);
     }
-  }, 130_000);
+    // The bracket: table winners #1 and #2, runners-up #3 and #4; Q1 and the Eliminator on matchday
+    // 6, Qualifier 2 on 7, the Final on 8 (README "Playoffs").
+    const seeds = playoffSeeds(expected.A, expected.B, hashSeed(`${seasonId}:seeds`));
+    expect(table.seeds).toEqual(seeds);
+    const po = (stage: string) => done.results.find((r) => r.stage === stage) as MatchSummary;
+    expect([po('Q1').home, po('Q1').away, po('Q1').matchday]).toEqual([seeds[0], seeds[1], 6]);
+    expect([po('ELIM').home, po('ELIM').away, po('ELIM').matchday]).toEqual([
+      seeds[2],
+      seeds[3],
+      6,
+    ]);
+    const q1Loser = po('Q1').winner === seeds[0] ? seeds[1] : seeds[0];
+    expect([po('Q2').home, po('Q2').away, po('Q2').matchday]).toEqual([
+      q1Loser,
+      po('ELIM').winner,
+      7,
+    ]);
+    expect([po('FINAL').home, po('FINAL').away, po('FINAL').matchday]).toEqual([
+      po('Q1').winner,
+      po('Q2').winner,
+      8,
+    ]);
+    // The caps from every match's lines (Super Overs excluded), as the rules decide them.
+    const all = new Map<number, PlayerTotals>();
+    for (const c of stored)
+      for (const l of matchLines(c.card)) {
+        const t = all.get(l.playerId) ?? {
+          playerId: l.playerId,
+          franchiseId: l.franchiseId,
+          innings: 0,
+          runs: 0,
+          balls: 0,
+          fours: 0,
+          sixes: 0,
+          ballsBowled: 0,
+          runsConceded: 0,
+          wickets: 0,
+        };
+        t.innings += l.batted ? 1 : 0;
+        t.runs += l.runs;
+        t.balls += l.balls;
+        t.fours += l.fours;
+        t.sixes += l.sixes;
+        t.ballsBowled += l.ballsBowled;
+        t.runsConceded += l.runsConceded;
+        t.wickets += l.wickets;
+        all.set(l.playerId, t);
+      }
+    const orange = orangeCap([...all.values()]);
+    const purple = purpleCap([...all.values()]);
+    expect(table.orangeCap.map((p) => [p.playerId, p.runs, p.balls, p.holder])).toEqual(
+      orange.leaders.map((p) => [p.playerId, p.runs, p.balls, orange.holders.includes(p.playerId)]),
+    );
+    expect(table.purpleCap.map((p) => [p.playerId, p.wickets, p.runsConceded, p.holder])).toEqual(
+      purple.leaders.map((p) => [
+        p.playerId,
+        p.wickets,
+        p.runsConceded,
+        purple.holders.includes(p.playerId),
+      ]),
+    );
+    expect(table.orangeCap[0]?.holder).toBe(true);
+    expect(table.orangeCap[0]?.name).not.toMatch(/^Player /);
+
+    // After the Final: COMPLETE, then the job archives it with the champion and runner-up.
+    const status = async () =>
+      (
+        await app.db.query<{ status: string }>('SELECT status FROM league.seasons WHERE id = $1', [
+          seasonId,
+        ])
+      ).rows[0]?.status;
+    const until2 = Date.now() + 30_000;
+    while ((await status()) !== 'ARCHIVED' && Date.now() < until2)
+      await new Promise((r) => setTimeout(r, 200));
+    expect(await status()).toBe('ARCHIVED');
+    const awards = await app.db.query<{ award: string; franchise_id: number }>(
+      `SELECT award, franchise_id FROM league.season_awards WHERE season_id = $1 ORDER BY award`,
+      [seasonId],
+    );
+    const final = po('FINAL');
+    const runnerUp = final.winner === final.home ? final.away : final.home;
+    expect(awards.rows).toEqual([
+      { award: 'CHAMPION', franchise_id: final.winner },
+      { award: 'RUNNER_UP', franchise_id: runnerUp },
+    ]);
+    const archived = (await call('GET', `/api/seasons/${seasonId}/table`, creator))
+      .body as SeasonTable;
+    expect([archived.champion, archived.runnerUp]).toEqual([final.winner, runnerUp]);
+    // The next season starts, and its draw puts the champion and runner-up in different tables.
+    expect((await call('POST', `/api/leagues/${leagueId}/seasons`, creator)).status).toBe(201);
+    const h = (await call('GET', `/api/leagues/${leagueId}/history/2`, creator)).body as {
+      tables: { A: number[]; B: number[] };
+    };
+    expect(h.tables.A.includes(final.winner as number)).toBe(!h.tables.A.includes(runnerUp));
+  }, 220_000);
 });
 
 describe('an owner at the matchday (P4-03)', () => {
@@ -296,8 +419,8 @@ describe('an owner at the matchday (P4-03)', () => {
     ) as MatchSummary;
     const s2 = later.home === 6 ? 'home' : 'away';
     expect([later[`${s2}Lineup`], later[`${s2}Covered`]]).toEqual(['LAST', true]);
-    const done = await until(seasonId, creator, (x) => x.status === 'DONE', 60_000);
-    expect(done.results).toHaveLength(20);
+    const done = await until(seasonId, creator, (x) => x.status === 'DONE', 100_000);
+    expect(done.results).toHaveLength(24);
     expect(done.me?.fixture).toBeNull();
   }, 130_000);
 

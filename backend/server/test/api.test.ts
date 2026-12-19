@@ -424,6 +424,7 @@ describe('API documentation', () => {
       '/api/seasons/{id}/matches/start',
       '/api/seasons/{id}/ready',
       '/api/seasons/{id}/retention',
+      '/api/seasons/{id}/table',
     ]);
     const create = doc.paths['/api/leagues']?.post?.requestBody.content['application/json']?.schema;
     expect(create?.required.sort()).toEqual(['franchiseId', 'name', 'password']);

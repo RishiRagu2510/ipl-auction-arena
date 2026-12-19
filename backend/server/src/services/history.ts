@@ -47,6 +47,7 @@ export async function seasonHistory(
   };
   return {
     seasonNo,
+    seasonId: s.seasonId,
     kind: s.kind,
     phase: s.phase as SeasonHistoryResponse['phase'],
     purse: s.purse,

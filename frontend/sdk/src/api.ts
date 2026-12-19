@@ -46,6 +46,7 @@ import {
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   SeasonHistoryResponse,
+  SeasonTable,
   SeatResponse,
   SessionsResponse,
   SessionView,
@@ -157,6 +158,7 @@ export function createApi(o: ApiOptions = {}) {
         RetentionSubmitRequest.parse({ playerIds }),
       ),
     matches: (seasonId: string) => call('GET', `/seasons/${seasonId}/matches`, MatchesView),
+    seasonTable: (seasonId: string) => call('GET', `/seasons/${seasonId}/table`, SeasonTable),
     startMatches: (seasonId: string) => call('POST', `/seasons/${seasonId}/matches/start`, null),
     pauseMatches: (seasonId: string, pause: boolean) =>
       call('POST', `/seasons/${seasonId}/matches/${pause ? 'pause' : 'resume'}`, null),

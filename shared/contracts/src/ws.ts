@@ -194,7 +194,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
     z.strictObject({
       seasonNo: SeasonNo,
       status: z.enum(['RUNNING', 'PAUSED', 'DONE']),
-      matchday: z.int().min(0).max(10),
+      matchday: z.int().min(0).max(13),
       step: z.enum(['LINEUPS', 'READY']).nullable(),
       deadline: EpochMs.nullable(),
     }),
@@ -204,7 +204,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
     'matches.progress',
     z.strictObject({ submitted: z.int().min(0).max(10), ready: z.int().min(0).max(10) }),
   ),
-  event('matches.played', z.strictObject({ seasonNo: SeasonNo, matchday: z.int().min(1).max(10) })),
+  event('matches.played', z.strictObject({ seasonNo: SeasonNo, matchday: z.int().min(1).max(13) })),
   event('chat.message', ChatMessage),
   // An admin hid the message: it disappears for everyone.
   event('chat.deleted', z.strictObject({ messageId: z.int().positive() })),

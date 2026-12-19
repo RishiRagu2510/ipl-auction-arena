@@ -41,7 +41,7 @@ export async function createFixtures(
   );
 }
 
-/** The season's fixtures in order, or null if none were made. */
+/** The season's league-stage fixtures in order, or null if none were made (playoffs: allFixtures). */
 export async function seasonFixtures(
   db: SqlClient,
   seasonId: string,
@@ -62,7 +62,8 @@ export async function seasonFixtures(
     away: number;
     status: StoredFixture['status'];
   }>(
-    'SELECT match_no, matchday, round, tbl, home, away, status FROM tournament.fixtures WHERE tournament_id = $1 ORDER BY match_no',
+    `SELECT match_no, matchday, round, tbl, home, away, status FROM tournament.fixtures
+      WHERE tournament_id = $1 AND stage = 'LEAGUE' ORDER BY match_no`,
     [t.id],
   );
   return {

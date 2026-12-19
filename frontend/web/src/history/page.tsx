@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises } from '../queries';
+import { TableCard } from '../season/table';
 import { Loading, Title } from '../shell';
 import { filterLots, type LotFilter, sourceWords } from './view';
 
@@ -76,6 +77,7 @@ function Season({ data }: { data: SeasonHistoryResponse }) {
         Season {data.seasonNo}: {data.kind === 'MEGA' ? 'mega' : 'mini'} auction ·{' '}
         {PHASE_WORDS[data.phase] ?? data.phase} · purse {formatLakh(data.purse)}
       </p>
+      <TableCard seasonId={data.seasonId} />
 
       {data.seasonNo > 1 ? (
         <Card>

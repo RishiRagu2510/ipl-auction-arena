@@ -203,6 +203,8 @@ const HistoryPlayer = z.strictObject({
 });
 export const SeasonHistoryResponse = z.strictObject({
   seasonNo: SeasonNo,
+  /** For the season's table, playoffs and caps (GET /api/seasons/:id/table, P4-04). */
+  seasonId: Uuid,
   kind: z.enum(['MEGA', 'MINI']),
   phase: SeasonPhase,
   purse: Lakh,
@@ -541,9 +543,12 @@ const Score = z.strictObject({
   balls: z.int().min(0).max(120),
 });
 export const MatchSummary = z.strictObject({
-  matchNo: z.int().min(1).max(40),
-  matchday: z.int().min(1).max(10),
-  table: z.enum(['A', 'B']),
+  matchNo: z.int().min(1).max(44),
+  matchday: z.int().min(1).max(13),
+  /** LEAGUE, or the playoff (P4-04). */
+  stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
+  /** The league stage's table; null for a playoff. */
+  table: z.enum(['A', 'B']).nullable(),
   home: FranchiseId,
   away: FranchiseId,
   /** Who batted first. */
@@ -565,8 +570,11 @@ export const MatchSummary = z.strictObject({
 export const MatchesView = z.strictObject({
   seasonNo: SeasonNo,
   status: z.enum(['NOT_STARTED', 'RUNNING', 'PAUSED', 'DONE']),
-  matchday: z.int().min(0).max(10),
-  matchdays: z.int().min(0).max(10),
+  matchday: z.int().min(0).max(13),
+  /** League matchdays plus the 3 playoff matchdays (P4-04). */
+  matchdays: z.int().min(0).max(13),
+  /** The league stage's matchdays; later ones are the playoffs. */
+  leagueMatchdays: z.int().min(0).max(10),
   step: z.enum(['LINEUPS', 'READY']).nullable(),
   /** When the step ends; null while paused or not running. */
   deadline: EpochMs.nullable(),
@@ -580,7 +588,12 @@ export const MatchesView = z.strictObject({
       franchiseId: FranchiseId,
       /** Today's fixture, if I play on this matchday. */
       fixture: z
-        .strictObject({ matchNo: z.int().min(1).max(40), opponent: FranchiseId, home: z.boolean() })
+        .strictObject({
+          matchNo: z.int().min(1).max(44),
+          opponent: FranchiseId,
+          home: z.boolean(),
+          stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
+        })
         .nullable(),
       squad: z.array(
         z.strictObject({
@@ -599,6 +612,56 @@ export const MatchesView = z.strictObject({
   results: z.array(MatchSummary),
 });
 export const LineupResponse = z.strictObject({ lineup: Lineup });
+
+// The table, playoffs and caps (P4-04; docs/adr/0044): GET /api/seasons/:id/table.
+export const TableRow = z.strictObject({
+  position: z.int().min(1).max(5),
+  franchiseId: FranchiseId,
+  played: z.int().min(0),
+  won: z.int().min(0),
+  lost: z.int().min(0),
+  noResult: z.int().min(0),
+  points: z.int().min(0),
+  /** Net run rate in runs per over, 3 decimals, as published (0.512, -0.300). */
+  nrr: z.string(),
+  /** In the top 2 once the league stage is over. */
+  qualified: z.boolean(),
+});
+const PlayoffMatch = z.strictObject({
+  stage: z.enum(['Q1', 'ELIM', 'Q2', 'FINAL']),
+  matchNo: z.int().min(1).max(44),
+  home: FranchiseId,
+  away: FranchiseId,
+  winner: FranchiseId.nullable(),
+});
+const CapEntry = z.strictObject({
+  playerId: PlayerId,
+  name: z.string(),
+  franchiseId: FranchiseId,
+  innings: z.int().min(0),
+  runs: z.int().min(0),
+  balls: z.int().min(0),
+  fours: z.int().min(0),
+  sixes: z.int().min(0),
+  ballsBowled: z.int().min(0),
+  runsConceded: z.int().min(0),
+  wickets: z.int().min(0),
+  /** Holds the cap now (more than one when shared). */
+  holder: z.boolean(),
+});
+export const SeasonTable = z.strictObject({
+  seasonNo: SeasonNo,
+  /** Table A and Table B; null before the season has fixtures. */
+  tables: z.strictObject({ A: z.array(TableRow), B: z.array(TableRow) }).nullable(),
+  leagueDone: z.boolean(),
+  /** #1 to #4 once the league stage is over. */
+  seeds: z.array(FranchiseId).length(4).nullable(),
+  playoffs: z.array(PlayoffMatch),
+  champion: FranchiseId.nullable(),
+  runnerUp: FranchiseId.nullable(),
+  orangeCap: z.array(CapEntry),
+  purpleCap: z.array(CapEntry),
+});
 
 export type LeagueSettings = z.infer<typeof LeagueSettings>;
 export type LeagueSettingsPatch = z.infer<typeof LeagueSettingsPatch>;
@@ -642,4 +705,6 @@ export type Lineup = z.infer<typeof Lineup>;
 export type LineupSource = z.infer<typeof LineupSource>;
 export type MatchSummary = z.infer<typeof MatchSummary>;
 export type MatchesView = z.infer<typeof MatchesView>;
+export type SeasonTable = z.infer<typeof SeasonTable>;
+export type TableRow = z.infer<typeof TableRow>;
 export type RetentionSubmitRequest = z.infer<typeof RetentionSubmitRequest>;

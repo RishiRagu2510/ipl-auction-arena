@@ -8,23 +8,31 @@ export type { StoredFixture } from './fixtures';
 export { createFixtures, seasonFixtures } from './fixtures';
 export type { SqlClient } from './sql';
 export type {
+  FixtureStage,
   LineupSource,
+  MatchFixture,
   NewResult,
   Stage,
   StageStatus,
   StageStep,
   StoredLineup,
+  StoredPlayerLine,
 } from './stage';
 export {
+  addPlayoffFixture,
+  allFixtures,
   dueStages,
   lastOwnerLineup,
   markReady,
   matchCard,
   matchdayLineups,
+  playerTotals,
   readyFranchises,
   resultSummaries,
   saveLineup,
+  savePlayerLines,
   saveResult,
+  setSeeds,
   setStage,
   stageOf,
   startStage,
