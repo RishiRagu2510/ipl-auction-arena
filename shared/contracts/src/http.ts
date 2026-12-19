@@ -143,6 +143,65 @@ export const LeagueDetailResponse = z.strictObject({
     .length(10),
 });
 
+/**
+ * A league's history (P3-02; docs/adr/0038), members only. Only the league's own records: prices
+ * paid in its auctions and retentions, never real IPL statistics.
+ */
+export const HistorySeasonsResponse = z.strictObject({
+  seasons: z.array(
+    z.strictObject({
+      seasonNo: SeasonNo,
+      kind: z.enum(['MEGA', 'MINI']),
+      phase: SeasonPhase,
+      purse: Lakh,
+    }),
+  ),
+});
+const HistoryPlayer = z.strictObject({
+  playerId: PlayerId,
+  name: z.string().min(1).max(80),
+  role: Role,
+  isOverseas: z.boolean(),
+});
+export const SeasonHistoryResponse = z.strictObject({
+  seasonNo: SeasonNo,
+  kind: z.enum(['MEGA', 'MINI']),
+  phase: SeasonPhase,
+  purse: Lakh,
+  franchises: z
+    .array(
+      z.strictObject({
+        franchiseId: FranchiseId,
+        /** The squad that season, with what each player cost and how he came. */
+        players: z.array(HistoryPlayer.extend({ price: Lakh, source: ContractSource })).max(25),
+        /** Paid this season: retentions, auction, RTM and fill. */
+        spent: Lakh,
+        /** Null in season 1 and while the retention window is still open (picks are hidden). */
+        retention: z
+          .strictObject({
+            kept: z.array(HistoryPlayer.extend({ price: Lakh })).max(10),
+            /** How the picks were made: by the owner, the default for a missed window, or a bot. */
+            by: z.enum(['OWNER', 'DEFAULT', 'BOT']),
+            rtmCards: z.int().min(0).max(25),
+          })
+          .nullable(),
+        rtmUsed: z.int().min(0).max(25),
+      }),
+    )
+    .length(10),
+  /** Who bought whom: every lot of the season's auction in order (empty before it starts). */
+  lots: z.array(
+    HistoryPlayer.extend({
+      lotNo: z.int().positive(),
+      round: z.union([z.literal(1), z.literal(2)]),
+      status: z.enum(['PENDING', 'SOLD', 'UNSOLD']),
+      franchiseId: FranchiseId.nullable(),
+      price: Lakh.nullable(),
+      rtm: z.boolean(),
+    }),
+  ),
+});
+
 /** Every franchise's squad this season (P1-12): players under contract, plus this auction's sales so far. */
 export const SquadsResponse = z.strictObject({
   seasonNo: SeasonNo,
@@ -421,6 +480,8 @@ export type FranchisesResponse = z.infer<typeof FranchisesResponse>;
 export type LegalDocResponse = z.infer<typeof LegalDocResponse>;
 export type LeagueDetailResponse = z.infer<typeof LeagueDetailResponse>;
 export type SquadsResponse = z.infer<typeof SquadsResponse>;
+export type HistorySeasonsResponse = z.infer<typeof HistorySeasonsResponse>;
+export type SeasonHistoryResponse = z.infer<typeof SeasonHistoryResponse>;
 export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;
 export type ChatHistoryResponse = z.infer<typeof ChatHistoryResponse>;
 export type ReportMessageRequest = z.infer<typeof ReportMessageRequest>;

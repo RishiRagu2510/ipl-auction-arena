@@ -15,6 +15,7 @@ import {
   CreateLeagueResponse,
   ErrorResponse,
   FranchisesResponse,
+  HistorySeasonsResponse,
   JoinLeagueRequest,
   JoinLeagueResponse,
   LeagueDetailResponse,
@@ -32,6 +33,7 @@ import {
   RetentionSubmitResponse,
   RetentionView,
   RotateRoomCodeResponse,
+  SeasonHistoryResponse,
   SeatResponse,
   SquadsResponse,
   Uuid,
@@ -77,6 +79,7 @@ import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
 import { track } from '../services/analytics';
 import { withNames } from '../services/chat';
+import { historySeasons, seasonHistory } from '../services/history';
 import { retentionView, submitPicks } from '../services/retention';
 import { endSeasonEarly, nextSeason } from '../services/seasons';
 import type { ValkeyClient } from '../valkey/client';
@@ -294,6 +297,46 @@ export function apiRoutes(
       await engine.handover(joined.leagueId, joined.franchiseId, 'human');
       await track(db, userId, { event: 'LEAGUE_JOINED', props: {} }, req.log);
       return joined;
+    },
+  );
+
+  // League history (P3-02; docs/adr/0038): members only.
+  const HistoryParams = z.strictObject({
+    id: Uuid,
+    seasonNo: z.coerce.number().int().min(1).max(999),
+  });
+  app.get(
+    '/leagues/:id/history',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: "The league's seasons (members only)",
+        params: LeagueParams,
+        response: { 200: HistorySeasonsResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      if ((await memberFranchise(db, req.params.id, userId)) === null)
+        throw new HttpError('NOT_A_MEMBER');
+      return historySeasons(db, req.params.id);
+    },
+  );
+  app.get(
+    '/leagues/:id/history/:seasonNo',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'One season: squads, who bought whom, retention and RTM prices (members only)',
+        params: HistoryParams,
+        response: { 200: SeasonHistoryResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      if ((await memberFranchise(db, req.params.id, userId)) === null)
+        throw new HttpError('NOT_A_MEMBER');
+      return seasonHistory(db, req.params.id, req.params.seasonNo);
     },
   );
 

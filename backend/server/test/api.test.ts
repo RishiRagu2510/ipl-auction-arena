@@ -393,6 +393,8 @@ describe('API documentation', () => {
       '/api/leagues/join',
       '/api/leagues/{id}',
       '/api/leagues/{id}/chat',
+      '/api/leagues/{id}/history',
+      '/api/leagues/{id}/history/{seasonNo}',
       '/api/leagues/{id}/leave',
       '/api/leagues/{id}/members/{userId}',
       '/api/leagues/{id}/mutes',

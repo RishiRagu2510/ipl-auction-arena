@@ -16,6 +16,7 @@ import {
   CreateLeagueResponse,
   type ErrorCode,
   FranchisesResponse,
+  HistorySeasonsResponse,
   ImportPreview,
   ImportRequest,
   JoinLeagueRequest,
@@ -36,6 +37,7 @@ import {
   RetentionSubmitResponse,
   RetentionView,
   RotateRoomCodeResponse,
+  SeasonHistoryResponse,
   SeatResponse,
   SquadsResponse,
 } from '@arena/contracts';
@@ -102,6 +104,9 @@ export function createApi(o: ApiOptions = {}) {
     joinLeague: (b: z.infer<typeof JoinLeagueRequest>) =>
       call('POST', '/leagues/join', JoinLeagueResponse, JoinLeagueRequest.parse(b)),
     league: (id: string) => call('GET', `/leagues/${id}`, LeagueDetailResponse),
+    history: (id: string) => call('GET', `/leagues/${id}/history`, HistorySeasonsResponse),
+    seasonHistory: (id: string, seasonNo: number) =>
+      call('GET', `/leagues/${id}/history/${seasonNo}`, SeasonHistoryResponse),
     updateSettings: (id: string, b: z.infer<typeof LeagueSettingsPatch>) =>
       call('PATCH', `/leagues/${id}/settings`, LeagueSettings, LeagueSettingsPatch.parse(b)),
     leave: (id: string) => call('POST', `/leagues/${id}/leave`, null),

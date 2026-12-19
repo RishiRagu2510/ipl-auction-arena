@@ -280,4 +280,18 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
     expect(
       lakhOf((await page.getByTestId(`purse-${f}`).textContent()) ?? ''),
     ).toBeGreaterThanOrEqual(0);
+
+  // P3-02: the league's history shows both seasons: retentions, squads, and who bought whom.
+  await page.goto(`${leagueUrl}/history`);
+  await expect(page.getByTestId('season-history')).toContainText('Season 2: mini auction');
+  await expect(page.getByTestId('history-retentions')).toContainText('Rajasthan Royals');
+  await expect(page.getByTestId('history-retentions')).toContainText('kept 3');
+  await page.getByLabel('Show').selectOption('RTM');
+  const rtmRows = page.getByTestId('history-lots').locator('tbody tr');
+  await expect(rtmRows).toHaveCount(1);
+  await expect(rtmRows).toContainText(rtm[0]?.name ?? '');
+  await expect(rtmRows).toContainText('Chennai Super Kings (right to match)');
+  await page.getByRole('button', { name: 'Season 1 · mega' }).click();
+  await expect(page.getByTestId('season-history')).toContainText('Season 1: mega auction');
+  await expect(page.getByTestId('history-retentions')).toHaveCount(0);
 });

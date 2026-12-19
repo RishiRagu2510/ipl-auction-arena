@@ -4,7 +4,7 @@
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card, FranchiseBadge, TextField } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, DoorOpen } from 'lucide-react';
+import { Copy, DoorOpen, History } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
@@ -85,6 +85,12 @@ export function LeaguePage() {
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-400 px-4 py-2 font-semibold text-night-950 hover:bg-gold-300"
             >
               <DoorOpen size={18} aria-hidden="true" /> Enter the room
+            </Link>
+            <Link
+              to={`/league/${leagueId}/history`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 font-semibold text-gold-400 ring-1 ring-gold-400/60 hover:bg-gold-400/10"
+            >
+              <History size={18} aria-hidden="true" /> Season history
             </Link>
           </div>
         </Card>
