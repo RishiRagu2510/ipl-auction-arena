@@ -44,7 +44,13 @@ describe('the auction view', () => {
     const p = real(1);
     let v = apply(
       start(),
-      ev(11, 'lot.opened', { lotId: LOT, player: p, deadline: 1797600010000, arenaRecord: null }),
+      ev(11, 'lot.opened', {
+        lotId: LOT,
+        player: p,
+        deadline: 1797600010000,
+        arenaRecord: null,
+        preload: [],
+      }),
     );
     expect(v.lot).toMatchObject({ lotId: LOT, current: null, priceSeq: 11, stage: 'OPEN' });
     expect(v.newSet).toEqual({ auctionSet: p.auctionSet, setCode: p.setCode });
@@ -100,12 +106,18 @@ describe('the auction view', () => {
       .find((x) => x.auctionSet !== a.auctionSet) as PlayerSummary;
     let v = apply(
       start(),
-      ev(11, 'lot.opened', { lotId: LOT, player: a, deadline: 1, arenaRecord: null }),
+      ev(11, 'lot.opened', { lotId: LOT, player: a, deadline: 1, arenaRecord: null, preload: [] }),
     );
     v = apply(v, ev(12, 'lot.unsold', { lotId: LOT, playerId: a.playerId }));
     v = apply(
       v,
-      ev(13, 'lot.opened', { lotId: LOT2, player: sameSet, deadline: 1, arenaRecord: null }),
+      ev(13, 'lot.opened', {
+        lotId: LOT2,
+        player: sameSet,
+        deadline: 1,
+        arenaRecord: null,
+        preload: [],
+      }),
     );
     expect(v.newSet).toBeNull();
     v = apply(v, ev(14, 'lot.unsold', { lotId: LOT2, playerId: sameSet.playerId }));
@@ -116,6 +128,7 @@ describe('the auction view', () => {
         player: nextSet,
         deadline: 1797600010000,
         arenaRecord: null,
+        preload: [],
       }),
     );
     expect(v.newSet?.auctionSet).toBe(nextSet.auctionSet);
@@ -130,7 +143,13 @@ describe('the auction view', () => {
   it('a new season (P2-01) starts a fresh view with its purses; squads carry over', () => {
     let v = apply(
       start(),
-      ev(11, 'lot.opened', { lotId: LOT, player: real(1), deadline: 1, arenaRecord: null }),
+      ev(11, 'lot.opened', {
+        lotId: LOT,
+        player: real(1),
+        deadline: 1,
+        arenaRecord: null,
+        preload: [],
+      }),
     );
     v = apply(v, ev(12, 'auction.finished', { seasonNo: 1 }));
     v = apply(v, ev(13, 'season.phase', { seasonNo: 1, phase: 'ARCHIVED' }));
@@ -163,7 +182,7 @@ describe('the Bid button', () => {
   const p = real(1);
   const opened = apply(
     start(),
-    ev(11, 'lot.opened', { lotId: LOT, player: p, deadline: 1, arenaRecord: null }),
+    ev(11, 'lot.opened', { lotId: LOT, player: p, deadline: 1, arenaRecord: null, preload: [] }),
   );
   it('offers the base price first, then the next step; says why it is off', () => {
     expect(bidOption(opened, 4, true)).toEqual({ amount: p.basePrice, reason: null });

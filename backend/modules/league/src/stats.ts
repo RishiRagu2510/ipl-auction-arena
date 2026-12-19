@@ -1,6 +1,6 @@
 // The Arena record in the database (ROADMAP P5-01; docs/adr/0049): one row per player per season,
 // added to after every match and fixed once the season is archived (README "Frozen per season").
-import { addStats, type PlayerStats } from '@arena/rules';
+import { addStats, careerStats, type PlayerStats } from '@arena/rules';
 import type { SqlClient } from './sql';
 
 type Row = {
@@ -158,4 +158,59 @@ export async function playerSeasons(
     [leagueId, playerId],
   );
   return rows.map((r) => ({ seasonNo: r.season_no, seasonId: r.season_id, stats: statsOf(r) }));
+}
+
+/** A record as shown: the figures without the ids. */
+export type StatLineOf = Omit<PlayerStats, 'playerId' | 'franchiseId'>;
+const lineOf = (s: PlayerStats): StatLineOf => {
+  const { playerId: _p, franchiseId: _f, ...rest } = s;
+  return rest;
+};
+
+/**
+ * The Arena record of these players (P5-02): their figures in this league's archived seasons only
+ * (an archived season never changes, so every owner sees the same numbers). Players with no
+ * Arena match are left out.
+ */
+export async function arenaRecords(
+  db: SqlClient,
+  leagueId: string,
+  playerIds: number[],
+): Promise<
+  Map<
+    number,
+    { career: StatLineOf; seasons: Array<StatLineOf & { seasonNo: number; franchiseId: number }> }
+  >
+> {
+  const { rows } = await db.query<Row & { season_no: number }>(
+    `SELECT s.season_no, ${COLUMNS.split(', ')
+      .map((c) => `st.${c}`)
+      .join(', ')}
+       FROM league.league_player_season_stats st JOIN league.seasons s ON s.id = st.season_id
+      WHERE st.league_id = $1 AND st.player_id = ANY($2::bigint[]) AND s.status = 'ARCHIVED'
+      ORDER BY st.player_id, s.season_no`,
+    [leagueId, playerIds],
+  );
+  const by = new Map<number, Array<{ seasonNo: number; stats: PlayerStats }>>();
+  for (const r of rows) {
+    const list = by.get(Number(r.player_id)) ?? [];
+    list.push({ seasonNo: r.season_no, stats: statsOf(r) });
+    by.set(Number(r.player_id), list);
+  }
+  const out = new Map<
+    number,
+    { career: StatLineOf; seasons: Array<StatLineOf & { seasonNo: number; franchiseId: number }> }
+  >();
+  for (const [id, list] of by) {
+    const career = careerStats(list.map((x) => x.stats)) as PlayerStats;
+    out.set(id, {
+      career: lineOf(career),
+      seasons: list.map((x) => ({
+        seasonNo: x.seasonNo,
+        franchiseId: x.stats.franchiseId,
+        ...lineOf(x.stats),
+      })),
+    });
+  }
+  return out;
 }

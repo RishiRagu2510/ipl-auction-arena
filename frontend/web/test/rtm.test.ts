@@ -45,7 +45,13 @@ function offered(): AuctionView {
   let v = fromSnapshot(10, { leagueId: LOT, seasonNo: 2, phase: 'AUCTION', franchises, lot: null });
   v = apply(
     v,
-    ev(11, 'lot.opened', { lotId: LOT, player, deadline: 1797600010000, arenaRecord: null }),
+    ev(11, 'lot.opened', {
+      lotId: LOT,
+      player,
+      deadline: 1797600010000,
+      arenaRecord: null,
+      preload: [],
+    }),
   );
   v = apply(
     v,
@@ -111,6 +117,7 @@ describe('the RTM steps in the view', () => {
         current: { franchiseId: WINNER, amount: 300 },
         deadline: 1797600030000,
         rtm: { step: 'RAISE', holderId: HOLDER, winnerId: WINNER, price: 300 },
+        arenaRecord: null,
       },
     });
     expect(v.lot?.rtm?.step).toBe('RAISE');

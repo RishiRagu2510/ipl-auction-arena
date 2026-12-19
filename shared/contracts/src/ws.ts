@@ -3,6 +3,7 @@
 // a disconnect; client commands carry an id so a repeated command gets the first answer.
 import { z } from 'zod';
 import {
+  ArenaRecord,
   ChatMessage,
   ContractSource,
   EpochMs,
@@ -68,18 +69,25 @@ export const ServerEvent = z.discriminatedUnion('type', [
           current: z.strictObject({ franchiseId: FranchiseId, amount: Lakh }).nullable(),
           deadline: EpochMs,
           rtm: RtmState.nullable(),
+          /** The player's Arena record (P5-02); null before his first Arena match. */
+          arenaRecord: ArenaRecord.nullable(),
         })
         .nullable(),
     }),
   ),
-  // arenaRecord: the player's record in this league; null until P5-02 fills it (empty in season 1).
+  // arenaRecord (P5-02): the player's record in this league's finished seasons; null before his
+  // first Arena match (always in season 1). preload: the next 3 lots' records, so the panel never
+  // waits. Every owner sees the same numbers: past seasons are fixed.
   event(
     'lot.opened',
     z.strictObject({
       lotId: LotId,
       player: PlayerSummary,
       deadline: EpochMs,
-      arenaRecord: z.null(),
+      arenaRecord: ArenaRecord.nullable(),
+      preload: z
+        .array(z.strictObject({ playerId: PlayerId, arenaRecord: ArenaRecord.nullable() }))
+        .max(3),
     }),
   ),
   event(

@@ -76,6 +76,8 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   );
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lot-player')).toBeVisible({ timeout: 15_000 });
+  // P5-02: season 1 has no Arena matches yet.
+  await expect(page.getByTestId('arena-record')).toContainText('No Arena matches yet');
 
   // B bids. Kavya goes for every fourth player while the price is at most ₹1 Cr.
   let lots = 0;
@@ -274,6 +276,9 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await expect(page.getByTestId('lot-player')).toBeVisible({ timeout: 15_000 });
   const keptNames = rr.players.map((p: { name: string }) => p.name);
   expect(keptNames).not.toContain(await page.getByTestId('lot-player').textContent());
+  // P5-02: the lot shows the Arena record panel (a released player who played season 1 has
+  // "This league" and "By season" tabs; one who did not shows "No Arena matches yet").
+  await expect(page.getByTestId('arena-record')).toContainText(/By season|No Arena matches yet/);
   // RTM cards: 5 minus the players kept.
   await expect(page.getByTestId('rtm-cards-8')).toHaveText(/2 RTM cards/);
   await expect(page.getByTestId(`rtm-cards-${arjunId}`)).toHaveText(/3 RTM cards/);

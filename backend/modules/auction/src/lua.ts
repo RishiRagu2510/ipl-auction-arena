@@ -10,8 +10,9 @@
 // The franchises hash also holds each franchise's RTM cards left (cards:<id>) and, for each player
 // released this season, the franchise that released him (rel:<playerId>) (P2-04, docs/adr/0033).
 // During a lot's RTM steps the state hash has rtm = OFFER | RAISE | MATCH and rtmFr = the holder.
-// A lot entry is lotId|accelerated lotId|playerId|base|overseas|role|summary JSON; the second id
-// is used if the player comes up again in the accelerated round (empty in that round).
+// A lot entry is lotId|accelerated lotId|playerId|base|overseas|role|Arena record JSON|summary
+// JSON; the second id is used if the player comes up again in the accelerated round (empty in that
+// round). The Arena record (P5-02) is the player's figures in this league's finished seasons, or null.
 // ARGV: 1 league id, 2 room stream length kept, then the script's own arguments.
 // Clock: Valkey's own TIME, the one clock every process agrees on.
 
@@ -46,11 +47,11 @@ local function nextAction(deadline, stage, timerMs)
   return deadline
 end
 local function parseLot(e)
-  return string.match(e, '^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$')
+  return string.match(e, '^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$')
 end
 local function lotEntry(n)
-  local lotId, accId, playerId, base, os, role, summary = parseLot(redis.call('LINDEX', LOTS, n - 1))
-  return lotId, playerId, base, os, summary
+  local lotId, accId, playerId, base, os, role, arena, summary = parseLot(redis.call('LINDEX', LOTS, n - 1))
+  return lotId, playerId, base, os, summary, arena
 end
 -- Bots take their turn after a pause the caller drew (random 1 to 2 s; owner decision).
 local function botTurn(thinkMs)
@@ -193,8 +194,8 @@ if get('between') == '1' then
     local again, data = redis.call('LRANGE', UNSOLD, 0, -1), {}
     local total = num(get('total'))
     for i, n in ipairs(again) do
-      local lotId, accId, playerId, base, os, role, summary = parseLot(redis.call('LINDEX', LOTS, tonumber(n) - 1))
-      redis.call('RPUSH', LOTS, accId .. '||' .. playerId .. '|' .. base .. '|' .. os .. '|' .. role .. '|' .. summary)
+      local lotId, accId, playerId, base, os, role, arena, summary = parseLot(redis.call('LINDEX', LOTS, tonumber(n) - 1))
+      redis.call('RPUSH', LOTS, accId .. '||' .. playerId .. '|' .. base .. '|' .. os .. '|' .. role .. '|' .. arena .. '|' .. summary)
       data[#data + 1] = '[' .. (total + i) .. ',"' .. accId .. '",' .. playerId .. ']'
     end
     redis.call('DEL', UNSOLD)
@@ -218,11 +219,19 @@ if get('between') == '1' then
     if moves[i + 1] == 'human' then redis.call('SREM', BOTS, moves[i]) else redis.call('SADD', BOTS, moves[i]) end
   end
   redis.call('DEL', HANDOVER)
-  local lotId, playerId, base, os, summary = lotEntry(lot)
+  local lotId, playerId, base, os, summary, arena = lotEntry(lot)
   local deadline = NOW + timerMs
+  -- The next 3 lots' Arena records, so the panel never waits (P5-02).
+  local preload = {}
+  local total = num(get('total'))
+  for k = lot + 1, math.min(lot + 3, total) do
+    local _, pid, _, _, _, rec = lotEntry(k)
+    preload[#preload + 1] = '{"playerId":' .. pid .. ',"arenaRecord":' .. rec .. '}'
+  end
   redis.call('HSET', S, 'lot', lot, 'between', '0', 'lotId', lotId, 'player', playerId, 'base', base, 'os', os,
     'price', '0', 'leader', '0', 'deadline', fmt(deadline), 'stage', '0', 'rtm', '', 'rtmFr', '0')
-  local seq = emit('lot.opened', '{"lotId":"' .. lotId .. '","player":' .. summary .. ',"deadline":' .. fmt(deadline) .. ',"arenaRecord":null}')
+  local seq = emit('lot.opened', '{"lotId":"' .. lotId .. '","player":' .. summary .. ',"deadline":' .. fmt(deadline) ..
+    ',"arenaRecord":' .. arena .. ',"preload":[' .. table.concat(preload, ',') .. ']}')
   redis.call('HSET', S, 'priceSeq', seq)
   redis.call('ZADD', DUE, nextAction(deadline, 0, timerMs), LEAGUE)
   botTurn(ARGV[3])

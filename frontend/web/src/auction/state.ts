@@ -1,6 +1,6 @@
 // The auction as this screen sees it (P1-12): room events applied in order to the last room.state.
 // Pure, so it is tested without a browser. The server decides everything; this only shows it.
-import type { PlayerSummary, ServerEvent } from '@arena/contracts';
+import type { ArenaRecord, PlayerSummary, ServerEvent } from '@arena/contracts';
 
 type RoomState = Extract<ServerEvent, { type: 'room.state' }>['payload'];
 
@@ -14,6 +14,8 @@ export interface Lot {
   stage: 'OPEN' | 'ONCE' | 'TWICE';
   /** The right-to-match steps after bidding ends (P2-04), or null. */
   rtm: RtmState | null;
+  /** The player's Arena record (P5-02); null before his first Arena match. */
+  arenaRecord: ArenaRecord | null;
 }
 
 export type RtmState = NonNullable<NonNullable<RoomState['lot']>['rtm']>;
@@ -42,6 +44,8 @@ export interface AuctionView {
   accelerated: boolean;
   finished: boolean;
   fills: number;
+  /** Arena records sent ahead for the next lots (P5-02), by player id. */
+  preloaded: Record<number, ArenaRecord | null>;
 }
 
 export function fromSnapshot(seq: number, s: RoomState): AuctionView {
@@ -49,7 +53,15 @@ export function fromSnapshot(seq: number, s: RoomState): AuctionView {
     seasonNo: s.seasonNo,
     phase: s.phase,
     franchises: s.franchises,
-    lot: s.lot ? { ...s.lot, priceSeq: seq, stage: 'OPEN', rtm: s.lot.rtm ?? null } : null,
+    lot: s.lot
+      ? {
+          ...s.lot,
+          priceSeq: seq,
+          stage: 'OPEN',
+          rtm: s.lot.rtm ?? null,
+          arenaRecord: s.lot.arenaRecord,
+        }
+      : null,
     paused: false,
     last: null,
     newSet: null,
@@ -57,6 +69,7 @@ export function fromSnapshot(seq: number, s: RoomState): AuctionView {
     accelerated: false,
     finished: false,
     fills: 0,
+    preloaded: {},
   };
 }
 
@@ -89,10 +102,13 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
           priceSeq: e.seq,
           stage: 'OPEN',
           rtm: null,
+          arenaRecord: e.payload.arenaRecord,
         },
         newSet,
         currentSet: set,
         last: null,
+        // Only the next lots' records are kept.
+        preloaded: Object.fromEntries(e.payload.preload.map((x) => [x.playerId, x.arenaRecord])),
       };
     }
     case 'bid.placed':

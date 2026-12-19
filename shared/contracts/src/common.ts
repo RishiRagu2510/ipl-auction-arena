@@ -37,6 +37,48 @@ export const PlayerSummary = z.object({
   setCode: z.string().min(1).max(8),
 });
 
+/**
+ * A player's Arena record (README "Player stats shown while bidding"; P5-01, P5-02): his figures in
+ * this league's matches only, never real IPL statistics; Super Overs excluded; no fielding (the
+ * simulator names no fielders). Whole numbers: averages, strike rates and economy are worked out
+ * where they are shown, with a dash when the divisor is zero.
+ */
+const Count = z.int().min(0);
+export const StatLine = z.strictObject({
+  matches: Count,
+  batInnings: Count,
+  notOuts: Count,
+  runs: Count,
+  ballsFaced: Count,
+  highestScore: Count,
+  highestNotOut: z.boolean(),
+  fours: Count,
+  sixes: Count,
+  fifties: Count,
+  hundreds: Count,
+  bowlInnings: Count,
+  ballsBowled: Count,
+  runsConceded: Count,
+  wickets: Count,
+  maidens: Count,
+  bestWickets: Count,
+  bestRuns: Count,
+  fourWickets: Count,
+  fiveWickets: Count,
+  /** MVP points in tenths. */
+  mvpTenths: Count,
+});
+export const ArenaRecord = z.strictObject({
+  /** All finished seasons together. */
+  career: StatLine,
+  /** One row per finished season, oldest first, with the team he played for. */
+  seasons: z.array(
+    StatLine.extend({ seasonNo: z.int().positive(), franchiseId: z.int().min(1).max(10) }),
+  ),
+});
+export type StatLine = z.infer<typeof StatLine>;
+export type ArenaRecord = z.infer<typeof ArenaRecord>;
+
 export type Lakh = z.infer<typeof Lakh>;
 export type Role = z.infer<typeof Role>;
 export type SeasonPhase = z.infer<typeof SeasonPhase>;

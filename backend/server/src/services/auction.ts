@@ -5,7 +5,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { type AuctionEngine, type AuctionSetup, createRoom, roomRecord } from '@arena/auction';
 import { auctionPool, catalogPlayers, playerSummaries, ratingsVersion } from '@arena/catalog';
-import { auctionSettings, releasedPlayers, roomRoster, startSeasonAuction } from '@arena/league';
+import {
+  arenaRecords,
+  auctionSettings,
+  releasedPlayers,
+  roomRoster,
+  startSeasonAuction,
+} from '@arena/league';
 import { AUCTION_DEFAULTS, auctionOrder, seasonPool } from '@arena/rules';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
@@ -48,6 +54,13 @@ async function setupFromDb(
   // RTM (P2-04): cards from the retention window, less those used in lots already closed.
   const cards = await seasonRtmCards(db, seasonId);
   const released = await releasedPlayers(db, leagueId, settings.seasonNo);
+  // The Arena record (P5-02): each player's figures in this league's finished seasons, fixed, so
+  // every owner sees the same numbers; sent with each lot (none in season 1).
+  const arena = await arenaRecords(
+    db,
+    leagueId,
+    record.lots.map((l) => l.playerId),
+  );
   // Lots already closed stay closed; the open lot (if any) starts again with no bids.
   const lotsClosed = record.lots.findIndex((l) => l.status === 'PENDING');
   return {
@@ -96,7 +109,7 @@ async function setupFromDb(
       // A main lot's id for the accelerated round: its round-2 lot if already made, else a new one.
       const second = record.lots.find((x) => x.round === 2 && x.playerId === l.playerId);
       const accId = l.round === 2 ? '' : (second?.lotId ?? randomUUID());
-      return { lotId: l.lotId, accId, player };
+      return { lotId: l.lotId, accId, player, arena: arena.get(l.playerId) ?? null };
     }),
   };
 }

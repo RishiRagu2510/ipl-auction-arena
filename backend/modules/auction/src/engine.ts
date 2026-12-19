@@ -1,7 +1,7 @@
 // The live auction in Valkey (ROADMAP P1-07, P1-08; docs/adr/0020, 0021). This class names the keys
 // and calls the scripts in lua.ts; the scripts make every decision.
 import { createHash, randomInt } from 'node:crypto';
-import type { ErrorCode, PlayerSummary } from '@arena/contracts';
+import type { ArenaRecord, ErrorCode, PlayerSummary } from '@arena/contracts';
 import { AUCTION_DEFAULTS } from '@arena/rules';
 import type Valkey from 'iovalkey';
 import {
@@ -53,8 +53,11 @@ export interface AuctionSetup {
   carried?: PlayerSummary[];
   /** Players released this season, with the franchise that released them (for RTM offers). */
   released: { playerId: number; franchiseId: number }[];
-  /** Every lot in order, closed ones included. accId: the lot id for the accelerated round ('' in it). */
-  lots: { lotId: string; accId: string; player: PlayerSummary }[];
+  /**
+   * Every lot in order, closed ones included. accId: the lot id for the accelerated round ('' in
+   * it). arena: the player's Arena record (P5-02), sent in lot.opened; null before his first match.
+   */
+  lots: { lotId: string; accId: string; player: PlayerSummary; arena?: ArenaRecord | null }[];
 }
 
 export interface BidCommand {
@@ -99,6 +102,8 @@ export interface AuctionSnapshot {
     current: { franchiseId: number; amount: number } | null;
     deadline: number;
     rtm: RtmState | null;
+    /** The player's Arena record (P5-02), as lot.opened sent it. */
+    arenaRecord: ArenaRecord | null;
   } | null;
   franchises: {
     franchiseId: number;
@@ -206,7 +211,12 @@ export class AuctionEngine {
   /** Starts (or rebuilds) a room's auction; the first lot opens on the next tick. */
   async init(leagueId: string, s: AuctionSetup): Promise<'started' | 'exists'> {
     for (const l of s.lots)
-      if (l.lotId.includes('|') || l.accId.includes('|')) throw new Error('bad lot id');
+      if (
+        l.lotId.includes('|') ||
+        l.accId.includes('|') ||
+        JSON.stringify(l.arena ?? null).includes('|')
+      )
+        throw new Error('bad lot entry');
     const fr = s.franchises.flatMap((f) => [
       f.franchiseId,
       f.purse,
@@ -224,6 +234,7 @@ export class AuctionEngine {
         l.player.basePrice,
         l.player.isOverseas ? 1 : 0,
         l.player.role,
+        JSON.stringify(l.arena ?? null),
         JSON.stringify(l.player),
       ].join('|'),
     );
@@ -380,7 +391,7 @@ export class AuctionEngine {
     if (!cached) {
       const players = new Map<number, PlayerSummary>();
       for (const e of await this.valkey.lrange(LOTS, 0, -1)) {
-        const p = JSON.parse(e.split('|').slice(6).join('|')) as PlayerSummary;
+        const p = JSON.parse(e.split('|').slice(7).join('|')) as PlayerSummary;
         players.set(p.playerId, p);
       }
       const total = [...players.values()].reduce((t, p) => t + p.basePrice, 0);
@@ -472,7 +483,8 @@ export class AuctionEngine {
       const leader = Number(st.leader);
       lot = {
         lotId: st.lotId as string,
-        player: JSON.parse(entry.split('|').slice(6).join('|')) as PlayerSummary,
+        player: JSON.parse(entry.split('|').slice(7).join('|')) as PlayerSummary,
+        arenaRecord: JSON.parse(entry.split('|')[6] as string) as ArenaRecord | null,
         current: leader > 0 ? { franchiseId: leader, amount: Number(st.price) } : null,
         deadline: st.status === 'PAUSED' ? Date.now() + Number(st.remaining) : Number(st.deadline),
         rtm: rtmOf(st),

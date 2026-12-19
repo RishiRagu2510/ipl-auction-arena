@@ -6,6 +6,7 @@ import { Button, FranchiseBadge, TextField } from '@arena/ui';
 import { Gavel, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatLakh } from '../client';
+import { ArenaPanel } from './arena-panel';
 import type { AuctionView } from './state';
 import { setName } from './state';
 
@@ -269,10 +270,12 @@ export function LotPanel({
                 : ''}
             </p>
           </div>
-          <div className="rounded-xl bg-night-800 p-3 text-sm text-ink-muted">
-            <p className="font-medium text-ink">Arena record</p>
-            <p>No Arena matches yet.</p>
-          </div>
+          <ArenaPanel
+            key={lot.lotId}
+            record={lot.arenaRecord}
+            role={lot.player.role}
+            team={(id) => team(id)?.name ?? `Franchise ${id}`}
+          />
         </div>
       ) : view.finished ? (
         <p className="py-6 text-lg">
