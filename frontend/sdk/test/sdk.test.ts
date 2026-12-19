@@ -131,9 +131,12 @@ describe('createApi', () => {
   it('checks replies against the contract and turns refusals into ApiFailure', async () => {
     const fake = vi.fn(async (url: string) =>
       url.endsWith('/config')
-        ? new Response(JSON.stringify({ googleEnabled: true, termsVersion: '0.1' }), {
-            status: 200,
-          })
+        ? new Response(
+            JSON.stringify({ googleEnabled: true, termsVersion: '0.1', pushPublicKey: null }),
+            {
+              status: 200,
+            },
+          )
         : new Response(
             JSON.stringify({
               error: {
@@ -146,7 +149,11 @@ describe('createApi', () => {
           ),
     );
     const api = createApi({ fetch: fake as unknown as typeof fetch });
-    expect(await api.config()).toEqual({ googleEnabled: true, termsVersion: '0.1' });
+    expect(await api.config()).toEqual({
+      googleEnabled: true,
+      termsVersion: '0.1',
+      pushPublicKey: null,
+    });
     expect(fake.mock.calls[0]?.[0]).toBe('/api/config');
     const err = await api
       .joinLeague({ roomCode: 'K7MP2QXA', password: 'room password' })
