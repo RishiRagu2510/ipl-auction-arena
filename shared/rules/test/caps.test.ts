@@ -1,7 +1,7 @@
 // Orange and Purple Caps (ROADMAP P4-04; docs/adr/0044): runs then strike rate, wickets then
 // economy, then shared. Player ids are real (players.csv); the figures are ones a T20 season gives.
 import { describe, expect, it } from 'vitest';
-import { orangeCap, type PlayerTotals, purpleCap } from '../src/index';
+import { mostSixes, mvp, mvpTenths, orangeCap, type PlayerTotals, purpleCap } from '../src/index';
 import { REAL_PLAYERS } from './real-players';
 
 const [a, b, c, d] = REAL_PLAYERS.slice(0, 4).map((p) => p.playerId) as [
@@ -21,6 +21,7 @@ const line = (playerId: number, over: Partial<PlayerTotals>): PlayerTotals => ({
   ballsBowled: 0,
   runsConceded: 0,
   wickets: 0,
+  dots: 0,
   ...over,
 });
 
@@ -72,5 +73,34 @@ describe('Purple Cap', () => {
     ]);
     expect(shared.holders.sort((x, y) => x - y)).toEqual([c, d].sort((x, y) => x - y));
     expect(purpleCap([line(a, { ballsBowled: 24, runsConceded: 30 })]).holders).toEqual([]);
+  });
+});
+
+describe('Most Sixes and MVP (P4-06)', () => {
+  it('most sixes; equal sixes to fewer balls faced; still level, shared', () => {
+    expect(
+      mostSixes([line(a, { sixes: 12, balls: 140 }), line(b, { sixes: 12, balls: 120 })]).holders,
+    ).toEqual([b]);
+    expect(
+      mostSixes([
+        line(a, { sixes: 12, balls: 120 }),
+        line(b, { sixes: 12, balls: 120 }),
+      ]).holders.sort((x, y) => x - y),
+    ).toEqual([a, b].sort((x, y) => x - y));
+    expect(mostSixes([line(a, { runs: 40, balls: 30 })]).holders).toEqual([]);
+  });
+  it('MVP on the IPL weights, in tenths: 3.5 a wicket or six, 2.5 a four, 1 a dot ball', () => {
+    expect(mvpTenths(line(a, { wickets: 2, sixes: 3, fours: 4, dots: 10 }))).toBe(
+      70 + 105 + 100 + 100,
+    );
+    // 8 wickets and 40 dot balls (68.0 points) beat 20 fours and 4 sixes (64.0).
+    const allRounder = line(a, { wickets: 8, dots: 40 });
+    const batter = line(b, { fours: 20, sixes: 4 });
+    expect(mvp([allRounder, batter]).holders).toEqual([a]);
+    expect(mvpTenths(allRounder)).toBe(680);
+    expect(mvpTenths(batter)).toBe(640);
+    expect(
+      mvp([line(c, { wickets: 2 }), line(d, { sixes: 2 })]).holders.sort((x, y) => x - y),
+    ).toEqual([c, d].sort((x, y) => x - y));
   });
 });

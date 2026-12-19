@@ -3,10 +3,15 @@
 // (worker role) with short steps (DEV_LINEUP_MS, DEV_READY_MS). Season 1 squads are real players
 // from players.csv at their real base prices, at most 8 overseas each.
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { LiveView, MatchesView, MatchSummary, SeasonTable } from '@arena/contracts';
 import {
   formatNrr,
+  mostSixes,
+  mvp,
+  mvpTenths,
   orangeCap,
   type PlayerTotals,
   playoffSeeds,
@@ -17,8 +22,10 @@ import { type MatchResult, matchLines, scorecardProblems } from '@arena/sim-engi
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Running, startServer } from '../src/app';
 import { serverSettings } from '../src/config/env';
+import { readSeasonArchive } from '../src/services/archive';
 import { matchSeed } from '../src/services/matches';
 import { hashSeed } from '../src/services/table';
+import { localStore } from '../src/storage/object-store';
 import { httpClient } from './support/client';
 import { type TestDatabase, testDatabase } from './support/postgres';
 
@@ -29,6 +36,16 @@ let tdb: TestDatabase;
 let app: Running;
 const inbox = new Map<string, string>();
 let env: Record<string, string>;
+const archiveDir = mkdtempSync(join(tmpdir(), 'arena-archive-'));
+const archived = async (seasonId: string) => {
+  const end = Date.now() + 90_000;
+  for (;;) {
+    const f = await readSeasonArchive(app.db, localStore(archiveDir), seasonId);
+    if (f) return f;
+    if (Date.now() > end) throw new Error('no archive file');
+    await new Promise((r) => setTimeout(r, 300));
+  }
+};
 
 beforeAll(async () => {
   tdb = await testDatabase();
@@ -41,6 +58,7 @@ beforeAll(async () => {
     DEV_LINEUP_MS: String(LINEUP_MS),
     DEV_READY_MS: String(READY_MS),
     DEV_CALL_MS: String(CALL_MS),
+    ARCHIVE_DIR: archiveDir,
   };
   const email = { sendSignInCode: async (to: string, code: string) => void inbox.set(to, code) };
   app = await startServer(
@@ -185,8 +203,17 @@ describe('a whole season with two humans offline (P4-03 and P4-04 "done when")',
     expect(league.flatMap((r) => [r.home, r.away]).filter((f) => human.has(f))).toHaveLength(8);
     // Every stored match passes the engine's checks, carries its seed and engine version, and its
     // summary agrees with the scorecard.
-    const stored = await cards(seasonId);
+    // After the Final the season is archived at once (P4-06): the full scorecards are read from
+    // its archive file, and the database keeps only the summaries.
+    const file = await archived(seasonId);
+    const stored = file.matches.map((m) => ({
+      match_no: m.matchNo,
+      seed: String(m.seed),
+      engine_version: m.engineVersion,
+      card: m.card as MatchResult,
+    }));
     expect(stored).toHaveLength(24);
+    expect((await cards(seasonId)).every((c) => c.card === null)).toBe(true);
     for (const c of stored) {
       expect(scorecardProblems(c.card)).toEqual([]);
       expect(Number(c.seed)).toBe(matchSeed(seasonId, c.match_no));
@@ -270,6 +297,7 @@ describe('a whole season with two humans offline (P4-03 and P4-04 "done when")',
           ballsBowled: 0,
           runsConceded: 0,
           wickets: 0,
+          dots: 0,
         };
         t.innings += l.batted ? 1 : 0;
         t.runs += l.runs;
@@ -279,6 +307,7 @@ describe('a whole season with two humans offline (P4-03 and P4-04 "done when")',
         t.ballsBowled += l.ballsBowled;
         t.runsConceded += l.runsConceded;
         t.wickets += l.wickets;
+        t.dots += l.dots;
         all.set(l.playerId, t);
       }
     const orange = orangeCap([...all.values()]);
@@ -308,19 +337,55 @@ describe('a whole season with two humans offline (P4-03 and P4-04 "done when")',
     while ((await status()) !== 'ARCHIVED' && Date.now() < until2)
       await new Promise((r) => setTimeout(r, 200));
     expect(await status()).toBe('ARCHIVED');
-    const awards = await app.db.query<{ award: string; franchise_id: number }>(
-      `SELECT award, franchise_id FROM league.season_awards WHERE season_id = $1 ORDER BY award`,
+    const awards = await app.db.query<{
+      award: string;
+      franchise_id: number;
+      player_id: string | null;
+      value: string | null;
+    }>(
+      `SELECT award, franchise_id, player_id, value FROM league.season_awards WHERE season_id = $1
+        ORDER BY award, player_id`,
       [seasonId],
     );
     const final = po('FINAL');
     const runnerUp = final.winner === final.home ? final.away : final.home;
-    expect(awards.rows).toEqual([
-      { award: 'CHAMPION', franchise_id: final.winner },
-      { award: 'RUNNER_UP', franchise_id: runnerUp },
-    ]);
-    const archived = (await call('GET', `/api/seasons/${seasonId}/table`, creator))
+    // P4-06: every holder of each award, as the rules decide them from every match's lines.
+    const totals = [...all.values()];
+    const rows = (award: string, race: { holders: number[] }, value: (p: PlayerTotals) => number) =>
+      race.holders.map((id) => {
+        const p = all.get(id) as PlayerTotals;
+        return {
+          award,
+          franchise_id: p.franchiseId,
+          player_id: String(id),
+          value: value(p).toFixed(1),
+        };
+      });
+    const want = [
+      { award: 'CHAMPION', franchise_id: final.winner, player_id: null, value: null },
+      { award: 'RUNNER_UP', franchise_id: runnerUp, player_id: null, value: null },
+      ...rows('ORANGE_CAP', orange, (p) => p.runs),
+      ...rows('PURPLE_CAP', purple, (p) => p.wickets),
+      ...rows('MOST_SIXES', mostSixes(totals), (p) => p.sixes),
+      ...rows('MVP', mvp(totals), (p) => mvpTenths(p) / 10),
+    ];
+    const order = (x: { award: string; player_id: string | null }) =>
+      `${x.award}:${x.player_id ?? ''}`;
+    expect([...awards.rows].sort((a, b) => order(a).localeCompare(order(b)))).toEqual(
+      want.sort((a, b) => order(a).localeCompare(order(b))),
+    );
+    // P4-06: the archive file (read back against its checksum) holds the season's every match,
+    // each summary equal to the database's, and the (empty) auction ledger of this test league.
+    expect(file.seasonNo).toBe(1);
+    expect(file.engineVersion).toBe('2');
+    for (const m of file.matches)
+      expect(m.summary).toEqual(done.results.find((r) => r.matchNo === m.matchNo));
+    expect(file.ledger).toEqual({ lots: [], bids: [] });
+    const after = (await call('GET', `/api/seasons/${seasonId}/table`, creator))
       .body as SeasonTable;
-    expect([archived.champion, archived.runnerUp]).toEqual([final.winner, runnerUp]);
+    expect([after.champion, after.runnerUp]).toEqual([final.winner, runnerUp]);
+    expect(after.orangeCap).toEqual(table.orangeCap);
+    expect(after.awards.map((a) => a.award)).toContain('MVP');
     // The next season starts, and its draw puts the champion and runner-up in different tables.
     expect((await call('POST', `/api/leagues/${leagueId}/seasons`, creator)).status).toBe(201);
     const h = (await call('GET', `/api/leagues/${leagueId}/history/2`, creator)).body as {
@@ -440,6 +505,11 @@ describe('an owner at the matchday (P4-03)', () => {
     );
     const v = await until(seasonId, creator, (x) => x.status === 'DONE', 70_000);
     expect(v.results.length).toBeLessThan(20);
+    // Any matches it played still go to an archive file (the sweep); it has no awards (no Final).
+    if (v.results.length) {
+      const file = await archived(seasonId);
+      expect(file.matches).toHaveLength(v.results.length);
+    }
   }, 90_000);
 });
 

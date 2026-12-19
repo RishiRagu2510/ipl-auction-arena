@@ -136,28 +136,90 @@ export async function moveSeason(
   return rows.length === 1;
 }
 
+export interface Award {
+  award: 'CHAMPION' | 'RUNNER_UP' | 'ORANGE_CAP' | 'PURPLE_CAP' | 'MOST_SIXES' | 'MVP';
+  franchiseId: number;
+  /** null for the champion and runner-up. */
+  playerId: number | null;
+  /** Runs, wickets, sixes or MVP points; null for the champion and runner-up. */
+  value: number | null;
+}
+
 /**
- * COMPLETE to ARCHIVED (P4-04; owner decision 19 December 2026: archive at once), with the
- * champion and runner-up. P4-06 adds the other awards and the archive file to this step.
- * False if the season was not COMPLETE.
+ * COMPLETE to ARCHIVED (P4-04; owner decision 19 December 2026: archive at once) with the awards
+ * (P4-06): champion, runner-up and every holder of a cap, Most Sixes and MVP. False if the season
+ * was not COMPLETE.
  */
 export async function archiveSeason(
   db: SqlClient,
   seasonId: string,
-  champion: number,
-  runnerUp: number,
+  awards: Award[],
 ): Promise<boolean> {
   const { rows } = await db.query(
     `UPDATE league.seasons SET status = 'ARCHIVED' WHERE id = $1 AND status = 'COMPLETE' RETURNING id`,
     [seasonId],
   );
   if (!rows.length) return false;
-  await db.query(
-    `INSERT INTO league.season_awards (season_id, award, franchise_id) VALUES ($1, 'CHAMPION', $2), ($1, 'RUNNER_UP', $3)
-     ON CONFLICT DO NOTHING`,
-    [seasonId, champion, runnerUp],
-  );
+  for (const a of awards)
+    await db.query(
+      `INSERT INTO league.season_awards (season_id, award, franchise_id, player_id, value)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+      [seasonId, a.award, a.franchiseId, a.playerId, a.value],
+    );
   return true;
+}
+
+/** The season's awards, in a fixed order (team awards first). */
+export async function seasonAwards(db: SqlClient, seasonId: string): Promise<Award[]> {
+  const { rows } = await db.query<{
+    award: Award['award'];
+    franchise_id: number;
+    player_id: string | null;
+    value: string | null;
+  }>(
+    `SELECT award, franchise_id, player_id, value FROM league.season_awards WHERE season_id = $1
+      ORDER BY array_position(ARRAY['CHAMPION','RUNNER_UP','ORANGE_CAP','PURPLE_CAP','MOST_SIXES','MVP'], award), player_id`,
+    [seasonId],
+  );
+  return rows.map((r) => ({
+    award: r.award,
+    franchiseId: r.franchise_id,
+    playerId: r.player_id === null ? null : Number(r.player_id),
+    value: r.value === null ? null : Number(r.value),
+  }));
+}
+
+/** A season's archive file (P4-06), if written. */
+export async function seasonArchive(
+  db: SqlClient,
+  seasonId: string,
+): Promise<{ objectKey: string; bytes: number; sha256: string; engineVersion: string } | null> {
+  const { rows } = await db.query<{
+    object_key: string;
+    bytes: number;
+    sha256: string;
+    engine_version: string;
+  }>(
+    'SELECT object_key, bytes, sha256, engine_version FROM league.season_archives WHERE season_id = $1',
+    [seasonId],
+  );
+  const r = rows[0];
+  return r
+    ? { objectKey: r.object_key, bytes: r.bytes, sha256: r.sha256, engineVersion: r.engine_version }
+    : null;
+}
+
+export async function saveSeasonArchive(
+  db: SqlClient,
+  seasonId: string,
+  a: { objectKey: string; bytes: number; sha256: string; engineVersion: string },
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `INSERT INTO league.season_archives (season_id, object_key, engine_version, bytes, sha256)
+     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING season_id`,
+    [seasonId, a.objectKey, a.engineVersion, a.bytes, a.sha256],
+  );
+  return rows.length === 1;
 }
 
 /** Seasons waiting at COMPLETE (the archive job's sweep). */

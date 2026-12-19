@@ -26,6 +26,9 @@ describe('matchLines', () => {
           );
         }
         expect(new Set(lines.map((l) => l.playerId)).size).toBe(lines.length);
+        expect(lines.reduce((t, l) => t + l.dots, 0)).toBe(
+          m.events.filter((e) => e.kind === 'LEGAL' && e.batRuns === 0).length,
+        );
       }),
       { numRuns: 300 },
     );

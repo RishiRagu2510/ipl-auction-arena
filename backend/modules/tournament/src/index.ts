@@ -22,6 +22,8 @@ export type {
 export {
   addPlayoffFixture,
   allFixtures,
+  archiveContent,
+  dropCards,
   dueLive,
   dueStages,
   lastOwnerLineup,
@@ -36,6 +38,7 @@ export {
   saveLive,
   savePlayerLines,
   saveResult,
+  seasonsWithCards,
   setSeeds,
   setStage,
   stageOf,

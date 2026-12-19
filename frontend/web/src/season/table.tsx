@@ -36,6 +36,7 @@ export function TableCard({ seasonId }: { seasonId: string }) {
           2 of each table reach the playoffs.
         </p>
         {v.playoffs.length ? <Bracket v={v} name={name} /> : null}
+        {v.awards.length ? <Awards v={v} name={name} /> : null}
         <Caps v={v} name={name} />
       </div>
     </Card>
@@ -133,6 +134,22 @@ function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
           <p className="text-ink-faint">No runs yet.</p>
         )}
       </div>
+      <Race
+        testId="most-sixes"
+        title="Most Sixes"
+        rows={v.mostSixes}
+        name={name}
+        line={(p) => `${p.sixes} sixes off ${p.balls} balls`}
+        empty="No sixes yet."
+      />
+      <Race
+        testId="mvp"
+        title="MVP (points)"
+        rows={v.mvp}
+        name={name}
+        line={(p) => `${(p.mvpTenths / 10).toFixed(1)} points`}
+        empty="No points yet."
+      />
       <div data-testid="purple-cap">
         <h3 className="mb-1 font-semibold">Purple Cap (wickets)</h3>
         {v.purpleCap.length ? (
@@ -150,6 +167,75 @@ function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
           <p className="text-ink-faint">No wickets yet.</p>
         )}
       </div>
+    </div>
+  );
+}
+
+type CapRow = SeasonTable['orangeCap'][number];
+
+function Race({
+  testId,
+  title,
+  rows,
+  name,
+  line,
+  empty,
+}: {
+  testId: string;
+  title: string;
+  rows: CapRow[];
+  name: (id: number) => string;
+  line: (p: CapRow) => string;
+  empty: string;
+}) {
+  return (
+    <div data-testid={testId}>
+      <h3 className="mb-1 font-semibold">{title}</h3>
+      {rows.length ? (
+        <ol className="flex flex-col gap-0.5">
+          {rows.map((p) => (
+            <li key={p.playerId} className={p.holder ? 'font-semibold' : ''}>
+              {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
+              {line(p)}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-ink-faint">{empty}</p>
+      )}
+    </div>
+  );
+}
+
+const AWARD_WORDS: Record<SeasonTable['awards'][number]['award'], string> = {
+  CHAMPION: 'Champion',
+  RUNNER_UP: 'Runner-up',
+  ORANGE_CAP: 'Orange Cap',
+  PURPLE_CAP: 'Purple Cap',
+  MOST_SIXES: 'Most Sixes',
+  MVP: 'MVP',
+};
+const UNIT: Partial<Record<SeasonTable['awards'][number]['award'], string>> = {
+  ORANGE_CAP: 'runs',
+  PURPLE_CAP: 'wickets',
+  MOST_SIXES: 'sixes',
+  MVP: 'points',
+};
+
+/** The season's awards, once it is archived (P4-06); shared awards list every holder. */
+function Awards({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
+  return (
+    <div data-testid="awards">
+      <h3 className="mb-1 font-semibold">Awards</h3>
+      <ul className="flex flex-col gap-0.5">
+        {v.awards.map((a) => (
+          <li key={`${a.award}-${a.playerId ?? a.franchiseId}`}>
+            <span className="text-ink-muted">{AWARD_WORDS[a.award]}:</span>{' '}
+            {a.name ? `${a.name} (${name(a.franchiseId)})` : name(a.franchiseId)}
+            {a.value !== null ? ` · ${a.value} ${UNIT[a.award] ?? ''}` : ''}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

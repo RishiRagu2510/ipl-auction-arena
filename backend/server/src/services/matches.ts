@@ -23,6 +23,7 @@ import type {
   MatchSummary,
 } from '@arena/contracts';
 import {
+  type Award,
   archiveSeason,
   completeSeasons,
   currentSquads,
@@ -37,9 +38,14 @@ import {
   type LineupPlayer,
   lineupBowlers,
   lineupErrors,
+  mostSixes,
+  mvp,
+  mvpTenths,
   nextPlayoffs,
+  orangeCap,
   type PlayoffSeeds,
   playoffSeeds,
+  purpleCap,
 } from '@arena/rules';
 import {
   type BaseRates,
@@ -66,6 +72,7 @@ import {
   markReady,
   matchCard,
   matchdayLineups,
+  playerTotals,
   readyFranchises,
   resultSummaries,
   type Stage,
@@ -85,7 +92,9 @@ import type { PgBoss } from 'pg-boss';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import { enqueue } from '../jobs/queues';
+import type { ObjectStore } from '../storage/object-store';
 import type { RoomEvents } from '../ws/room-events';
+import { archiveDueSeasons, archiveSeasonFile } from './archive';
 import { hashSeed, leagueTables } from './table';
 import { ensureSeasonFixtures } from './tournament';
 
@@ -103,6 +112,8 @@ export interface MatchesDeps {
   boss: PgBoss;
   /** Development and browser tests only: shorter steps (DEV_LINEUP_MS, DEV_READY_MS, DEV_CALL_MS). */
   timing?: { lineupMs?: number; readyMs?: number; callMs?: number } | undefined;
+  /** Where finished seasons' archive files go (P4-06); without one, the ball-by-ball stays in the database. */
+  store?: ObjectStore | undefined;
 }
 
 type Player = LineupPlayer & { name: string };
@@ -936,7 +947,27 @@ export async function archiveCompleteSeason(d: MatchesDeps, seasonId: string): P
       : undefined;
     if (!final || final.winner === null) throw new Error(`season ${seasonId} has no final result`);
     const runnerUp = final.winner === final.home ? final.away : final.home;
-    if (!(await archiveSeason(tx, seasonId, final.winner, runnerUp))) return null;
+    // The awards (P4-06): every holder of a cap, Most Sixes and MVP (league stage and playoffs,
+    // never Super Overs), as the rules decide them; shared awards have a row per player.
+    const totals = await playerTotals(tx, tournamentId as string);
+    const holders = (
+      award: Award['award'],
+      race: { holders: number[] },
+      value: (p: (typeof totals)[number]) => number,
+    ): Award[] =>
+      race.holders.map((id) => {
+        const p = totals.find((t) => t.playerId === id) as (typeof totals)[number];
+        return { award, franchiseId: p.franchiseId, playerId: id, value: value(p) };
+      });
+    const awards: Award[] = [
+      { award: 'CHAMPION', franchiseId: final.winner, playerId: null, value: null },
+      { award: 'RUNNER_UP', franchiseId: runnerUp, playerId: null, value: null },
+      ...holders('ORANGE_CAP', orangeCap(totals), (p) => p.runs),
+      ...holders('PURPLE_CAP', purpleCap(totals), (p) => p.wickets),
+      ...holders('MOST_SIXES', mostSixes(totals), (p) => p.sixes),
+      ...holders('MVP', mvp(totals), (p) => mvpTenths(p) / 10),
+    ];
+    if (!(await archiveSeason(tx, seasonId, awards))) return null;
     return info;
   });
   if (!done) return false;
@@ -944,6 +975,8 @@ export async function archiveCompleteSeason(d: MatchesDeps, seasonId: string): P
     seasonNo: done.seasonNo,
     phase: 'ARCHIVED',
   });
+  // The ball-by-ball goes to the season's archive file (the sweep tries again if this fails).
+  if (d.store) await archiveSeasonFile(d.db, d.store, seasonId);
   return true;
 }
 
@@ -1176,5 +1209,6 @@ export async function advanceDueStages(d: MatchesDeps): Promise<number> {
   const due = [...new Set([...(await dueStages(d.db)), ...(await dueLive(d.db))])];
   for (const id of due) await advance(d, id);
   for (const id of await completeSeasons(d.db)) await archiveCompleteSeason(d, id);
+  if (d.store) await archiveDueSeasons(d.db, d.store);
   return due.length;
 }

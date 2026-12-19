@@ -18,6 +18,8 @@ export interface PlayerLine {
   /** Runs conceded (off the bat, wides and no balls). */
   runsConceded: number;
   wickets: number;
+  /** Dot balls bowled: fair balls with nothing off the bat (byes and leg byes are not his). */
+  dots: number;
 }
 
 export function matchLines(m: MatchResult): PlayerLine[] {
@@ -37,6 +39,7 @@ export function matchLines(m: MatchResult): PlayerLine[] {
         ballsBowled: 0,
         runsConceded: 0,
         wickets: 0,
+        dots: 0,
       };
       lines.set(playerId, l);
     }
@@ -61,5 +64,10 @@ export function matchLines(m: MatchResult): PlayerLine[] {
       l.wickets += w.wickets;
     }
   }
+  for (const e of m.events)
+    if (e.kind === 'LEGAL' && e.batRuns === 0) {
+      const l = lines.get(e.bowler);
+      if (l) l.dots++;
+    }
   return [...lines.values()].sort((a, b) => a.playerId - b.playerId);
 }

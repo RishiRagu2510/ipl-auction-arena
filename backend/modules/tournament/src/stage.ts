@@ -456,6 +456,7 @@ export interface StoredPlayerLine {
   ballsBowled: number;
   runsConceded: number;
   wickets: number;
+  dots: number;
 }
 
 export async function savePlayerLines(
@@ -469,11 +470,11 @@ export async function savePlayerLines(
   await db.query(
     `INSERT INTO tournament.player_lines
        (tournament_id, match_no, player_id, franchise_id, batted, runs, balls, fours, sixes, out,
-        balls_bowled, runs_conceded, wickets)
+        balls_bowled, runs_conceded, wickets, dots)
      SELECT $1, $2, x.*
        FROM unnest($3::bigint[], $4::smallint[], $5::boolean[], $6::int[], $7::int[], $8::int[],
-                   $9::int[], $10::boolean[], $11::int[], $12::int[], $13::int[])
-         AS x(player_id, franchise_id, batted, runs, balls, fours, sixes, out, balls_bowled, runs_conceded, wickets)
+                   $9::int[], $10::boolean[], $11::int[], $12::int[], $13::int[], $14::int[])
+         AS x(player_id, franchise_id, batted, runs, balls, fours, sixes, out, balls_bowled, runs_conceded, wickets, dots)
      ON CONFLICT DO NOTHING`,
     [
       tournamentId,
@@ -489,6 +490,7 @@ export async function savePlayerLines(
       col('ballsBowled'),
       col('runsConceded'),
       col('wickets'),
+      col('dots'),
     ],
   );
 }
@@ -509,6 +511,7 @@ export async function playerTotals(
     ballsBowled: number;
     runsConceded: number;
     wickets: number;
+    dots: number;
   }>
 > {
   const { rows } = await db.query<{
@@ -522,10 +525,12 @@ export async function playerTotals(
     balls_bowled: string;
     runs_conceded: string;
     wickets: string;
+    dots: string;
   }>(
     `SELECT player_id, min(franchise_id) AS franchise_id, count(*) FILTER (WHERE batted) AS innings,
             sum(runs) AS runs, sum(balls) AS balls, sum(fours) AS fours, sum(sixes) AS sixes,
-            sum(balls_bowled) AS balls_bowled, sum(runs_conceded) AS runs_conceded, sum(wickets) AS wickets
+            sum(balls_bowled) AS balls_bowled, sum(runs_conceded) AS runs_conceded, sum(wickets) AS wickets,
+            sum(dots) AS dots
        FROM tournament.player_lines WHERE tournament_id = $1 GROUP BY player_id`,
     [tournamentId],
   );
@@ -540,6 +545,7 @@ export async function playerTotals(
     ballsBowled: Number(r.balls_bowled),
     runsConceded: Number(r.runs_conceded),
     wickets: Number(r.wickets),
+    dots: Number(r.dots),
   }));
 }
 
@@ -552,7 +558,67 @@ export async function resultSummaries<T>(db: SqlClient, tournamentId: string): P
   return rows.map((r) => r.summary);
 }
 
-/** One match's full scorecard, or null. */
+/** Seasons whose matches still hold their ball-by-ball in the database (the archive sweep). */
+export async function seasonsWithCards(db: SqlClient): Promise<string[]> {
+  const { rows } = await db.query<{ season_id: string }>(
+    `SELECT DISTINCT t.season_id FROM tournament.results r JOIN tournament.tournaments t ON t.id = r.tournament_id
+      WHERE r.card IS NOT NULL`,
+  );
+  return rows.map((r) => r.season_id);
+}
+
+/** What goes into a season's archive file: every match with its full scorecard, and the calls. */
+export async function archiveContent(
+  db: SqlClient,
+  tournamentId: string,
+): Promise<{
+  matches: Array<{
+    matchNo: number;
+    seed: number;
+    engineVersion: string;
+    summary: unknown;
+    card: unknown;
+  }>;
+  calls: Array<{ matchNo: number; calls: unknown }>;
+}> {
+  const results = await db.query<{
+    match_no: number;
+    seed: string;
+    engine_version: string;
+    summary: unknown;
+    card: unknown;
+  }>(
+    `SELECT match_no, seed, engine_version, summary, card FROM tournament.results
+      WHERE tournament_id = $1 ORDER BY match_no`,
+    [tournamentId],
+  );
+  const live = await db.query<{ match_no: number; calls: unknown }>(
+    'SELECT match_no, calls FROM tournament.live WHERE tournament_id = $1 ORDER BY match_no',
+    [tournamentId],
+  );
+  return {
+    matches: results.rows.map((r) => ({
+      matchNo: r.match_no,
+      seed: Number(r.seed),
+      engineVersion: r.engine_version,
+      summary: r.summary,
+      card: r.card,
+    })),
+    calls: live.rows.map((r) => ({ matchNo: r.match_no, calls: r.calls })),
+  };
+}
+
+/** After the archive file is written and checked: the ball-by-ball leaves the database. */
+export async function dropCards(db: SqlClient, tournamentId: string): Promise<void> {
+  await db.query('UPDATE tournament.results SET card = NULL WHERE tournament_id = $1', [
+    tournamentId,
+  ]);
+  await db.query(`UPDATE tournament.live SET calls = '[]' WHERE tournament_id = $1`, [
+    tournamentId,
+  ]);
+}
+
+/** One match's full scorecard, or null (none, or archived: card null). */
 export async function matchCard<T>(
   db: SqlClient,
   tournamentId: string,
@@ -563,5 +629,5 @@ export async function matchCard<T>(
     [tournamentId, matchNo],
   );
   const r = rows[0];
-  return r ? { seed: Number(r.seed), engineVersion: r.engine_version, card: r.card } : null;
+  return r?.card ? { seed: Number(r.seed), engineVersion: r.engine_version, card: r.card } : null;
 }

@@ -33,6 +33,7 @@ import { createQueues, type Handlers, openBoss, startWorkers } from './jobs/queu
 import { emailFromEnv } from './notify/email';
 import { type PushSender, pushFromEnv } from './notify/push';
 import { track } from './services/analytics';
+import { localStore } from './storage/object-store';
 import { openValkey, type ValkeyClient } from './valkey/client';
 import { valkeyJoinAttempts } from './valkey/join-attempts';
 import { type Gateway, mountGateway } from './ws/gateway';
@@ -85,6 +86,8 @@ export async function startServer(
   });
   await createQueues(boss);
   const dev = devSpeed(env);
+  // Finished seasons' archive files (P4-06): a local folder until R2 is set up (Phase 7).
+  const archiveStore = localStore(env.ARCHIVE_DIR || '.data/archive');
   const roomEvents = new RoomEvents(valkey, settings.valkeyPrefix);
   const engine = new AuctionEngine(
     valkey,
@@ -256,7 +259,7 @@ export async function startServer(
             engine,
             roomEvents,
             reminders: { email, push, appUrl, log: app.log },
-            matches: { boss, timing: dev.matches },
+            matches: { boss, timing: dev.matches, store: archiveStore },
           }),
     );
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour

@@ -23,7 +23,7 @@ export {
   roleRating,
 } from './bots';
 export type { CapRace, PlayerTotals } from './caps';
-export { orangeCap, purpleCap } from './caps';
+export { mostSixes, mvp, mvpTenths, orangeCap, purpleCap } from './caps';
 export type { Fill, FillFranchise, FillInput, FillPlayer, FillResult } from './fill';
 export { fillSquads } from './fill';
 export type { Lineup, LineupError, LineupPlayer } from './lineup';

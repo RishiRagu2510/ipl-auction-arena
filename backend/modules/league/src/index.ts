@@ -73,12 +73,15 @@ export {
   roomRoster,
   touchMember,
 } from './room';
-export type { AuctionSettings, SeasonInfo } from './seasons';
+export type { AuctionSettings, Award, SeasonInfo } from './seasons';
 export {
   archiveSeason,
   auctionSettings,
   completeSeasons,
   moveSeason,
+  saveSeasonArchive,
+  seasonArchive,
+  seasonAwards,
   seasonInfo,
   seasonPlaces,
   startSeasonAuction,

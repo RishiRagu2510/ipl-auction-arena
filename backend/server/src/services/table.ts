@@ -4,9 +4,12 @@
 import { createHash } from 'node:crypto';
 import { playersById } from '@arena/catalog';
 import type { MatchSummary, SeasonTable, TableRow } from '@arena/contracts';
-import { memberFranchise, seasonInfo, seasonPlaces } from '@arena/league';
+import { memberFranchise, seasonAwards, seasonInfo, seasonPlaces } from '@arena/league';
 import {
   formatNrr,
+  mostSixes,
+  mvp,
+  mvpTenths,
   orangeCap,
   type PlayerTotals,
   purpleCap,
@@ -104,8 +107,14 @@ export async function seasonTable(db: Db, seasonId: string, userId: string): Pro
   const totals: PlayerTotals[] = tournamentId ? await playerTotals(db, tournamentId) : [];
   const orange = orangeCap(totals);
   const purple = purpleCap(totals);
+  const sixes = mostSixes(totals);
+  const most = mvp(totals);
+  const awards = await seasonAwards(db, seasonId);
   const names = await playersById(db, [
-    ...new Set([...orange.leaders, ...purple.leaders].map((p) => p.playerId)),
+    ...new Set([
+      ...[orange, purple, sixes, most].flatMap((r) => r.leaders.map((p) => p.playerId)),
+      ...awards.flatMap((a) => (a.playerId === null ? [] : [a.playerId])),
+    ]),
   ]);
   const entry = (holders: number[]) => (p: PlayerTotals) => ({
     playerId: p.playerId,
@@ -119,6 +128,8 @@ export async function seasonTable(db: Db, seasonId: string, userId: string): Pro
     ballsBowled: p.ballsBowled,
     runsConceded: p.runsConceded,
     wickets: p.wickets,
+    dots: p.dots,
+    mvpTenths: mvpTenths(p),
     holder: holders.includes(p.playerId),
   });
   return {
@@ -131,5 +142,14 @@ export async function seasonTable(db: Db, seasonId: string, userId: string): Pro
     runnerUp,
     orangeCap: orange.leaders.map(entry(orange.holders)),
     purpleCap: purple.leaders.map(entry(purple.holders)),
+    mostSixes: sixes.leaders.map(entry(sixes.holders)),
+    mvp: most.leaders.map(entry(most.holders)),
+    awards: awards.map((a) => ({
+      award: a.award,
+      franchiseId: a.franchiseId,
+      playerId: a.playerId,
+      name: a.playerId === null ? null : (names.get(a.playerId)?.name ?? `Player ${a.playerId}`),
+      value: a.value,
+    })),
   };
 }

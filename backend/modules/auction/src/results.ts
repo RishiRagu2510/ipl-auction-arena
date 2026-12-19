@@ -125,3 +125,21 @@ export async function soldLots(
     rtm: r.rtm,
   }));
 }
+
+/** A season's auction ledger for its archive file (P4-06): every lot and every accepted bid. */
+export async function seasonLedger(
+  db: SqlClient,
+  seasonId: string,
+): Promise<{ lots: unknown[]; bids: unknown[] }> {
+  const roomId = await roomOfSeason(db, seasonId);
+  if (!roomId) return { lots: [], bids: [] };
+  const lots = await db.query<{ row: unknown }>(
+    'SELECT row_to_json(l) AS row FROM auction.lots l WHERE room_id = $1 ORDER BY lot_no',
+    [roomId],
+  );
+  const bids = await db.query<{ row: unknown }>(
+    'SELECT row_to_json(b) AS row FROM auction.bids b WHERE room_id = $1 ORDER BY room_seq',
+    [roomId],
+  );
+  return { lots: lots.rows.map((r) => r.row), bids: bids.rows.map((r) => r.row) };
+}

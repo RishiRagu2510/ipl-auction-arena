@@ -729,6 +729,10 @@ const CapEntry = z.strictObject({
   ballsBowled: z.int().min(0),
   runsConceded: z.int().min(0),
   wickets: z.int().min(0),
+  /** Dot balls bowled (P4-06). */
+  dots: z.int().min(0),
+  /** MVP points in tenths: 35 a wicket, 35 a six, 25 a four, 10 a dot ball (P4-06). */
+  mvpTenths: z.int().min(0),
   /** Holds the cap now (more than one when shared). */
   holder: z.boolean(),
 });
@@ -744,6 +748,20 @@ export const SeasonTable = z.strictObject({
   runnerUp: FranchiseId.nullable(),
   orangeCap: z.array(CapEntry),
   purpleCap: z.array(CapEntry),
+  /** P4-06: the Most Sixes and MVP races (top 5). */
+  mostSixes: z.array(CapEntry),
+  mvp: z.array(CapEntry),
+  /** The awards, once the season is archived (shared awards have a row per player). */
+  awards: z.array(
+    z.strictObject({
+      award: z.enum(['CHAMPION', 'RUNNER_UP', 'ORANGE_CAP', 'PURPLE_CAP', 'MOST_SIXES', 'MVP']),
+      franchiseId: FranchiseId,
+      playerId: PlayerId.nullable(),
+      name: z.string().nullable(),
+      /** Runs, wickets, sixes or MVP points. */
+      value: z.number().nullable(),
+    }),
+  ),
 });
 
 export type LeagueSettings = z.infer<typeof LeagueSettings>;

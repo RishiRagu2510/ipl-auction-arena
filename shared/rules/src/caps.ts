@@ -2,6 +2,9 @@
 // playoffs, Super Overs excluded (README; ROADMAP P4-04; docs/adr/0044). Owner decisions (19
 // December 2026): equal runs go to the higher strike rate (fewer balls faced), equal wickets to
 // the better economy (fewer runs conceded per ball); still level, the cap is shared.
+// P4-06 (owner decisions, 19 December 2026): Most Sixes, equal sixes to fewer balls faced, then
+// shared; MVP on the IPL's weights (3.5 a wicket, 3.5 a six, 2.5 a four, 1 a dot ball bowled;
+// catches are not counted, as the simulator names no fielders), ties shared.
 
 export interface PlayerTotals {
   playerId: number;
@@ -16,6 +19,8 @@ export interface PlayerTotals {
   ballsBowled: number;
   runsConceded: number;
   wickets: number;
+  /** Dot balls bowled. */
+  dots: number;
 }
 
 export interface CapRace {
@@ -50,3 +55,25 @@ export const orangeCap = (all: readonly PlayerTotals[], top = 5): CapRace =>
 
 export const purpleCap = (all: readonly PlayerTotals[], top = 5): CapRace =>
   race(all, purpleOrder, (p) => p.wickets > 0, top);
+
+/** Most Sixes: sixes, then fewer balls faced; then shared. */
+export const mostSixes = (all: readonly PlayerTotals[], top = 5): CapRace =>
+  race(
+    all,
+    (a, b) => b.sixes - a.sixes || a.balls - b.balls,
+    (p) => p.sixes > 0,
+    top,
+  );
+
+/** MVP points in tenths (whole numbers only): 35 a wicket, 35 a six, 25 a four, 10 a dot ball. */
+export const mvpTenths = (p: PlayerTotals): number =>
+  35 * p.wickets + 35 * p.sixes + 25 * p.fours + 10 * p.dots;
+
+/** MVP: the most points; ties shared. */
+export const mvp = (all: readonly PlayerTotals[], top = 5): CapRace =>
+  race(
+    all,
+    (a, b) => mvpTenths(b) - mvpTenths(a),
+    (p) => mvpTenths(p) > 0,
+    top,
+  );
