@@ -184,7 +184,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 | `GET /leagues/:id`, `PATCH /leagues/:id/settings` | League details and settings (creator only) |
 | `GET /leagues/:id/squads` | Members: every franchise's purse, squad size, overseas count and players with price and source; during the auction it includes this auction's sales so far (built in P1-12) |
 | `POST /leagues/:id/seasons` | Creator: create the next season once the current one is archived (kind from `seasonKind`, purse from `seasonPurse`, a frozen ruleset; squads carry over; the season opens in retention). Built in P2-01 |
-| `POST /leagues/:id/seasons/end-early` | Creator: end a season in the league stage, with any matches not yet played dropped and no champion. Only until Phase 4 builds the playoffs and the real season end (owner decision, 18 December 2026); removed in P4-07 |
+| `POST /leagues/:id/seasons/finish` | Creator: simulate every match of the current season still to play (owners away covered by the AI, tactical matches finished in Instant mode); the table, champion and awards are written and the season archived. Replaced "End season without matches" in P4-07 (owner decision, 19 December 2026) |
 | `GET /seasons/:id/retention` | Members: the window (open or closed, deadline, limits, season purse), how many owners have submitted, my squad with last prices, my own picks, and everyone's picks once revealed. Built in P2-02 |
 | `PUT /seasons/:id/retention` | Owners: submit or change picks until the window closes, checked by `checkRetentions` and against the owner's own squad (`NOT_IN_SQUAD`). The window closes as soon as every human owner has submitted. Built in P2-02 |
 | `GET /seasons/:id/matches` | Members: the league stage now (matchday, step, deadline, how many owners playing have submitted or are ready), my fixture, squad and lineup, and every result so far. Built in P4-03 |
@@ -422,7 +422,7 @@ stateDiagram-v2
 4. Open the retention window. Owners pick players to keep. Everyone else's contract ends and the player joins the pool. Bot franchises pick retentions automatically.
 5. Run the auction. The tournament then starts with the new squads.
 
-**Until Phase 4 (owner decision, 18 December 2026):** there are no matches yet, so the creator may end a season in the league stage without matches. It goes from league stage straight to archived, with no champion or awards, and `endedWithoutMatches` in its ruleset. The next season can then be started. P4-07 removes this.
+**The season end (P4-04 to P4-07):** after the Final the season is COMPLETE; a job writes the champion, runner-up and awards, archives the ball-by-ball and sets ARCHIVED; the creator then starts the next season. During the matches the creator may instead have the rest simulated at once (*Simulate the rest*, owner decision 19 December 2026). The temporary *End season without matches* of phases 2 and 3 was removed in P4-07.
 
 Tables, executed on PostgreSQL (PGlite) against stubs of `users`, `franchises`, `players`, `rooms` and `tournaments`:
 

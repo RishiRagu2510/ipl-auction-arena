@@ -91,7 +91,7 @@ async function seasonTwo(label: string, setup?: (leagueId: string) => Promise<vo
     ]);
   });
   await setup?.(leagueId);
-  await call('POST', `/api/leagues/${leagueId}/seasons/end-early`, creator);
+  await call('POST', `/api/leagues/${leagueId}/seasons/finish`, creator);
   const s = await openSocket(app.url.replace('http', 'ws'), friend);
   const seat = await call('POST', `/api/leagues/${leagueId}/seat`, friend);
   s.send('room.enter', { seatToken: seat.body.seatToken });

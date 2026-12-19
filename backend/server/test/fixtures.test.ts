@@ -95,9 +95,7 @@ const playOut = (leagueId: string) =>
 /** Ends the current season and starts the next; returns the new season's kind, purse and rules. */
 async function next(leagueId: string, creator: string) {
   await playOut(leagueId);
-  expect((await call('POST', `/api/leagues/${leagueId}/seasons/end-early`, creator)).status).toBe(
-    204,
-  );
+  expect((await call('POST', `/api/leagues/${leagueId}/seasons/finish`, creator)).status).toBe(204);
   const started = await call('POST', `/api/leagues/${leagueId}/seasons`, creator);
   expect(started.status).toBe(201);
   const d = await detail(leagueId, creator);

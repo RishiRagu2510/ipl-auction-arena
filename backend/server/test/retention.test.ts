@@ -94,7 +94,7 @@ async function seasonTwo(label: string, setup?: (leagueId: string) => Promise<vo
     ]);
   });
   await setup?.(leagueId);
-  await call('POST', `/api/leagues/${leagueId}/seasons/end-early`, creator);
+  await call('POST', `/api/leagues/${leagueId}/seasons/finish`, creator);
   const s = await openSocket(app.url.replace('http', 'ws'), friend);
   const seat = await call('POST', `/api/leagues/${leagueId}/seat`, friend);
   s.send('room.enter', { seatToken: seat.body.seatToken });
@@ -367,10 +367,9 @@ describe('contracts and purses at the close (P2-03)', () => {
     await put(l.friend, l.seasonId, [c1, c2, u1]);
     await put(l.creator, l.seasonId, []);
     await l.socket.nextOf('retention.revealed');
-    await app.db.query(`UPDATE league.seasons SET status = 'LEAGUE_STAGE' WHERE id = $1`, [
-      l.seasonId,
-    ]);
-    await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator);
+    // Test clock: season 2's auction and matches are not played here (its squads are only the
+    // kept players), so the season is marked archived directly.
+    await app.db.query(`UPDATE league.seasons SET status = 'ARCHIVED' WHERE id = $1`, [l.seasonId]);
     const three = await call('POST', `/api/leagues/${l.leagueId}/seasons`, l.creator);
     expect(three.body).toMatchObject({ seasonNo: 3, kind: 'MEGA' });
     const seasonId = (await call('GET', `/api/leagues/${l.leagueId}`, l.creator)).body

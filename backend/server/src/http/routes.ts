@@ -105,6 +105,7 @@ import { track } from '../services/analytics';
 import { withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
 import {
+  finishSeason,
   liveView,
   matchesView,
   pauseMatches,
@@ -114,9 +115,10 @@ import {
   submitLineup,
 } from '../services/matches';
 import { retentionView, submitPicks } from '../services/retention';
-import { endSeasonEarly, nextSeason } from '../services/seasons';
+import { nextSeason } from '../services/seasons';
 import { seasonTable } from '../services/table';
 import { ensureSeasonFixtures } from '../services/tournament';
+import type { ObjectStore } from '../storage/object-store';
 import type { ValkeyClient } from '../valkey/client';
 import type { RoomEvents } from '../ws/room-events';
 import { issueSeatToken } from '../ws/seats';
@@ -136,6 +138,8 @@ export interface ApiDeps {
   admins: Set<string>;
   /** Jobs (the retention window's close, P2-02). */
   boss: PgBoss;
+  /** Finished seasons' archive files (P4-06). */
+  archiveStore?: ObjectStore | undefined;
   /** Development and browser tests only: shorter matchday steps (P4-03, P4-05). */
   matchTiming?: { lineupMs?: number; readyMs?: number; callMs?: number } | undefined;
   googleEnabled: boolean;
@@ -189,6 +193,7 @@ export function apiRoutes(
     admins,
     boss,
     matchTiming,
+    archiveStore,
     googleEnabled,
     pushPublicKey,
   }: ApiDeps,
@@ -729,23 +734,7 @@ export function apiRoutes(
       return reply.status(204).send(null);
     },
   );
-  // The season rollover (P2-01; docs/adr/0029).
-  app.post(
-    '/leagues/:id/seasons/end-early',
-    {
-      schema: {
-        tags: ['seasons'],
-        summary:
-          'Creator: end the season in the league stage without matches (until matches exist)',
-        params: LeagueParams,
-        response: { 204: Empty, ...errors },
-      },
-    },
-    async (req, reply) => {
-      await endSeasonEarly({ db, events: roomEvents }, await player(auth, db, req), req.params.id);
-      return reply.status(204).send(null);
-    },
-  );
+  // The season rollover (P2-01; docs/adr/0029). A season ends after its Final (P4-04, P4-07).
   app.post(
     '/leagues/:id/seasons',
     {
@@ -803,7 +792,23 @@ export function apiRoutes(
   );
 
   // Matchdays of the league stage (P4-03; docs/adr/0043).
-  const matches = { db, events: roomEvents, boss, timing: matchTiming };
+  const matches = { db, events: roomEvents, boss, timing: matchTiming, store: archiveStore };
+  app.post(
+    '/leagues/:id/seasons/finish',
+    {
+      schema: {
+        tags: ['matches'],
+        summary:
+          'Creator: simulate every match still to play now; the champion and awards are written and the season archived (P4-07)',
+        params: LeagueParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await finishSeason(matches, await player(auth, db, req), req.params.id);
+      return reply.status(204).send(null);
+    },
+  );
   app.get(
     '/seasons/:id/matches',
     {

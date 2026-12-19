@@ -494,22 +494,22 @@ describe('an owner at the matchday (P4-03)', () => {
     expect(done.me?.fixture).toBeNull();
   }, 130_000);
 
-  it('a season ended early stops its matches', async () => {
+  it('the creator simulates the rest mid-matchday: every match is played, the season archived', async () => {
     const { leagueId, seasonId, creator } = await leagueStage('Ended', false);
     expect((await call('POST', `/api/seasons/${seasonId}/matches/start`, creator)).status).toBe(
       204,
     );
     await until(seasonId, creator, (x) => x.step === 'LINEUPS' && x.me?.fixture !== null);
-    expect((await call('POST', `/api/leagues/${leagueId}/seasons/end-early`, creator)).status).toBe(
+    expect((await call('POST', `/api/leagues/${leagueId}/seasons/finish`, creator)).status).toBe(
       204,
     );
-    const v = await until(seasonId, creator, (x) => x.status === 'DONE', 70_000);
-    expect(v.results.length).toBeLessThan(20);
-    // Any matches it played still go to an archive file (the sweep); it has no awards (no Final).
-    if (v.results.length) {
-      const file = await archived(seasonId);
-      expect(file.matches).toHaveLength(v.results.length);
-    }
+    const v = await view(seasonId, creator);
+    expect([v.status, v.results.length]).toEqual(['DONE', 24]);
+    const file = await archived(seasonId);
+    expect(file.matches).toHaveLength(24);
+    const t = (await call('GET', `/api/seasons/${seasonId}/table`, creator)).body as SeasonTable;
+    expect(t.champion).not.toBeNull();
+    expect(t.awards.length).toBeGreaterThanOrEqual(6);
   }, 90_000);
 });
 

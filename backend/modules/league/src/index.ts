@@ -63,7 +63,7 @@ export {
   savePicks,
 } from './retention';
 export type { NewSeason } from './rollover';
-export { endSeasonWithoutMatches, startNextSeason } from './rollover';
+export { startNextSeason } from './rollover';
 export type { LeagueDetail, RoomRoster } from './room';
 export {
   leagueDetail,

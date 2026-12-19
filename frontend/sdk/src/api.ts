@@ -150,7 +150,7 @@ export function createApi(o: ApiOptions = {}) {
       call('DELETE', `/leagues/${id}/members/${userId}`, null),
     seat: (id: string) => call('POST', `/leagues/${id}/seat`, SeatResponse),
     squads: (id: string) => call('GET', `/leagues/${id}/squads`, SquadsResponse),
-    endSeasonEarly: (id: string) => call('POST', `/leagues/${id}/seasons/end-early`, null),
+    finishSeason: (id: string) => call('POST', `/leagues/${id}/seasons/finish`, null),
     nextSeason: (id: string) => call('POST', `/leagues/${id}/seasons`, NextSeasonResponse),
     retention: (seasonId: string) => call('GET', `/seasons/${seasonId}/retention`, RetentionView),
     submitRetention: (seasonId: string, playerIds: number[]) =>

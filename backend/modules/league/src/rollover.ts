@@ -1,8 +1,8 @@
 // The season rollover (README "What happens at the end of a season"; ROADMAP P2-01; docs/adr/0029).
 // The creator starts the next season: its kind from seasonKind, its purse from seasonPurse and a
 // frozen copy of the league's rules; contracts carry over untouched, and retention opens.
-// Until matches exist (Phase 4), the creator may end a season in the league stage without matches
-// (owner decision, 18 December 2026); that step goes away when the tournament is built.
+// A season ends after its Final (P4-04) or the creator's "Simulate the rest" (P4-07); the
+// temporary "End season without matches" (P2-06) was removed in P4-07.
 import { AUCTION_DEFAULTS, seasonKind, seasonPurse } from '@arena/rules';
 import { drawSeasonTables } from './draw';
 import { type LeagueDb, LeagueError } from './leagues';
@@ -42,30 +42,6 @@ async function lockForCreator(tx: SqlClient, creatorId: string, leagueId: string
   ).rows[0];
   if (!season) throw new LeagueError('NOT_FOUND');
   return { league, season };
-}
-
-/**
- * Ends the current season in the league stage without matches (only until Phase 4 builds the
- * tournament): COMPLETE then ARCHIVED at once, with no champion. Returns the season number.
- */
-export function endSeasonWithoutMatches(
-  db: LeagueDb,
-  creatorId: string,
-  leagueId: string,
-): Promise<number> {
-  return db.transaction(async (tx) => {
-    const { season } = await lockForCreator(tx, creatorId, leagueId);
-    // During the league stage or the playoffs (P4-04): unplayed matches are dropped.
-    if (season.status !== 'LEAGUE_STAGE' && season.status !== 'PLAYOFFS')
-      throw new LeagueError('SEASON_NOT_OVER');
-    await tx.query(
-      `UPDATE league.seasons SET status = 'ARCHIVED', completed_at = now(),
-              ruleset = ruleset || '{"endedWithoutMatches": true}'::jsonb
-        WHERE id = $1`,
-      [season.id],
-    );
-    return season.season_no;
-  });
 }
 
 export interface NewSeason {

@@ -1,6 +1,6 @@
-// Between seasons in the room (P2-01; docs/adr/0029): the creator ends a season that has no
-// matches yet (until Phase 4 builds them; owner decision) and starts the next one. Others see
-// what they are waiting for.
+// Between seasons in the room (P2-01; docs/adr/0029): during the matches the creator may have the
+// rest simulated at once (P4-07); after the archive the creator starts the next season. Others
+// see what they are waiting for.
 
 import type { LeagueSettings, RetentionView } from '@arena/contracts';
 import { seasonKind, seasonPurse } from '@arena/rules';
@@ -59,25 +59,19 @@ export function SeasonCard({
       <Card>
         <h2 className="mb-2 text-lg font-bold">Season {seasonNo} is under way</h2>
         <p className="mb-3 text-sm text-ink-muted">
-          The matches run below; after the Final the season is archived and the creator can start
-          season {next}. Until the real season end arrives, the creator can also end the season
-          early. Squads carry over.
+          After the Final the champion and awards are written and the season is archived; then the
+          creator starts season {next}. Squads carry over.
         </p>
         {problem ? <Alert tone="error">{problem}</Alert> : null}
-        {!isCreator ? (
-          <p className="text-sm text-ink-faint">Waiting for the creator.</p>
-        ) : confirming ? (
+        {!isCreator ? null : confirming ? (
           <div className="flex flex-wrap items-center gap-2">
             <p className="w-full text-sm">
-              End season {seasonNo} now, with no champion? Matches not yet played are dropped. This
-              cannot be undone.
+              Simulate every match of season {seasonNo} still to play, now? Owners who are not here
+              are covered by the AI, and matches being played over by over finish at once. The
+              table, champion and awards are written as usual.
             </p>
-            <Button
-              variant="danger"
-              busy={busy}
-              onClick={() => run(() => api.endSeasonEarly(leagueId))}
-            >
-              End season {seasonNo}
+            <Button busy={busy} onClick={() => run(() => api.finishSeason(leagueId))}>
+              Simulate the rest of season {seasonNo}
             </Button>
             <Button variant="secondary" onClick={() => setConfirming(false)}>
               Cancel
@@ -85,7 +79,7 @@ export function SeasonCard({
           </div>
         ) : (
           <Button variant="secondary" disabled={!live} onClick={() => setConfirming(true)}>
-            End season {seasonNo}…
+            Simulate the rest…
           </Button>
         )}
       </Card>

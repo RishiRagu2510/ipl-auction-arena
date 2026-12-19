@@ -96,40 +96,59 @@ async function afterSeasonOne(label: string) {
   return { leagueId, creator, friend };
 }
 
-describe('ending a season without matches (until Phase 4)', () => {
-  it('the creator ends season 1 from the league stage; it is archived with no champion', async () => {
+describe('simulating the rest of a season (P4-07)', () => {
+  it('the creator has every match still to play simulated; the season is archived with its champion', async () => {
     const l = await afterSeasonOne('End');
     expect(
-      (await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.friend)).body.error
-        .code,
+      (await call('POST', `/api/leagues/${l.leagueId}/seasons/finish`, l.friend)).body.error.code,
     ).toBe('NOT_CREATOR');
     const s = await openSocket(app.url.replace('http', 'ws'), l.creator);
     const seat = await call('POST', `/api/leagues/${l.leagueId}/seat`, l.creator);
     s.send('room.enter', { seatToken: seat.body.seatToken });
     await s.nextOf('room.state');
-    const r = await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator);
+    const r = await call('POST', `/api/leagues/${l.leagueId}/seasons/finish`, l.creator);
     expect(r.status).toBe(204);
-    expect((await s.nextOf('season.phase')).payload).toMatchObject({
-      seasonNo: 1,
-      phase: 'ARCHIVED',
-    });
+    const phases: string[] = [];
+    while (!phases.includes('ARCHIVED'))
+      phases.push(((await s.nextOf('season.phase')).payload as { phase: string }).phase);
+    expect(phases).toEqual(['PLAYOFFS', 'COMPLETE', 'ARCHIVED']);
     s.ws.close();
-    const row = await app.db.query(
-      `SELECT status, champion_id, completed_at IS NOT NULL AS done, ruleset->>'endedWithoutMatches' AS early
+    const row = await app.db.query<{ status: string; done: boolean; early: string | null }>(
+      `SELECT status, completed_at IS NOT NULL AS done, ruleset->>'endedWithoutMatches' AS early
          FROM league.seasons WHERE league_id = $1 AND season_no = 1`,
       [l.leagueId],
     );
-    expect(row.rows).toEqual([
-      { status: 'ARCHIVED', champion_id: null, done: true, early: 'true' },
+    expect(row.rows).toEqual([{ status: 'ARCHIVED', done: true, early: null }]);
+    const played = await app.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM tournament.fixtures f JOIN tournament.tournaments t ON t.id = f.tournament_id
+         JOIN league.seasons s ON s.id = t.season_id WHERE s.league_id = $1 AND f.status = 'PLAYED'`,
+      [l.leagueId],
+    );
+    expect(played.rows[0]?.n).toBe(24);
+    const awards = await app.db.query<{ award: string }>(
+      `SELECT DISTINCT a.award FROM league.season_awards a JOIN league.seasons s ON s.id = a.season_id
+        WHERE s.league_id = $1 ORDER BY a.award`,
+      [l.leagueId],
+    );
+    expect(awards.rows.map((x) => x.award)).toEqual([
+      'CHAMPION',
+      'MOST_SIXES',
+      'MVP',
+      'ORANGE_CAP',
+      'PURPLE_CAP',
+      'RUNNER_UP',
     ]);
-    // Only from the league stage, and only once.
+    // Once only: the season is over.
     expect(
-      (await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator)).body.error
-        .code,
+      (await call('POST', `/api/leagues/${l.leagueId}/seasons/finish`, l.creator)).body.error.code,
     ).toBe('SEASON_NOT_OVER');
-  });
+    // The old "End season without matches" is gone (P4-07).
+    expect(
+      (await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator)).status,
+    ).toBe(404);
+  }, 60_000);
 
-  it('a season still in its auction (or set-up) cannot be ended', async () => {
+  it('a season still in its auction (or set-up) cannot be finished', async () => {
     const creator = await member('Early Creator');
     const made = await call('POST', '/api/leagues', creator, {
       name: 'Early league',
@@ -137,9 +156,9 @@ describe('ending a season without matches (until Phase 4)', () => {
       franchiseId: 1,
     });
     const id = made.body.leagueId as string;
-    expect(
-      (await call('POST', `/api/leagues/${id}/seasons/end-early`, creator)).body.error.code,
-    ).toBe('SEASON_NOT_OVER');
+    expect((await call('POST', `/api/leagues/${id}/seasons/finish`, creator)).body.error.code).toBe(
+      'SEASON_NOT_OVER',
+    );
     expect((await call('POST', `/api/leagues/${id}/seasons`, creator)).body.error.code).toBe(
       'SEASON_NOT_OVER',
     );
@@ -152,7 +171,7 @@ describe('starting the next season (P2-01 "done when")', () => {
     expect(
       (await call('POST', `/api/leagues/${l.leagueId}/seasons`, l.creator)).body.error.code,
     ).toBe('SEASON_NOT_OVER'); // season 1 must be over first
-    await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator);
+    await call('POST', `/api/leagues/${l.leagueId}/seasons/finish`, l.creator);
     expect(
       (await call('POST', `/api/leagues/${l.leagueId}/seasons`, l.friend)).body.error.code,
     ).toBe('NOT_CREATOR');
@@ -230,7 +249,7 @@ describe('starting the next season (P2-01 "done when")', () => {
 
   it('two presses at once make one season', async () => {
     const l = await afterSeasonOne('Twice');
-    await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator);
+    await call('POST', `/api/leagues/${l.leagueId}/seasons/finish`, l.creator);
     const both = await Promise.all(
       [1, 2].map(() => call('POST', `/api/leagues/${l.leagueId}/seasons`, l.creator)),
     );
@@ -246,7 +265,7 @@ describe('starting the next season (P2-01 "done when")', () => {
     const l = await afterSeasonOne('Cycle');
     const got: unknown[] = [];
     for (let season = 2; season <= 4; season++) {
-      await call('POST', `/api/leagues/${l.leagueId}/seasons/end-early`, l.creator);
+      await call('POST', `/api/leagues/${l.leagueId}/seasons/finish`, l.creator);
       const r = await call('POST', `/api/leagues/${l.leagueId}/seasons`, l.creator);
       got.push([r.body.seasonNo, r.body.kind, r.body.purse]);
       // Until retention and the auction exist for later seasons, move straight to the league stage.

@@ -205,6 +205,7 @@ export async function startServer(
           admins,
           boss,
           matchTiming: dev.matches,
+          archiveStore,
           googleEnabled: Boolean(authConfig?.google),
           pushPublicKey: push?.publicKey ?? null,
         }),

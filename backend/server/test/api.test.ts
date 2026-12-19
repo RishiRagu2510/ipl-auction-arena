@@ -403,7 +403,7 @@ describe('API documentation', () => {
       '/api/leagues/{id}/password',
       '/api/leagues/{id}/room-code/rotate',
       '/api/leagues/{id}/seasons',
-      '/api/leagues/{id}/seasons/end-early',
+      '/api/leagues/{id}/seasons/finish',
       '/api/leagues/{id}/seat',
       '/api/leagues/{id}/sessions',
       '/api/leagues/{id}/sessions/{sessionId}',

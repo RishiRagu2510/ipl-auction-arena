@@ -25,6 +25,7 @@ import type {
 import {
   type Award,
   archiveSeason,
+  auctionSettings,
   completeSeasons,
   currentSquads,
   humanOwners,
@@ -300,6 +301,35 @@ export async function startMatches(
   await advance(d, seasonId); // a first matchday with no human playing starts at once
 }
 
+/**
+ * Creator (P4-07; owner decision 19 December 2026, replacing "End season without matches"): every
+ * match still to play, league and playoffs, is simulated now (owners not there are covered by the
+ * AI; tactical matches finish in Instant mode); the table, champion and awards are then written
+ * as usual and the season is archived.
+ */
+export async function finishSeason(
+  d: MatchesDeps,
+  userId: string,
+  leagueId: string,
+): Promise<void> {
+  const current = await auctionSettings(d.db, leagueId);
+  if (!current) throw new HttpError('NOT_FOUND');
+  if (current.ownerId !== userId) throw new HttpError('NOT_CREATOR');
+  const seasonId = current.seasonId;
+  if (current.status !== 'LEAGUE_STAGE' && current.status !== 'PLAYOFFS')
+    throw new HttpError('SEASON_NOT_OVER');
+  await ensureSeasonFixtures(d.db, seasonId);
+  const tournamentId = await tournamentOf(d.db, seasonId);
+  const stage = tournamentId ? await stageOf(d.db, tournamentId) : null;
+  if (!stage) await startMatches(d, userId, seasonId).catch(ignoreStarted);
+  else if (stage.status === 'PAUSED') await pauseMatches(d, userId, seasonId, false);
+  await advance(d, seasonId, true);
+  await archiveCompleteSeason(d, seasonId);
+}
+const ignoreStarted = (e: unknown) => {
+  if (!(e instanceof HttpError && e.code === 'MATCHES_ALREADY_STARTED')) throw e;
+};
+
 /** Creator: pause the running stage (the step's time left is kept) or continue it. */
 export async function pauseMatches(
   d: MatchesDeps,
@@ -408,13 +438,13 @@ async function counts(tx: Db, s: Locked) {
  * Ends every step that is due: its deadline has passed, or every human owner playing has acted
  * (none playing: at once). Safe to call any time and from several places; the stage row is locked.
  */
-export async function advance(d: MatchesDeps, seasonId: string): Promise<void> {
+export async function advance(d: MatchesDeps, seasonId: string, force = false): Promise<void> {
   const out = await d.db.transaction(async (tx) => {
     const s = await lockStage(tx, seasonId);
     if (s?.stage.status !== 'RUNNING') return null;
     const events: Event[] = [];
     if (s.info.status !== 'LEAGUE_STAGE' && s.info.status !== 'PLAYOFFS') {
-      // The season moved on without its matches (the creator ended it early): stop here.
+      // The season is no longer in its matches: stop here.
       await setStage(tx, s.tournamentId, {
         status: 'DONE',
         matchday: s.stage.matchday,
@@ -432,7 +462,9 @@ export async function advance(d: MatchesDeps, seasonId: string): Promise<void> {
       const today = fixturesOn(s.fixtures, stage.matchday);
       const playing = playingHumans(today, s.humans);
       const now = Date.now();
-      const due = (stage.deadline ?? 0) <= now;
+      // force (the creator's "Simulate the rest", P4-07): every step ends now, every tactical
+      // match finishes in Instant mode, until the season's matches are over.
+      const due = force || (stage.deadline ?? 0) <= now;
       teams ??= await squads(tx, s.info.leagueId, stage.ratingsVersion);
       if (stage.step === 'LINEUPS') {
         const lineups = await matchdayLineups(tx, s.tournamentId, stage.matchday);

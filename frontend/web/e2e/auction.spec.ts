@@ -198,10 +198,14 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
     expect([r[`${side}Lineup`], r[`${side}Covered`]]).toEqual(['AI', true]);
   }
 
-  // P2-01: end season 1 early (until the playoffs exist) and start season 2 from these squads.
-  await page.getByRole('button', { name: 'End season 1…' }).click();
-  await page.getByRole('button', { name: 'End season 1', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Season 1 is over' })).toBeVisible();
+  // P4-07: the creator simulates the rest of season 1 (champion and awards written, the season
+  // archived), then starts season 2 from these squads.
+  await page.getByRole('button', { name: 'Simulate the rest…' }).click();
+  await page.getByRole('button', { name: 'Simulate the rest of season 1' }).click();
+  await expect(page.getByRole('heading', { name: 'Season 1 is over' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId('champion')).toBeVisible();
   await page.getByRole('button', { name: 'Start season 2' }).click();
   await expect(page.getByRole('heading', { name: 'Season 2: retention' })).toBeVisible();
   await expect(page.getByTestId('room-feed')).toContainText('The season moved to: Retention');
