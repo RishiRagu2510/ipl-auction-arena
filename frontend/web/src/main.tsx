@@ -9,6 +9,7 @@ import { HistoryPage } from './history/page';
 import { SettingsPage } from './pages/settings';
 import { UpdatedTermsPage } from './pages/updated-terms';
 import './app.css';
+import { startErrorReports } from './errors';
 import { LeaguePage } from './pages/league';
 import { LeaguesPage } from './pages/leagues';
 import { LegalPage } from './pages/legal';
@@ -61,3 +62,6 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// Error reports (P7-04): loaded after the page, only when the build has a Sentry DSN.
+void startErrorReports();

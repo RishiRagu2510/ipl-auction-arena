@@ -12,6 +12,7 @@ import {
 } from '@arena/identity';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
+import type { IMetricReader } from '@opentelemetry/sdk-metrics';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
@@ -29,9 +30,11 @@ import { mountAuth, userOf } from './http/auth';
 import { replyFor, toReply } from './http/errors';
 import { apiRoutes } from './http/routes';
 import { appHandlers } from './jobs/handlers';
-import { createQueues, type Handlers, openBoss, startWorkers } from './jobs/queues';
+import { createQueues, type Handlers, openBoss, QUEUES, startWorkers } from './jobs/queues';
 import { emailFromEnv } from './notify/email';
 import { type PushSender, pushFromEnv } from './notify/push';
+import { type Metrics, startMetrics } from './observability/metrics';
+import { archiverProbe, jobsProbe, ledgerProbe } from './observability/probes';
 import { track } from './services/analytics';
 import { mountSpike } from './spike/room';
 import { localStore } from './storage/object-store';
@@ -49,6 +52,8 @@ export interface Running {
   /** Publishes room events (the auction, retention and chat will use it). */
   roomEvents: RoomEvents;
   engine: AuctionEngine;
+  /** Metrics (P7-04): pushed and/or served when configured, otherwise recorded nowhere. */
+  metrics: Metrics;
   auctionWorker?: AuctionWorker;
   /** The 3D feasibility test's rooms (P6-01), when DEV_SPIKE=1. */
   spike?: ReturnType<typeof mountSpike>;
@@ -72,6 +77,8 @@ export interface StartOptions {
   auctionWorker?: { tickMs?: number; botPollMs?: number };
   /** Tests only: the bots' pause before a turn (random 1 to 2 s otherwise). */
   botThinkMs?: () => number;
+  /** Tests only: a metrics reader of their own. */
+  metricsReader?: IMetricReader;
 }
 
 export async function startServer(
@@ -165,7 +172,7 @@ export async function startServer(
 
   let stopping = false;
   app.get('/healthz', { schema: { hide: true } }, async () => ({ status: 'ok', roles }));
-  app.get('/readyz', { schema: { hide: true } }, async (_req, reply) => {
+  const readiness = async () => {
     const checks: Record<string, boolean> = { accepting: !stopping };
     checks.database = await db.query('SELECT 1').then(
       () => true,
@@ -175,6 +182,23 @@ export async function startServer(
       (p) => p === 'PONG',
       () => false,
     );
+    return checks;
+  };
+  // Metrics (P7-04; docs/adr/0058). Every request is timed by its route pattern (never the path,
+  // which holds ids); the health checks and the room socket are left out.
+  const metrics = await startMetrics({
+    roles,
+    env,
+    ready: async () => Object.values(await readiness()).every(Boolean),
+    ...(o.metricsReader ? { reader: o.metricsReader } : {}),
+  });
+  app.addHook('onResponse', async (req, reply) => {
+    const route = req.routeOptions.url ?? 'unmatched';
+    if (route === '/healthz' || route === '/readyz' || route === '/ws') return;
+    metrics.request(route, req.method, reply.statusCode, reply.elapsedTime / 1000);
+  });
+  app.get('/readyz', { schema: { hide: true } }, async (_req, reply) => {
+    const checks = await readiness();
     const ok = Object.values(checks).every(Boolean);
     return reply.status(ok ? 200 : 503).send({ status: ok ? 'ready' : 'not ready', roles, checks });
   });
@@ -239,6 +263,7 @@ export async function startServer(
       prefix: settings.valkeyPrefix,
       liveSeatTtlMs: settings.liveSeatTtlMs,
       engine,
+      metrics,
       ...(dev.timing ? { timing: dev.timing } : {}),
     });
     // The 3D feasibility test (P6-01), development only.
@@ -269,6 +294,10 @@ export async function startServer(
             matches: { boss, timing: dev.matches, store: archiveStore },
           }),
     );
+    // What the alerts watch for stuck work (P7-04): the bid ledger, job queues, WAL archiving.
+    metrics.addProbe(ledgerProbe(valkey, engine.ledgerKey));
+    metrics.addProbe(jobsProbe(db, Object.keys(QUEUES)));
+    metrics.addProbe(archiverProbe(db));
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
     await boss.schedule('auction.retry-held', '41 * * * *'); // every hour
     await boss.schedule('chat.purge', '23 3 * * *'); // daily: chat is kept 30 days
@@ -287,6 +316,7 @@ export async function startServer(
     boss,
     roomEvents,
     engine,
+    metrics,
     ...(auctionWorker ? { auctionWorker } : {}),
     ...(spike ? { spike } : {}),
     async stop() {
@@ -295,6 +325,7 @@ export async function startServer(
       await gateway?.close(); // releases live seats of the closed sockets
       await auctionWorker?.stop();
       await boss.stop({ graceful: true, timeout: 30_000 }); // lets running jobs finish
+      await metrics.shutdown(); // sends the last metrics
       valkey.disconnect();
       await db.close();
     },

@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/client';
 import { toHeaders } from '../http/auth';
 import { HttpError, replyFor } from '../http/errors';
+import type { Metrics } from '../observability/metrics';
 import { kickChannel } from '../services/admin';
 import { track as trackUsage } from '../services/analytics';
 import { pauseAuction, resumeAuction, startAuction } from '../services/auction';
@@ -36,6 +37,8 @@ export interface GatewayDeps {
   engine: AuctionEngine;
   /** Development and browser tests only (DEV_AUCTION_TIMER_MS): a faster auction clock. */
   timing?: { timerMs: number; gapMs: number; rtmMs?: number };
+  /** Bid timings and open sockets (P7-04). */
+  metrics?: Pick<Metrics, 'bid' | 'socket'>;
 }
 
 export interface Gateway {
@@ -92,6 +95,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
   app.get('/ws', { websocket: true, schema: { hide: true } }, (socket, req) => {
     const connId = randomUUID();
+    deps.metrics?.socket(1);
     let lastSeq = 0; // the last room event sent on this connection
     let room: { leagueId: string; userId: string; franchiseId: number; stop: () => void } | null =
       null;
@@ -214,13 +218,20 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
         }
         try {
           if (c.type === 'bid') {
-            const r = await deps.engine.bid(room.leagueId, {
-              franchiseId: room.franchiseId,
-              amount: c.payload.amount,
-              seenSeq: c.payload.seenSeq,
-              commandId: c.commandId,
-              lotId: c.payload.lotId,
-            });
+            const t0 = performance.now();
+            const r = await deps.engine
+              .bid(room.leagueId, {
+                franchiseId: room.franchiseId,
+                amount: c.payload.amount,
+                seenSeq: c.payload.seenSeq,
+                commandId: c.commandId,
+                lotId: c.payload.lotId,
+              })
+              .catch((e: unknown) => {
+                deps.metrics?.bid('error', (performance.now() - t0) / 1000);
+                throw e;
+              });
+            deps.metrics?.bid(r.kind, (performance.now() - t0) / 1000);
             // An accepted bid reaches everyone (this client too) as bid.placed on the room stream.
             if (r.kind === 'rejected')
               send('bid.rejected', { commandId: c.commandId, code: r.code, current: r.current });
@@ -272,6 +283,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
       queue.catch((e) => req.log.error(e));
     });
     socket.on('close', () => {
+      deps.metrics?.socket(-1);
       queue = queue.then(leave).catch(() => {});
       track(queue);
     });

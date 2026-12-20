@@ -1,0 +1,304 @@
+# Unit tests for arena.rules.yml (ROADMAP P7-04): each alert fires when it should and stays quiet
+# when it should not. Run: promtool test rules infra/monitoring/alerts/arena.rules.test.yml
+rule_files:
+  - arena.rules.yml
+evaluation_interval: 1m
+
+tests:
+  # All roles up and ready, no traffic problems: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'arena_up{role="http"}'
+        values: "1x30"
+      - series: 'arena_up{role="ws"}'
+        values: "1x30"
+      - series: 'arena_up{role="worker"}'
+        values: "1x30"
+      - series: "arena_ready"
+        values: "1x30"
+      - series: "arena_ledger_oldest_pending_seconds"
+        values: "0x30"
+      - series: "arena_postgres_archiving"
+        values: "1x30"
+      - series: "arena_postgres_archive_failing"
+        values: "0x30"
+      - series: "arena_postgres_archive_age_seconds"
+        values: "30x30"
+      - series: "arena_backup_last_success_timestamp_seconds"
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ArenaRoleDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArenaNotReady
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArenaBidsNotSaved
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArenaWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArenaWalArchiveStale
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArenaBackupMissing
+        exp_alerts: []
+
+  # The worker stops reporting at minute 5; the alert names the role 2 minutes later.
+  - interval: 1m
+    input_series:
+      - series: 'arena_up{role="http"}'
+        values: "1x15"
+      - series: 'arena_up{role="ws"}'
+        values: "1x15"
+      - series: 'arena_up{role="worker"}'
+        values: "1x5"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ArenaRoleDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ArenaRoleDown
+        exp_alerts:
+          - exp_labels: { role: worker, severity: page }
+            exp_annotations:
+              summary: "The game's worker role is down"
+              description: "No worker process has reported for 2 minutes. Check the server and its logs."
+
+  # Not ready for 2 minutes.
+  - interval: 1m
+    input_series:
+      - series: "arena_ready"
+        values: "1 1 1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ArenaNotReady
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ArenaNotReady
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "The game cannot reach PostgreSQL or Valkey"
+              description: "A server process has been not ready for 2 minutes (/readyz says which)."
+
+  # 600 requests a minute, 30 of them server errors (5%): fires after 5 minutes. A quiet night with
+  # one error in 3 requests a minute does not.
+  - interval: 1m
+    input_series:
+      - series: 'arena_http_request_duration_seconds_count{http_route="/api/me",http_status_class="2xx"}'
+        values: "0+570x20"
+      - series: 'arena_http_request_duration_seconds_count{http_route="/api/me",http_status_class="5xx"}'
+        values: "0+30x20"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ArenaErrorRate
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ArenaErrorRate
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "More than 2% of requests are failing"
+              description: "5% of requests returned a server error over the last 5 minutes."
+  - interval: 1m
+    input_series:
+      - series: 'arena_http_request_duration_seconds_count{http_status_class="2xx"}'
+        values: "0+2x30"
+      - series: 'arena_http_request_duration_seconds_count{http_status_class="5xx"}'
+        values: "0+1x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ArenaErrorRate
+        exp_alerts: []
+
+  # Bids: most take 0.3 to 0.5 s from the start; fires once 10 minutes have passed. Then the fast case.
+  - interval: 1m
+    input_series:
+      - series: 'arena_bid_duration_seconds_bucket{le="0.3"}'
+        values: "0+10x30"
+      - series: 'arena_bid_duration_seconds_bucket{le="0.5"}'
+        values: "0+100x30"
+      - series: 'arena_bid_duration_seconds_bucket{le="+Inf"}'
+        values: "0+100x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ArenaBidsSlow
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: ArenaBidsSlow
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: "Bid replies are slow"
+              description: "95% of bids took up to 488.9ms over 10 minutes (limit 300 ms)."
+  - interval: 1m
+    input_series:
+      - series: 'arena_bid_duration_seconds_bucket{le="0.3"}'
+        values: "0+100x30"
+      - series: 'arena_bid_duration_seconds_bucket{le="+Inf"}'
+        values: "0+100x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ArenaBidsSlow
+        exp_alerts: []
+
+  # Matchday screens slow; another route being slow does not count.
+  - interval: 1m
+    input_series:
+      - series: 'arena_http_request_duration_seconds_bucket{http_route="/api/seasons/:id/matches",le="0.5"}'
+        values: "0+10x30"
+      - series: 'arena_http_request_duration_seconds_bucket{http_route="/api/seasons/:id/matches",le="1"}'
+        values: "0+100x30"
+      - series: 'arena_http_request_duration_seconds_bucket{http_route="/api/seasons/:id/matches",le="+Inf"}'
+        values: "0+100x30"
+      - series: 'arena_http_request_duration_seconds_bucket{http_route="/api/admin/import",le="0.5"}'
+        values: "0x30"
+      - series: 'arena_http_request_duration_seconds_bucket{http_route="/api/admin/import",le="+Inf"}'
+        values: "0+100x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ArenaMatchdayApiSlow
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: "The matchday screens are slow"
+              description: "95% of matchday requests took up to 972.2ms over 10 minutes (limit 500 ms)."
+
+  # A bid waiting 2 minutes to be saved; jobs due for 6 minutes in one queue; a failed job.
+  - interval: 1m
+    input_series:
+      - series: "arena_ledger_oldest_pending_seconds"
+        values: "0 0 30 90 150 210"
+      - series: 'arena_jobs_oldest_due_seconds{queue="matches.step"}'
+        values: "0 60 120 180 240 300 360 420"
+      - series: 'arena_jobs_oldest_due_seconds{queue="chat.purge"}'
+        values: "0x8"
+      - series: 'arena_jobs_failed_recent{queue="matches.step"}'
+        values: "0 0 1"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ArenaBidsNotSaved
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ArenaBidsNotSaved
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "Accepted bids are not being saved"
+              description: "The oldest accepted bid has waited 2m 30s to be saved to PostgreSQL. Check the worker role."
+      - eval_time: 5m
+        alertname: ArenaJobsStuck
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ArenaJobsStuck
+        exp_alerts:
+          - exp_labels: { queue: matches.step, severity: page }
+            exp_annotations:
+              summary: "Background jobs are not running: matches.step"
+              description: "A matches.step job has been due for 6m 0s without starting. Matchdays may be stuck."
+      - eval_time: 2m
+        alertname: ArenaJobsFailing
+        exp_alerts:
+          - exp_labels: { queue: matches.step, severity: warn }
+            exp_annotations:
+              summary: "Background jobs are failing: matches.step"
+              description: "1 matches.step job(s) failed in the last 15 minutes. See the worker logs."
+
+  # Archiving fails for 5 minutes; then stale. With archiving off, neither fires.
+  - interval: 1m
+    input_series:
+      - series: "arena_postgres_archiving"
+        values: "1x30"
+      - series: "arena_postgres_archive_failing"
+        values: "0 0 1 1 1 1 1 1 1 1"
+      - series: "arena_postgres_archive_age_seconds"
+        values: "0+60x30"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ArenaWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ArenaWalArchiveFailing
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "Database changes are not reaching the backups"
+              description: "WAL archiving has been failing for 5 minutes, so a restore would lose recent play. See infra/backup/README.md."
+      - eval_time: 20m
+        alertname: ArenaWalArchiveStale
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: ArenaWalArchiveStale
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "No database changes archived for 15 minutes"
+              description: "The last WAL file was archived more than 15 minutes ago, so a restore would lose recent play. See infra/backup/README.md."
+  - interval: 1m
+    input_series:
+      - series: "arena_postgres_archiving"
+        values: "0x30"
+      - series: "arena_postgres_archive_failing"
+        values: "1x30"
+      - series: "arena_postgres_archive_age_seconds"
+        values: "0+600x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ArenaWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: ArenaWalArchiveStale
+        exp_alerts: []
+
+  # The last backup finished at time 0; 27 hours later, and an hour of that, it fires. A server
+  # that has never reported a backup fires too.
+  - interval: 1h
+    input_series:
+      - series: "arena_backup_last_success_timestamp_seconds"
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: ArenaBackupMissing
+        exp_alerts: []
+      - eval_time: 28h
+        alertname: ArenaBackupMissing
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "No nightly backup in 26 hours"
+              description: "backup.sh has not finished a full backup for over 26 hours. See /var/log/arena-backup.log."
+  - interval: 1h
+    input_series:
+      - series: 'arena_up{role="http"}'
+        values: "1x5"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: ArenaBackupMissing
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "No nightly backup in 26 hours"
+              description: "backup.sh has not finished a full backup for over 26 hours. See /var/log/arena-backup.log."
+
+  # Disk: 90% used for 10 minutes fires; tmpfs is ignored.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{instance="db1",mountpoint="/",fstype="ext4"}'
+        values: "100x20"
+      - series: 'node_filesystem_avail_bytes{instance="db1",mountpoint="/",fstype="ext4"}'
+        values: "10x20"
+      - series: 'node_filesystem_size_bytes{instance="db1",mountpoint="/run",fstype="tmpfs"}'
+        values: "100x20"
+      - series: 'node_filesystem_avail_bytes{instance="db1",mountpoint="/run",fstype="tmpfs"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: ArenaDiskFilling
+        exp_alerts:
+          - exp_labels: { severity: warn, instance: db1, mountpoint: /, fstype: ext4 }
+            exp_annotations:
+              summary: "Disk / is over 85% full"
+              description: "90% used on db1."

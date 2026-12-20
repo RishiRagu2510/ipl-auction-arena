@@ -16,6 +16,7 @@
 | **Chat messages** in your league and reports you make | To let members talk, and to deal with abuse | When you chat or report |
 | **Room password**: stored only in a scrambled (hashed) form | To control who can join a league | When a league is created or joined |
 | **Technical data**: IP address, browser and device type, error and performance data | Security, rate limits, fixing errors | While you use the Game |
+| **Error reports** from your browser when something breaks: the error, the page's path (with ids removed), your browser type and version. No IP address, account, email, chat, cookies or anything you typed [lawyer: confirm this is "needed to run the service" and not consent-based, owner decision 20 Dec 2026] | To find and fix errors | Only when an error happens |
 | **Push notification address** from your browser | To send reminders you allowed | If you allow push |
 | **Usage events** (for example "league joined", "match played"), linked to a coded identifier and not to your name or email | To see how the Game is used and improve it | **Only if you give consent** |
 
@@ -28,7 +29,7 @@ To run the Game, keep your history, send sign-in codes, send reminders you asked
 ## 4. Who can see it
 
 - **Members of your league** can see your display name, your franchise, your game data and your chat messages in that league. Members of other leagues cannot.
-- **Service providers** who help us run the Game, under agreements that limit how they use data: hosting [DigitalOcean, Bangalore region, working default], email delivery [provider to be chosen], Google (for Google sign-in). [Add others, including any push provider.]
+- **Service providers** who help us run the Game, under agreements that limit how they use data: hosting [DigitalOcean, Bangalore region, working default], email delivery [provider to be chosen], Google (for Google sign-in), monitoring [Grafana Cloud: server measurements and logs, with no names or emails], error reports [Sentry: scrubbed browser error reports]. [Add others, including any push provider. Lawyer: Grafana Cloud and Sentry may store data outside India; check the regions chosen.]
 - **Authorities**, if the law requires.
 
 ## 5. How long we keep it
@@ -38,7 +39,8 @@ To run the Game, keep your history, send sign-in codes, send reminders you asked
 | Account details and game data | Until you delete your account |
 | Chat messages | 30 days, then deleted |
 | Usage events | 12 months, then deleted |
-| Technical logs | [number] days |
+| Technical logs | [number] days [Grafana Cloud free tier keeps logs and metrics 14 days, as of December 2026; working default] |
+| Error reports | [Sentry Developer (free) plan keeps errors 30 days, as of December 2026; working default] |
 | Records of consent and terms acceptance | [as the law requires; lawyer to set] |
 
 When you delete your account we remove your personal data. In other members' league history your name is replaced with "Former owner". Results, trophies and squads stay, because other members' records depend on them.

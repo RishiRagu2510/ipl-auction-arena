@@ -313,7 +313,7 @@ One language (TypeScript) covers the browser, the server, the simulation and the
 | Data pipeline | Python 3.14, uv, Polars, DuckDB, Pydantic, scikit-learn | Fast, reproducible |
 | Monorepo | pnpm workspaces and Turborepo | Cached builds |
 | Quality | Biome, Vitest, fast-check, Playwright, and a Node load runner (`tools/load`; k6 could not be installed in the build workspace, owner decision 18 December 2026) | Unit, property, end-to-end and load tests |
-| Observability | OpenTelemetry to Grafana Cloud, Pino logs, Sentry | Tracing and browser errors |
+| Observability | OpenTelemetry metrics to Grafana Cloud, Pino logs through Grafana Alloy, Sentry | Dashboards, alerts and scrubbed browser errors (`infra/monitoring`, docs/adr/0058); tracing added only if metrics cannot explain a slow path |
 | Containers and CI | Docker (`node:26-slim`), Caddy, GitHub Actions | One image, three process roles |
 | Hosting | Cloudflare (DNS, CDN, R2, WAF) plus DigitalOcean Bangalore | Closest India region, simple pricing |
 

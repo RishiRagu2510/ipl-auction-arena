@@ -1,0 +1,132 @@
+# Alert rules (ROADMAP P7-04; docs/adr/0058). Owner decisions 20 December 2026: four groups,
+# alerts by email. Prometheus rule format: checked and unit-tested with promtool
+# (arena.rules.test.yml, run in CI), and imported into Grafana Cloud (infra/monitoring/README.md).
+#
+# The arena_* metrics come from the server (backend/server/src/observability); node_* from Grafana
+# Alloy's node exporter on each host; arena_backup_* from infra/backup/backup.sh through Alloy's
+# textfile collector. Thresholds are the owner's launch values and can be changed here.
+groups:
+  - name: arena-down
+    rules:
+      - alert: ArenaRoleDown
+        # A role (http, ws or worker) has sent no metrics for 2 minutes: the process is gone.
+        expr: >-
+          absent_over_time(arena_up{role="http"}[2m])
+          or absent_over_time(arena_up{role="ws"}[2m])
+          or absent_over_time(arena_up{role="worker"}[2m])
+        labels:
+          severity: page
+        annotations:
+          summary: "The game's {{ $labels.role }} role is down"
+          description: "No {{ $labels.role }} process has reported for 2 minutes. Check the server and its logs."
+      - alert: ArenaNotReady
+        # Running, but the database or Valkey has not answered at all for 2 minutes.
+        expr: max_over_time(arena_ready[2m]) == 0
+        labels:
+          severity: page
+        annotations:
+          summary: "The game cannot reach PostgreSQL or Valkey"
+          description: "A server process has been not ready for 2 minutes (/readyz says which)."
+      - alert: ArenaErrorRate
+        # More than 2% of requests fail on our side for 5 minutes (with at least 6 requests a minute,
+        # so one error at night does not page).
+        expr: >-
+          (
+            sum(rate(arena_http_request_duration_seconds_count{http_status_class="5xx"}[5m]))
+            / sum(rate(arena_http_request_duration_seconds_count[5m]))
+          ) > 0.02
+          and sum(rate(arena_http_request_duration_seconds_count[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 2% of requests are failing"
+          description: "{{ $value | humanizePercentage }} of requests returned a server error over the last 5 minutes."
+
+  - name: arena-slow
+    rules:
+      - alert: ArenaBidsSlow
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(arena_bid_duration_seconds_bucket[10m]))) > 0.3
+        for: 10m
+        labels:
+          severity: warn
+        annotations:
+          summary: "Bid replies are slow"
+          description: "95% of bids took up to {{ $value | humanizeDuration }} over 10 minutes (limit 300 ms)."
+      - alert: ArenaMatchdayApiSlow
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(arena_http_request_duration_seconds_bucket{http_route=~"/api/seasons/:id/(matches|lineup|ready|live|table|scorecard).*"}[10m]))) > 0.5
+        for: 10m
+        labels:
+          severity: warn
+        annotations:
+          summary: "The matchday screens are slow"
+          description: "95% of matchday requests took up to {{ $value | humanizeDuration }} over 10 minutes (limit 500 ms)."
+
+  - name: arena-stuck
+    rules:
+      - alert: ArenaBidsNotSaved
+        # Accepted bids and sales wait in Valkey until the ledger writer saves them to PostgreSQL.
+        expr: max(arena_ledger_oldest_pending_seconds) > 60
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "Accepted bids are not being saved"
+          description: "The oldest accepted bid has waited {{ $value | humanizeDuration }} to be saved to PostgreSQL. Check the worker role."
+      - alert: ArenaJobsStuck
+        expr: max by (queue) (arena_jobs_oldest_due_seconds) > 300
+        labels:
+          severity: page
+        annotations:
+          summary: "Background jobs are not running: {{ $labels.queue }}"
+          description: "A {{ $labels.queue }} job has been due for {{ $value | humanizeDuration }} without starting. Matchdays may be stuck."
+      - alert: ArenaJobsFailing
+        expr: max by (queue) (arena_jobs_failed_recent) > 0
+        labels:
+          severity: warn
+        annotations:
+          summary: "Background jobs are failing: {{ $labels.queue }}"
+          description: "{{ $value }} {{ $labels.queue }} job(s) failed in the last 15 minutes. See the worker logs."
+
+  - name: arena-backups
+    rules:
+      - alert: ArenaWalArchiveFailing
+        expr: arena_postgres_archiving == 1 and arena_postgres_archive_failing == 1
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Database changes are not reaching the backups"
+          description: "WAL archiving has been failing for 5 minutes, so a restore would lose recent play. See infra/backup/README.md."
+      - alert: ArenaWalArchiveStale
+        # pg-boss writes every minute and archive_timeout is 60 s, so a quarter of an hour without
+        # an archived file means archiving has stopped.
+        expr: arena_postgres_archiving == 1 and arena_postgres_archive_age_seconds > 900
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "No database changes archived for 15 minutes"
+          description: "The last WAL file was archived more than 15 minutes ago, so a restore would lose recent play. See infra/backup/README.md."
+      - alert: ArenaBackupMissing
+        expr: >-
+          time() - max(arena_backup_last_success_timestamp_seconds) > 26 * 3600
+          or absent(arena_backup_last_success_timestamp_seconds)
+        for: 1h
+        labels:
+          severity: page
+        annotations:
+          summary: "No nightly backup in 26 hours"
+          description: "backup.sh has not finished a full backup for over 26 hours. See /var/log/arena-backup.log."
+      - alert: ArenaDiskFilling
+        expr: >-
+          (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+             / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}) > 0.85
+        for: 10m
+        labels:
+          severity: warn
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} is over 85% full"
+          description: "{{ $value | humanizePercentage }} used on {{ $labels.instance }}."

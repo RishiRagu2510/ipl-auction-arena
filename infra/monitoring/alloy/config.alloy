@@ -1,0 +1,68 @@
+// Grafana Alloy on each server host (ROADMAP P7-04; docs/adr/0058). It sends Grafana Cloud what the
+// game's own metrics cannot see: disk space, the nightly backup's last success, and the containers'
+// logs. Settings come from the environment (infra/monitoring/README.md); nothing secret is here.
+
+// --- Host metrics: disk (the ArenaDiskFilling alert) and the backup file backup.sh writes. -------
+prometheus.exporter.unix "host" {
+	set_collectors = ["filesystem", "cpu", "meminfo", "loadavg", "netdev", "textfile"]
+
+	filesystem {
+		fs_types_exclude = "^(tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?)$"
+	}
+
+	// backup.sh writes arena_backup.prom here (BACKUP_METRICS_FILE).
+	textfile {
+		directory = "/var/lib/alloy/textfile"
+	}
+}
+
+prometheus.scrape "host" {
+	targets         = prometheus.exporter.unix.host.targets
+	forward_to      = [prometheus.remote_write.grafana_cloud.receiver]
+	scrape_interval = "60s"
+}
+
+prometheus.remote_write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_CLOUD_PROMETHEUS_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_CLOUD_PROMETHEUS_USER")
+			password = sys.env("GRAFANA_CLOUD_TOKEN")
+		}
+	}
+}
+
+// --- Logs: the game's containers (Pino JSON on standard output) to Grafana Cloud Logs. -----------
+// The server logs no cookies, headers, bodies or room passwords (docs/adr/0018).
+discovery.docker "containers" {
+	host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+	targets = discovery.docker.containers.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+}
+
+loki.source.docker "containers" {
+	host          = "unix:///var/run/docker.sock"
+	targets       = discovery.relabel.containers.output
+	forward_to    = [loki.write.grafana_cloud.receiver]
+	relabel_rules = discovery.relabel.containers.rules
+}
+
+loki.write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_CLOUD_LOKI_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_CLOUD_LOKI_USER")
+			password = sys.env("GRAFANA_CLOUD_TOKEN")
+		}
+	}
+}

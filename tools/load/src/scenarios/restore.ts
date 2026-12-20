@@ -16,6 +16,7 @@ import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -83,6 +84,7 @@ export async function restoreDrill(o: Opts) {
       'PGDATABASE=postgres',
       `PGDATA=${dataDir}`,
       'BACKUP_RETAIN_FULL=2',
+      `BACKUP_METRICS_FILE=${join(root, 'arena_backup.prom')}`,
     ].join('\n'),
   );
   const sh = (cmd: string, extraEnv: Record<string, string> = {}) => {
@@ -234,6 +236,13 @@ export async function restoreDrill(o: Opts) {
     .trim()
     .split('\n')
     .slice(1);
+  // The backup alert's input (P7-04): backup.sh recorded when its last full backup finished.
+  const metricsFile = join(root, 'arena_backup.prom');
+  const lastBackup = Number(
+    /arena_backup_last_success_timestamp_seconds (\d+)/.exec(
+      existsSync(metricsFile) ? readFileSync(metricsFile, 'utf8') : '',
+    )?.[1] ?? 0,
+  );
   pgCtl('-m fast stop');
   return {
     scenario: 'restore',
@@ -254,6 +263,8 @@ export async function restoreDrill(o: Opts) {
       'restored to within 5 minutes of the loss': lostSeconds <= 300,
       'serving again within 1 hour': (servingAt - t0) / 1000 <= 3600,
       'retention kept 2 full backups': list.length === 2,
+      'backup.sh recorded its last success for monitoring':
+        lastBackup > 0 && Date.now() / 1000 - lastBackup < 3600,
       'nothing readable in the backups': plain.length === 0,
       'auctions sell again after the restore': soldAfterRestore > 0,
       'every bid announced after the restore stored':
