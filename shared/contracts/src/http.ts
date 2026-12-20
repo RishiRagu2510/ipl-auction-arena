@@ -259,6 +259,30 @@ export const SeasonHistoryResponse = z.strictObject({
   ),
 });
 
+/**
+ * The auction's players for the room's list (owner request, 20 December 2026): every player once,
+ * in lot order, set by set; his latest lot decides where he shows (an unsold player who comes back
+ * in the accelerated round is upcoming again).
+ */
+export const AuctionPlayersResponse = z.strictObject({
+  seasonNo: SeasonNo,
+  /** 1 for the main sets, 2 for the accelerated round. */
+  round: z.union([z.literal(1), z.literal(2)]),
+  /** Unsold players of the main sets come up once more (the league's accelerated round, still to come). */
+  unsoldReturn: z.boolean(),
+  players: z.array(
+    z.strictObject({
+      lotNo: z.int().positive(),
+      round: z.union([z.literal(1), z.literal(2)]),
+      status: z.enum(['UPCOMING', 'ON_BLOCK', 'SOLD', 'UNSOLD']),
+      player: PlayerSummary,
+      franchiseId: FranchiseId.nullable(),
+      price: Lakh.nullable(),
+      rtm: z.boolean(),
+    }),
+  ),
+});
+
 /** Every franchise's squad this season (P1-12): players under contract, plus this auction's sales so far. */
 export const SquadsResponse = z.strictObject({
   seasonNo: SeasonNo,
@@ -961,6 +985,7 @@ export type FranchisesResponse = z.infer<typeof FranchisesResponse>;
 export type LegalDocResponse = z.infer<typeof LegalDocResponse>;
 export type LeagueDetailResponse = z.infer<typeof LeagueDetailResponse>;
 export type SquadsResponse = z.infer<typeof SquadsResponse>;
+export type AuctionPlayersResponse = z.infer<typeof AuctionPlayersResponse>;
 export type HistorySeasonsResponse = z.infer<typeof HistorySeasonsResponse>;
 export type SeasonHistoryResponse = z.infer<typeof SeasonHistoryResponse>;
 export type CompleteProfileRequest = z.infer<typeof CompleteProfileRequest>;

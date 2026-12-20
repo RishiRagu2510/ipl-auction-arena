@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { LotPanel, type Team } from '../auction/panel';
+import { PlayersList } from '../auction/players-list';
 import { bidCue, setSoundOn, soundOn, sounds } from '../auction/sound';
 import { SquadBoards } from '../auction/squads';
 import { type AuctionView, apply, setName } from '../auction/state';
@@ -46,6 +47,11 @@ export function RoomPage() {
   const qc = useQueryClient();
   const league = useQuery({ queryKey: ['league', leagueId], queryFn: () => api.league(leagueId) });
   const squads = useQuery({ queryKey: ['squads', leagueId], queryFn: () => api.squads(leagueId) });
+  // The players list (upcoming, sold, unsold): refreshed as lots open and close.
+  const auctionPlayers = useQuery({
+    queryKey: ['auction-players', leagueId],
+    queryFn: () => api.auctionPlayers(leagueId),
+  });
   const teams = useFranchises();
   const me = useMe();
   const [status, setStatus] = useState<RoomStatus>({ kind: 'connecting' });
@@ -78,6 +84,9 @@ export function RoomPage() {
 
   useEffect(() => {
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    // After the ledger has written the lot (a moment after the event), read the list again.
+    const refreshPlayers = () =>
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['auction-players', leagueId] }), 400);
     const say = (text: string, toFeed = true) => {
       setAnnounce(text);
       if (toFeed) setFeed((f) => [{ id: ++lineId.current, text }, ...f].slice(0, 14));
@@ -104,6 +113,7 @@ export function RoomPage() {
             say('You entered the room.');
             break;
           case 'lot.opened':
+            refreshPlayers();
             say(
               `Now: ${e.payload.player.name}, base ${formatLakh(e.payload.player.basePrice)}. Set ${e.payload.player.auctionSet}, ${setName(e.payload.player.setCode)}.`,
             );
@@ -138,6 +148,7 @@ export function RoomPage() {
             if (soundRef.current) sounds.going();
             break;
           case 'lot.sold':
+            refreshPlayers();
             say(
               `Sold to ${name(e.payload.franchiseId)} for ${formatLakh(e.payload.price)}${e.payload.source === 'RTM' ? ' by right to match' : ''}.`,
             );
@@ -168,6 +179,7 @@ export function RoomPage() {
             }
             break;
           case 'lot.unsold':
+            refreshPlayers();
             say('Unsold.');
             break;
           case 'auction.paused':
@@ -177,6 +189,7 @@ export function RoomPage() {
             say('The auction goes on.');
             break;
           case 'auction.accelerated':
+            refreshPlayers();
             say(`Accelerated round: ${e.payload.lots} unsold players come up once more.`);
             break;
           case 'auction.finished':
@@ -188,6 +201,7 @@ export function RoomPage() {
             break;
           case 'season.phase':
             say(`The season moved to: ${PHASE_WORDS[e.payload.phase] ?? e.payload.phase}.`);
+            refreshPlayers();
             void qc.invalidateQueries({ queryKey: ['table'] });
             void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
@@ -422,12 +436,15 @@ export function RoomPage() {
               )}
             </Card>
           </div>
-          <SquadBoards
-            view={view}
-            squads={squads.data?.franchises ?? []}
-            teams={teamList}
-            myFranchise={myFranchise}
-          />
+          <div className="flex min-w-0 flex-col gap-6">
+            <SquadBoards
+              view={view}
+              squads={squads.data?.franchises ?? []}
+              teams={teamList}
+              myFranchise={myFranchise}
+            />
+            <PlayersList data={auctionPlayers.data} teams={teamList} myFranchise={myFranchise} />
+          </div>
         </div>
       ) : status.kind === 'connecting' || status.kind === 'reconnecting' ? (
         <Loading label="Entering the room" />

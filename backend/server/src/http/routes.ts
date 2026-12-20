@@ -2,12 +2,13 @@
 // which also produce the OpenAPI document.
 
 import { readFileSync } from 'node:fs';
-import { type AuctionEngine, soldLots } from '@arena/auction';
-import { franchises, playersById } from '@arena/catalog';
+import { type AuctionEngine, roomRecord, soldLots } from '@arena/auction';
+import { franchises, playerSummaries, playersById } from '@arena/catalog';
 import {
   AcceptTermsRequest,
   AnalyticsConsentRequest,
   AnalyticsConsentResponse,
+  AuctionPlayersResponse,
   CallRequest,
   ChangePasswordRequest,
   ChatHistoryQuery,
@@ -106,6 +107,7 @@ import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
 import { track } from '../services/analytics';
+import { auctionPlayers } from '../services/auction-players';
 import { careerOf, leaguePlayers } from '../services/careers';
 import { assertNameAllowed, withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
@@ -594,6 +596,40 @@ export function apiRoutes(
             isYou: s.ownerUserId === userId,
           })),
         ),
+      };
+    },
+  );
+
+  // The room's players list (owner request, 20 December 2026): upcoming, sold and unsold.
+  app.get(
+    '/leagues/:id/auction/players',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary:
+          "This season's auction players in lot order: upcoming, on the block, sold, unsold (members only)",
+        params: LeagueParams,
+        response: { 200: AuctionPlayersResponse, ...errors },
+      },
+    },
+    async (req) => {
+      const userId = await player(auth, db, req);
+      if ((await memberFranchise(db, req.params.id, userId)) === null)
+        throw new HttpError('NOT_A_MEMBER');
+      const settings = await auctionSettings(db, req.params.id);
+      if (!settings) throw new HttpError('NOT_FOUND');
+      const record = await roomRecord(db, settings.seasonId);
+      const lots = record?.lots ?? [];
+      const [summaries, live] = await Promise.all([
+        playerSummaries(db, [...new Set(lots.map((l) => l.playerId))]),
+        settings.status === 'AUCTION' ? engine.snapshot(req.params.id) : Promise.resolve(null),
+      ]);
+      const round: 1 | 2 = lots.some((l) => l.round === 2) ? 2 : 1;
+      return {
+        seasonNo: settings.seasonNo,
+        round,
+        unsoldReturn: settings.acceleratedRound && round === 1 && settings.status !== 'LEAGUE',
+        players: auctionPlayers(lots, summaries, live?.lot?.lotId ?? null),
       };
     },
   );
