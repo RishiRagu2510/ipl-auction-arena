@@ -4,7 +4,7 @@
 // league with two human owners and eight bots. An optional drill runs during the season (a kill
 // or a restart). Pass: every season completes and is archived with all its matches, results and
 // stats stored once; every member saw every room event exactly once; no server error; API reply
-// times are reported (p95 under 300 ms is the check).
+// times are reported (p95 under 500 ms is the check; owner decision, 20 December 2026).
 import { readFileSync } from 'node:fs';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import pg from 'pg';
@@ -252,7 +252,8 @@ export async function prepareMatchdays(
           'no missed events': r.eventGaps === 0,
           'no repeated events': r.eventRepeats === 0,
           'no server errors': outside.length === 0,
-          'API p95 under 300 ms': (s.p95 ?? Infinity) < 300,
+          // Owner decision (20 December 2026): p95 under 500 ms at 100 leagues on the build machine.
+          'API p95 under 500 ms': (s.p95 ?? Infinity) < 500,
         },
       };
     },

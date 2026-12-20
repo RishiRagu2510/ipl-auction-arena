@@ -60,6 +60,26 @@ The build workspace: 2 CPU cores and 8 GB. The runner, every simulated user, one
 
 When a matchday is played, every owner's page refetches at the same moment. That is realistic when leagues share a scheduled session time. Each matches view costs about 20 database round trips: it loads every franchise's squad to show one. Table and history requests add more. With PostgreSQL sharing 2 cores with everything else, a burst of 200 to 1,000 owners queues for seconds. The HTTP process itself stays responsive (`/healthz` p95 14–23 ms). No server error occurs and no result is wrong; replies are just slow. The README sets no API reply target. Proposed: make the matches view much cheaper (one franchise's squad, fewer and parallel queries), set a target, and measure again.
 
+## Owner decision and follow-up (20 December 2026): the matchday API made cheaper
+
+The owner chose to optimise at once, with a target of **p95 under 500 ms at 100 leagues on this machine** (the matchdays check now uses it). Measured first: a matches view ran 19 SQL statements (3 of them the sign-in check), and it loaded all ten franchises' contracts, players and ratings to show one squad. Changes:
+
+- A small per-process cache (`services/memo.ts`: a time limit, shared in-flight loads, a size bound, failures not kept):
+  - a season's tournament id is cached (it never changes);
+  - role values are cached (fixed per version);
+  - the league's squads are cached for the **matches view only**, for at most 60 s while the matches run (contracts change only at retentions and auctions; ratings are frozen per season).
+  
+  The simulation always reads squads afresh. Every per-matchday fact (step, lineups, ready, results, live matches) is still read fresh on every request.
+- The matches view and the table now run their independent reads together, in a few waves, instead of one after another.
+
+| | Before | After |
+|---|---|---|
+| Statements per matches view | 19 | 14 (less data each) |
+| 100 leagues: API p50 / p95 / p99 | 400 / 1,290 / 3,133 ms | **19 / 206 / 315 ms** (target met) |
+| 500 leagues: API p50 / p95 / p99 | 1,569 / 4,463 / 5,626 ms | 405 / 1,914 / 2,948 ms (reported; no target at this size on 2 shared cores) |
+
+At 500 leagues the table is now the slowest request (p50 964 ms): it aggregates the caps race from every player line on each request. That is the next step if a hosted rerun shows it is needed.
+
 ## Still to do
 
 - Rerun everything on a hosted stage (real network latency, PostgreSQL on its own machine), and drill a managed database's standby failover there.

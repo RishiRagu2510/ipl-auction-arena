@@ -98,6 +98,7 @@ import { enqueue } from '../jobs/queues';
 import type { ObjectStore } from '../storage/object-store';
 import type { RoomEvents } from '../ws/room-events';
 import { archiveDueSeasons, archiveSeasonFile } from './archive';
+import { Memo, tournamentFor } from './memo';
 import { leagueRatingOf } from './ratings';
 import { hashSeed, leagueTables } from './table';
 import { ensureSeasonFixtures } from './tournament';
@@ -154,6 +155,9 @@ export const matchSeed = (seasonId: string, matchNo: number) =>
 export const PLAYOFF_MATCHDAYS = 3;
 
 /** Every franchise's squad with its ratings (league ratings come in phase 5: role values now). */
+/** Approved role values never change for a version. */
+const roleValues = new Memo<Awaited<ReturnType<typeof roleRatings>>>(60 * 60_000);
+
 /** Each franchise's squad as the engine plays it: league ratings (P5-05), else role values. */
 export async function squads(
   db: Db,
@@ -165,7 +169,7 @@ export async function squads(
     db,
     [...contracts.values()].flat().map((p) => p.playerId),
   );
-  const roles = await roleRatings(db, version);
+  const roles = await roleValues.get(version, () => roleRatings(db, version));
   if (!roles) throw new Error(`role ratings ${version} missing`);
   const rating = await leagueRatingOf(db, leagueId, roles);
   const out = new Map<number, Player[]>();
@@ -1185,23 +1189,34 @@ export function summaryOf(
 }
 
 /** Members: where the league stage is, my part in today's matchday, and the results so far. */
+/**
+ * Reads that hold still during a matchday burst (P7-01 follow-up; docs/adr/0055): a season's
+ * tournament never changes once created; role values are fixed per version; and while the matches
+ * run, the squads only change at the next retention or auction (ratings are frozen per season), so
+ * the matches view may show them up to 60 s old. The simulation always reads squads afresh.
+ */
+const viewSquads = new Memo<Map<number, Player[]>>(60_000);
+
 export async function matchesView(db: Db, seasonId: string, userId: string): Promise<MatchesView> {
   const info = await seasonInfo(db, seasonId);
   if (!info) throw new HttpError('NOT_FOUND');
-  const franchise = await memberFranchise(db, info.leagueId, userId);
+  // Independent reads go together, in waves, rather than one after another.
+  const [franchise, tournamentId, humans] = await Promise.all([
+    memberFranchise(db, info.leagueId, userId),
+    tournamentFor(db, seasonId),
+    humanOwners(db, info.leagueId),
+  ]);
   if (franchise === null) throw new HttpError('NOT_A_MEMBER');
-  const tournamentId = await tournamentOf(db, seasonId);
-  const stage = tournamentId ? await stageOf(db, tournamentId) : null;
-  const fixtures = tournamentId ? await allFixtures(db, tournamentId) : [];
+  const [stage, fixtures, results] = tournamentId
+    ? await Promise.all([
+        stageOf(db, tournamentId),
+        allFixtures(db, tournamentId),
+        resultSummaries<MatchSummary>(db, tournamentId),
+      ])
+    : [null, [], []];
   const leagueMatchdays = leagueDays(fixtures);
   const matchdays = leagueMatchdays ? leagueMatchdays + PLAYOFF_MATCHDAYS : 0;
-  const humans = await humanOwners(db, info.leagueId);
-  const base = {
-    seasonNo: info.seasonNo,
-    matchdays,
-    leagueMatchdays,
-    results: tournamentId ? await resultSummaries<MatchSummary>(db, tournamentId) : [],
-  };
+  const base = { seasonNo: info.seasonNo, matchdays, leagueMatchdays, results };
   if (!stage || !tournamentId)
     return {
       ...base,
@@ -1217,11 +1232,17 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
     };
   const today = stage.step ? fixturesOn(fixtures, stage.matchday) : [];
   const playing = playingHumans(today, humans);
-  const lineups = await matchdayLineups(db, tournamentId, stage.matchday);
-  const ready = await readyFranchises(db, tournamentId, stage.matchday);
-  const tactical = await tacticalFranchises(db, tournamentId, stage.matchday);
+  const [lineups, ready, tactical, allSquads, live] = await Promise.all([
+    matchdayLineups(db, tournamentId, stage.matchday),
+    readyFranchises(db, tournamentId, stage.matchday),
+    tacticalFranchises(db, tournamentId, stage.matchday),
+    viewSquads.get(`${info.leagueId}:${seasonId}:${stage.ratingsVersion}`, () =>
+      squads(db, info.leagueId, stage.ratingsVersion),
+    ),
+    liveMatches(db, tournamentId),
+  ]);
   const mine = today.find((f) => f.home === franchise || f.away === franchise);
-  const squad = (await squads(db, info.leagueId, stage.ratingsVersion)).get(franchise) ?? [];
+  const squad = allSquads.get(franchise) ?? [];
   // What will be used if I submit nothing: my lineup for today, else my last one, else none yet.
   let lineup: Lineup | null = null;
   let source: StoredLineup['source'] | null = null;
@@ -1266,7 +1287,7 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
       isReady: ready.has(franchise),
       mode: ready.has(franchise) ? (tactical.has(franchise) ? 'TACTICAL' : 'QUICK') : null,
     },
-    live: (await liveMatches(db, tournamentId))
+    live: live
       .filter((m) => m.status === 'LIVE')
       .map((m) => {
         const f = fixtures.find((x) => x.matchNo === m.matchNo) as MatchFixture;

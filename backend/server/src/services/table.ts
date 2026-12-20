@@ -23,10 +23,10 @@ import {
   playerTotals,
   resultSummaries,
   stageOf,
-  tournamentOf,
 } from '@arena/tournament';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
+import { tournamentFor } from './memo';
 
 /** A 32-bit seed from a label (the season's draws of lots, its playoff seeding, its matches). */
 export const hashSeed = (label: string) =>
@@ -67,12 +67,19 @@ export function leagueTables(
 export async function seasonTable(db: Db, seasonId: string, userId: string): Promise<SeasonTable> {
   const info = await seasonInfo(db, seasonId);
   if (!info) throw new HttpError('NOT_FOUND');
-  if ((await memberFranchise(db, info.leagueId, userId)) === null)
-    throw new HttpError('NOT_A_MEMBER');
-  const tournamentId = await tournamentOf(db, seasonId);
-  const fixtures = tournamentId ? await allFixtures(db, tournamentId) : [];
-  const results = tournamentId ? await resultSummaries<MatchSummary>(db, tournamentId) : [];
-  const stage = tournamentId ? await stageOf(db, tournamentId) : null;
+  // Independent reads together (P7-01 follow-up; docs/adr/0055).
+  const [member, tournamentId] = await Promise.all([
+    memberFranchise(db, info.leagueId, userId),
+    tournamentFor(db, seasonId),
+  ]);
+  if (member === null) throw new HttpError('NOT_A_MEMBER');
+  const [fixtures, results, stage] = tournamentId
+    ? await Promise.all([
+        allFixtures(db, tournamentId),
+        resultSummaries<MatchSummary>(db, tournamentId),
+        stageOf(db, tournamentId),
+      ])
+    : [[], [], null];
   const league = fixtures.filter((f) => f.stage === 'LEAGUE');
   const leagueDone = league.length > 0 && league.every((f) => f.status !== 'SCHEDULED');
   const rows = (r: StandingRow[]): TableRow[] =>
