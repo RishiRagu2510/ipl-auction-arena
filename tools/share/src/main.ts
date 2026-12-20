@@ -113,7 +113,7 @@ async function main(): Promise<void> {
     'tunnel',
     '--no-autoupdate',
     '--url',
-    'http://localhost:5173',
+    'http://127.0.0.1:5173',
   ]);
   const url = await new Promise<string>((done) => {
     const timer = setTimeout(() => fail('Cloudflare gave no link within 60 seconds.'), 60_000);
@@ -144,7 +144,19 @@ async function main(): Promise<void> {
   start(
     'web',
     'pnpm',
-    ['-s', '--filter', '@arena/web', 'exec', 'vite', 'preview', '--port', '5173', '--strictPort'],
+    [
+      '-s',
+      '--filter',
+      '@arena/web',
+      'exec',
+      'vite',
+      'preview',
+      '--host',
+      '127.0.0.1', // IPv4, as the tunnel and the check use (a Mac's localhost is IPv6)
+      '--port',
+      '5173',
+      '--strictPort',
+    ],
     { ARENA_SHARE_HOST: new URL(url).host },
   );
   await until('the web app', async () => (await fetch('http://127.0.0.1:5173/')).ok, 60_000);
