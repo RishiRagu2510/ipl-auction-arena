@@ -5,6 +5,21 @@
 /* The 3D test page (P6-01) is a package of its own too. */
 @source "../../game-3d/src";
 
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-20px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100vh) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+.confetti-piece {
+  animation: confetti-fall 2.4s ease-out infinite;
+}
+
 /* The phone bid bar (room) is fixed to the bottom: keep whatever has focus scrolled clear of it
    (WCAG 2.4.11). */
 @media (max-width: 1023px) {

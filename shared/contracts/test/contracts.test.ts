@@ -144,6 +144,7 @@ describe('server events (versioned, with a sequence number)', () => {
     'auction.paused': {},
     'auction.resumed': { deadline: 1797600010000 },
     'auction.accelerated': { lots: 98 },
+    'auction.skipped': { mode: 'set', lots: 12 },
     'auction.filled': { fills: [{ franchiseId: 4, playerId: CONWAY.playerId, price: 200 }] },
     'season.held': { short: [{ franchiseId: 4, missing: 2 }] },
     'season.phase': { seasonNo: 1, phase: 'LEAGUE_STAGE' },
@@ -243,6 +244,8 @@ describe('client commands', () => {
     'auction.start': {},
     'auction.pause': {},
     'auction.resume': {},
+    'auction.skip_set': {},
+    'auction.skip_to_tournament': {},
   };
 
   it('has an example for every command type, and every example is valid', () => {

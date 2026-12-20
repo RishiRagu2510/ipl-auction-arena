@@ -195,6 +195,20 @@ local timerMs = num(get('timerMs'))
 if get('between') == '1' then
   local nextAt = num(get('nextAt'))
   if NOW < nextAt then redis.call('ZADD', DUE, nextAt, LEAGUE) return 'wait' end
+  -- The creator skipped (SKIP): the lots up to skipTo never open and go unsold. After Skip set
+  -- they come back in the unsold round; after Skip to tournament there is none (docs/adr/0064).
+  local skipTo = num(get('skipTo'))
+  if skipTo > 0 then
+    local from, mode = num(get('lot')) + 1, get('skipMode')
+    for n = from, skipTo do
+      if mode == 'set' and get('round') == '1' then redis.call('RPUSH', UNSOLD, n) end
+      ledger('unsold', '{"lot":' .. n .. ',"skipped":true}')
+    end
+    local skipped = skipTo - from + 1
+    if skipped < 0 then skipped = 0 else redis.call('HSET', S, 'lot', skipTo) end
+    redis.call('HDEL', S, 'skipTo', 'skipMode')
+    emit('auction.skipped', '{"mode":"' .. mode .. '","lots":' .. skipped .. '}')
+  end
   local lot = num(get('lot')) + 1
   if lot > num(get('total')) and get('round') == '1' and get('accel') == '1' and redis.call('LLEN', UNSOLD) > 0 then
     -- The main sets are done: every unsold player comes up once more, in his first order.
@@ -377,6 +391,49 @@ end
 redis.call('ZADD', DUE, until_, LEAGUE)
 botTurn(thinkMs)
 return answer('accepted')`;
+
+/**
+ * ARGV 3: set | tournament. The creator skips the rest of the open lot's set, or every lot left
+ * (owner decisions, 20 December 2026; docs/adr/0064). The open lot closes as usual first (sold to
+ * the leader, with an RTM offer if one applies, else unsold); a running RTM step keeps its timer.
+ * TICK then marks the skipped lots unsold as the next lot would open. Answers: skipping, or why
+ * not: paused, closed (Skip set with no open lot), round (Skip set in the unsold round), or the
+ * auction's status.
+ */
+export const SKIP = `${PRELUDE}
+local mode = ARGV[3]
+local status = get('status')
+if status == 'PAUSED' then return 'paused' end
+if status ~= 'RUNNING' then return status or 'none' end
+local total = num(get('total'))
+local to = total
+if mode == 'set' then
+  if get('round') == '2' then return 'round' end
+  if get('between') == '1' then return 'closed' end
+  local lot = num(get('lot'))
+  local _, _, _, _, summary = lotEntry(lot)
+  local set = cjson.decode(summary).auctionSet
+  to = lot
+  while to < total do
+    local _, _, _, _, entry = lotEntry(to + 1)
+    if cjson.decode(entry).auctionSet ~= set then break end
+    to = to + 1
+  end
+else
+  -- No unsold round after Skip to tournament.
+  redis.call('HSET', S, 'accel', '0')
+end
+-- A second skip only ever reaches further.
+if num(get('skipTo')) < to or mode == 'tournament' then
+  redis.call('HSET', S, 'skipTo', to, 'skipMode', mode)
+end
+if get('between') == '1' then
+  redis.call('HSET', S, 'nextAt', fmt(NOW))
+elseif (get('rtm') or '') == '' then
+  redis.call('HSET', S, 'deadline', fmt(NOW))
+end
+redis.call('ZADD', DUE, NOW, LEAGUE)
+return 'skipping'`;
 
 export const PAUSE = `${PRELUDE}
 if get('status') ~= 'RUNNING' then return get('status') or 'none' end

@@ -18,6 +18,7 @@ export type {
   RtmResult,
   RtmState,
   RtmStep,
+  SkipResult,
 } from './engine';
 export { AuctionEngine, SEQ_STEP_AFTER_REBUILD } from './engine';
 export { LEDGER_GROUP, LedgerWriter, writeEntry } from './ledger';

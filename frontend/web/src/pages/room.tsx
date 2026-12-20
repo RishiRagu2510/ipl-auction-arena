@@ -62,6 +62,7 @@ export function RoomPage() {
   const [announce, setAnnounce] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [sound, setSound] = useState(soundOn);
+  const [mobileTab, setMobileTab] = useState<'SQUADS' | 'PLAYERS' | 'CHAT' | 'FEED'>('SQUADS');
   // The commentator (owner decisions, 20 December 2026): off by default; text and the browser's voice.
   const [commentary, setCommentary] = useState(commentaryOn);
   const [commentaryLine, setCommentaryLine] = useState<string | null>(null);
@@ -206,6 +207,14 @@ export function RoomPage() {
           case 'auction.accelerated':
             refreshPlayers();
             say(`Accelerated round: ${e.payload.lots} unsold players come up once more.`);
+            break;
+          case 'auction.skipped':
+            refreshPlayers();
+            say(
+              e.payload.mode === 'set'
+                ? `Set skipped: ${e.payload.lots} ${e.payload.lots === 1 ? 'player goes' : 'players go'} unsold for now.`
+                : `Skipping to the tournament: ${e.payload.lots} ${e.payload.lots === 1 ? 'player goes' : 'players go'} unsold.`,
+            );
             break;
           case 'auction.finished':
             say('The auction is over.');
@@ -356,8 +365,14 @@ export function RoomPage() {
       ) : null}
       {problem ? <Alert tone="error">{problem}</Alert> : null}
       {view ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr]">
-          <div className="flex flex-col gap-6">
+        <div
+          className={`flex flex-col gap-6 ${
+            view.phase === 'AUCTION' || view.lot
+              ? 'lg:grid lg:grid-cols-[3fr_2fr] lg:items-start'
+              : ''
+          }`}
+        >
+          <div className="order-1 flex flex-col gap-6 lg:order-none lg:col-start-1">
             {view.phase === 'AUCTION' || view.lot || view.finished ? (
               <LotPanel
                 view={view}
@@ -369,6 +384,8 @@ export function RoomPage() {
                 isCreator={Boolean(l?.isCreator)}
                 onPause={() => conn.current?.send('auction.pause', {})}
                 onResume={() => conn.current?.send('auction.resume', {})}
+                onSkipSet={() => conn.current?.send('auction.skip_set', {})}
+                onSkipToTournament={() => conn.current?.send('auction.skip_to_tournament', {})}
                 sound={sound}
                 onRtmDecide={(use) => {
                   const lot = view.lot;
@@ -436,61 +453,123 @@ export function RoomPage() {
                 conn.current?.send('auction.start', {});
               }}
             />
-            <ChatPanel
-              leagueId={leagueId}
-              myUserId={me.data?.userId ?? null}
-              isCreator={Boolean(l?.isCreator)}
-              teams={teamList}
-              live={live}
-              feed={chatFeed}
-              onSend={(body) => conn.current?.send('chat.send', { body })}
-            />
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">What is happening</h2>
-              {feed.length ? (
-                // Scrolls: focusable, so keyboard users can scroll it too (WCAG 2.1.1).
-                <section
-                  className="max-h-60 overflow-y-auto overflow-x-auto rounded-lg pr-1 focus-visible:outline-2 focus-visible:outline-gold-400"
-                  // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus
-                  tabIndex={0}
-                  aria-label="Latest updates"
-                >
-                  <table className="w-full text-left text-sm" data-testid="room-feed">
-                    <thead>
-                      <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-                        <th className="py-1.5 pr-2">Latest updates</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-night-700/50">
-                      {feed.map((line, idx) => (
-                        <tr
-                          key={line.id}
-                          className={
-                            idx === 0
-                              ? 'bg-gold-400/10 font-medium text-ink'
-                              : 'text-ink-muted hover:bg-night-800/60'
-                          }
-                        >
-                          <td className="px-2 py-1.5">{line.text}</td>
+          </div>
+          <div
+            className="order-2 grid grid-cols-4 gap-1 rounded-xl bg-night-900 p-1 ring-1 ring-night-700 lg:hidden"
+            role="tablist"
+            aria-label="Room sections"
+          >
+            {(
+              [
+                ['SQUADS', 'Squads'],
+                ['PLAYERS', 'Players'],
+                ['CHAT', 'Chat'],
+                ['FEED', 'Feed'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === id}
+                onClick={() => setMobileTab(id)}
+                className={`rounded-lg px-2 py-2 text-center text-xs font-semibold transition ${
+                  mobileTab === id ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="order-3 flex flex-col gap-6 lg:order-none lg:col-start-1">
+            <div className={mobileTab === 'CHAT' ? 'block' : 'hidden lg:block'}>
+              <ChatPanel
+                leagueId={leagueId}
+                myUserId={me.data?.userId ?? null}
+                isCreator={Boolean(l?.isCreator)}
+                teams={teamList}
+                live={live}
+                feed={chatFeed}
+                onSend={(body) => conn.current?.send('chat.send', { body })}
+              />
+            </div>
+            <div className={mobileTab === 'FEED' ? 'block' : 'hidden lg:block'}>
+              <Card>
+                <h2 className="mb-3 text-lg font-bold">What is happening</h2>
+                {feed.length ? (
+                  // Scrolls: focusable, so keyboard users can scroll it too (WCAG 2.1.1).
+                  <section
+                    className="max-h-60 overflow-y-auto overflow-x-auto rounded-lg pr-1 focus-visible:outline-2 focus-visible:outline-gold-400"
+                    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus
+                    tabIndex={0}
+                    aria-label="Latest updates"
+                  >
+                    <table className="w-full text-left text-sm" data-testid="room-feed">
+                      <thead className="sticky top-0 bg-night-900">
+                        <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                          <th className="py-1.5 pr-2">Event</th>
+                          <th className="py-1.5 pl-2 text-right">Type</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </section>
-              ) : (
-                <p className="text-sm text-ink-faint">Nothing yet.</p>
-              )}
-            </Card>
+                      </thead>
+                      <tbody className="divide-y divide-night-700/50">
+                        {feed.map((line, idx) => {
+                          const kind = line.text.includes('sold to')
+                            ? { label: 'Sold', cls: 'bg-good/15 text-good' }
+                            : line.text.includes('unsold')
+                              ? { label: 'Unsold', cls: 'bg-night-700 text-ink-muted' }
+                              : line.text.startsWith('Now:')
+                                ? { label: 'Lot', cls: 'bg-gold-400/15 text-gold-300' }
+                                : line.text.includes('bids')
+                                  ? { label: 'Bid', cls: 'bg-sky-500/15 text-sky-300' }
+                                  : { label: 'Info', cls: 'bg-night-800 text-ink-muted' };
+                          return (
+                            <tr
+                              key={line.id}
+                              className={
+                                idx === 0
+                                  ? 'bg-gold-400/10 font-medium text-ink'
+                                  : 'text-ink-muted hover:bg-night-800/60'
+                              }
+                            >
+                              <td className="px-2 py-1.5">{line.text}</td>
+                              <td className="py-1.5 pl-2 text-right">
+                                <span
+                                  className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${kind.cls}`}
+                                >
+                                  {kind.label}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </section>
+                ) : (
+                  <p className="text-sm text-ink-faint">Nothing yet.</p>
+                )}
+              </Card>
+            </div>
           </div>
-          <div className="flex min-w-0 flex-col gap-6">
-            <SquadBoards
-              view={view}
-              squads={squads.data?.franchises ?? []}
-              teams={teamList}
-              myFranchise={myFranchise}
-            />
-            <PlayersList data={auctionPlayers.data} teams={teamList} myFranchise={myFranchise} />
-          </div>
+          {view.phase === 'AUCTION' || view.lot ? (
+            <div className="order-2 flex min-w-0 flex-col gap-6 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              <div className={mobileTab === 'SQUADS' ? 'block' : 'hidden lg:block'}>
+                <SquadBoards
+                  view={view}
+                  squads={squads.data?.franchises ?? []}
+                  teams={teamList}
+                  myFranchise={myFranchise}
+                />
+              </div>
+              <div className={mobileTab === 'PLAYERS' ? 'block' : 'hidden lg:block'}>
+                <PlayersList
+                  data={auctionPlayers.data}
+                  teams={teamList}
+                  myFranchise={myFranchise}
+                />
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : status.kind === 'connecting' || status.kind === 'reconnecting' ? (
         <Loading label="Entering the room" />

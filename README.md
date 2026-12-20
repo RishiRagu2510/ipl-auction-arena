@@ -258,6 +258,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 | Lot order | Capped sets first, in the data file's `auction_set` order, then uncapped sets (set codes starting with U), in the same order (owner decision, 20 December 2026; `docs/adr/0060`). Within a set, players are drawn in a random order from the season's seed, which is stored so the order can be reproduced. |
 | Between lots | 3 seconds after a player is sold or goes unsold before the next comes up (`lot_gap_seconds`, 0 to 30). |
 | Timer | Server-owned deadline, **10 seconds by default**, reset to the full time by every bid. "Going once" at 6 seconds left and "going twice" at 3 seconds left. The host can change it for the league (5 to 60 seconds). |
+| Skipping | The creator can **skip the rest of a set** or **skip to the tournament**, after confirming. The player on the block closes as usual (sold, with an RTM offer if one applies, or unsold). Skipped players count as unsold: after a skipped set they come back in the unsold round; after a skip to the tournament there is no unsold round. Either way they can fill short squads. Not while paused; no set skip in the unsold round (owner decisions, 20 December 2026; `docs/adr/0064`). |
 | Right to Match (RTM) | Mini auctions only. Cards = retention limit (5) minus players retained. See "Season details and edge cases". |
 
 ### Tournament (the league format is this game's own; match rules follow the official TATA IPL 2026 playing conditions)

@@ -9,7 +9,7 @@ import { formatLakh } from '../client';
 import { ArenaPanel } from './arena-panel';
 import { countdownCue, sounds } from './sound';
 import type { AuctionView } from './state';
-import { setName } from './state';
+import { setName, skipOptions } from './state';
 
 export interface Team {
   franchiseId: number;
@@ -107,6 +107,8 @@ export function LotPanel({
   isCreator,
   onPause,
   onResume,
+  onSkipSet,
+  onSkipToTournament,
   sound,
   onSound,
   commentary,
@@ -124,6 +126,8 @@ export function LotPanel({
   isCreator: boolean;
   onPause: () => void;
   onResume: () => void;
+  onSkipSet?: () => void;
+  onSkipToTournament?: () => void;
   sound: boolean;
   onSound: (on: boolean) => void;
   /** The commentator (owner decisions, 20 December 2026). */
@@ -152,6 +156,14 @@ export function LotPanel({
   }, [seconds, ticking]);
   const stageWords =
     lot?.stage === 'TWICE' ? 'Going twice' : lot?.stage === 'ONCE' ? 'Going once' : null;
+  // Skipping cannot be undone, so the creator confirms first (owner decision, docs/adr/0064).
+  // Skip set needs a player on the block and is not offered in the unsold round.
+  const [confirmSkip, setConfirmSkip] = useState<'set' | 'tournament' | null>(null);
+  const skip = skipOptions(view, isCreator);
+  const canSkipSet = Boolean(skip.set && onSkipSet);
+  const canSkipAll = Boolean(skip.tournament && onSkipToTournament);
+  const asking =
+    confirmSkip === 'set' ? canSkipSet : confirmSkip === 'tournament' ? canSkipAll : false;
 
   return (
     <section
@@ -192,18 +204,63 @@ export function LotPanel({
             )}
           </Button>
           {isCreator && !view.finished ? (
-            view.paused ? (
-              <Button variant="secondary" onClick={onResume}>
-                Resume
-              </Button>
-            ) : (
-              <Button variant="secondary" onClick={onPause}>
-                Pause
-              </Button>
-            )
+            <>
+              {view.paused ? (
+                <Button variant="secondary" onClick={onResume}>
+                  Resume
+                </Button>
+              ) : (
+                <Button variant="secondary" onClick={onPause}>
+                  Pause
+                </Button>
+              )}
+              {canSkipSet ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => setConfirmSkip('set')}
+                  aria-expanded={confirmSkip === 'set'}
+                >
+                  Skip set
+                </Button>
+              ) : null}
+              {canSkipAll ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => setConfirmSkip('tournament')}
+                  aria-expanded={confirmSkip === 'tournament'}
+                >
+                  Skip to tournament
+                </Button>
+              ) : null}
+            </>
           ) : null}
         </div>
       </div>
+
+      {asking ? (
+        <div
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-night-800 px-4 py-3 ring-1 ring-night-600"
+          data-testid="skip-confirm"
+        >
+          <p className="w-full text-sm text-ink">
+            {confirmSkip === 'set'
+              ? 'Skip the rest of this set? The player on the block is sold or goes unsold as usual; the other players in this set count as unsold and come back in the unsold round, if the league has one.'
+              : 'Skip to the tournament? The player on the block is sold or goes unsold as usual; every player still to come counts as unsold, there is no unsold round, and short squads are filled as usual. This cannot be undone.'}
+          </p>
+          <Button
+            onClick={() => {
+              setConfirmSkip(null);
+              if (confirmSkip === 'set') onSkipSet?.();
+              else onSkipToTournament?.();
+            }}
+          >
+            {confirmSkip === 'set' ? 'Skip this set' : 'Skip to the tournament'}
+          </Button>
+          <Button variant="secondary" onClick={() => setConfirmSkip(null)}>
+            Cancel
+          </Button>
+        </div>
+      ) : null}
 
       {commentary && commentaryLine ? (
         // Not a live region: screen readers already hear the room's own announcements.
@@ -373,33 +430,52 @@ export function LotPanel({
                 const buyer =
                   view.last.franchiseId !== null ? team(view.last.franchiseId) : undefined;
                 const sold = view.last.franchiseId !== null && view.last.price !== null;
+                const wonByMe = sold && view.last.franchiseId === myFranchise;
                 return (
                   <div
-                    className={`rounded-xl p-4 ring-1 ${
-                      sold ? 'bg-good/10 ring-good/30' : 'bg-night-800/80 ring-night-700'
+                    className={`relative overflow-hidden rounded-xl p-6 text-center ring-1 ${
+                      sold
+                        ? 'bg-emerald-950/75 ring-good/50 shadow-lg shadow-good/10'
+                        : 'bg-night-800/80 ring-night-700'
                     }`}
                     data-testid="last-result"
                   >
-                    <div className="mb-2 flex items-center gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${
-                          sold ? 'bg-good/20 text-good' : 'bg-night-700 text-ink-muted'
-                        }`}
+                    {sold ? (
+                      <div
+                        className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+                        aria-hidden="true"
                       >
-                        {sold ? 'Sold' : 'Unsold'}
-                      </span>
-                      {view.last.rtm ? (
-                        <span className="rounded-full bg-gold-400/20 px-2 py-0.5 text-xs font-semibold text-gold-300">
-                          Right to match
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="text-2xl font-extrabold tracking-tight text-ink">
-                      {view.last.name}
-                    </p>
-                    {sold && view.last.price !== null ? (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
+                        {Array.from({ length: 48 }, (_, idx) => {
+                          const colors = [
+                            'bg-gold-400 h-3 w-2',
+                            'bg-good h-2.5 w-1.5',
+                            'bg-sky-400 h-3 w-2',
+                            'bg-rose-400 h-2 w-2',
+                            'bg-white/80 h-3 w-1.5',
+                            'bg-purple-400 h-2.5 w-2',
+                          ];
+                          const left = `${((idx * 2.04) % 98) + 1}%`;
+                          const delay = `${((idx * 0.13) % 1.4).toFixed(2)}s`;
+                          return (
+                            <span
+                              key={`confetti-${left}`}
+                              className={`confetti-piece absolute top-0 rounded-sm ${colors[idx % colors.length]}`}
+                              style={{ left, animationDelay: delay }}
+                            />
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                    {sold ? (
+                      <div className="relative z-10 flex flex-col items-center gap-2">
+                        <p className="text-4xl font-black tracking-wider text-good">SOLD!</p>
+                        <p className="text-xl font-bold text-ink">{view.last.name}</p>
+                        {view.last.price !== null ? (
+                          <p className="text-2xl font-extrabold tabular-nums text-gold-400">
+                            {formatLakh(view.last.price)}
+                          </p>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                           {buyer ? (
                             <FranchiseBadge
                               shortCode={buyer.shortCode}
@@ -407,15 +483,31 @@ export function LotPanel({
                               colour={buyer.primaryColour}
                             />
                           ) : null}
-                          <span className="text-sm font-medium text-ink-muted">
+                          <span className="text-sm font-semibold text-ink">
                             {buyer?.name ?? 'Franchise'}
                           </span>
+                          {wonByMe ? (
+                            <span className="rounded-full bg-gold-400/20 px-2.5 py-0.5 text-xs font-bold text-gold-300">
+                              Signed for your squad!
+                            </span>
+                          ) : null}
+                          {view.last.rtm ? (
+                            <span className="rounded-full bg-gold-400/20 px-2 py-0.5 text-xs font-semibold text-gold-300">
+                              RTM
+                            </span>
+                          ) : null}
                         </div>
-                        <span className="text-2xl font-extrabold tabular-nums text-gold-400">
-                          {formatLakh(view.last.price)}
-                        </span>
                       </div>
-                    ) : null}
+                    ) : (
+                      <div className="relative z-10 flex flex-col items-center gap-1">
+                        <span className="rounded-full bg-night-700 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-ink-muted">
+                          Unsold
+                        </span>
+                        <p className="text-2xl font-extrabold tracking-tight text-ink">
+                          {view.last.name}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 );
               })()

@@ -14,6 +14,7 @@ import {
   PAUSE,
   RESUME,
   RTM,
+  SKIP,
   TICK,
 } from './lua';
 
@@ -84,6 +85,9 @@ export function lotParts(entry: string): {
 }
 
 /** How far a rebuild moves the room's counter past the ledger's last bid (P7-02). */
+/** SKIP's answer: skipping, or why not (paused, closed, round, or the auction's status). */
+export type SkipResult = 'skipping' | 'paused' | 'closed' | 'round' | 'FINISHED' | 'none';
+
 export const SEQ_STEP_AFTER_REBUILD = 100_000;
 
 export interface BidCommand {
@@ -382,6 +386,14 @@ export class AuctionEngine {
       this.keep,
       this.think(),
     ])) as string;
+  }
+
+  /**
+   * The creator skips the rest of the open lot's set, or every lot left (docs/adr/0064). The open
+   * lot closes as usual first; the skipped lots go unsold as the next lot would open.
+   */
+  async skip(leagueId: string, mode: 'set' | 'tournament'): Promise<SkipResult> {
+    return (await this.run(SKIP, this.keys(leagueId), [leagueId, this.keep, mode])) as SkipResult;
   }
 
   /** Leagues whose next step is due now (by Valkey's clock). */

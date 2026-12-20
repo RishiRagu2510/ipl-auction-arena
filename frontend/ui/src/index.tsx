@@ -169,6 +169,13 @@ export function textOn(hex: string): '#000000' | '#FFFFFF' {
   return (l + 0.05) / 0.05 > 1.05 / (l + 0.05) ? '#000000' : '#FFFFFF';
 }
 
+const BADGE_COLOURS: Record<string, string> = {
+  CSK: '#FACC15',
+  SRH: '#F97316',
+  RCB: '#DC2626',
+  RR: '#EC4899',
+};
+
 /** A franchise's short code on its own colour (never an official logo). */
 export function FranchiseBadge({
   shortCode,
@@ -181,7 +188,7 @@ export function FranchiseBadge({
   colour: string | null;
   size?: 'sm' | 'md' | 'lg';
 }) {
-  const bg = colour ?? '#26346A';
+  const bg = BADGE_COLOURS[shortCode] ?? colour ?? '#26346A';
   const sizes = {
     sm: 'h-7 min-w-12 text-xs',
     md: 'h-9 min-w-14 text-sm',

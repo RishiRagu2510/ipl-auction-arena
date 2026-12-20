@@ -140,6 +140,12 @@ export const ServerEvent = z.discriminatedUnion('type', [
   event('auction.resumed', z.strictObject({ deadline: EpochMs.nullable() })),
   // The main sets are done; the unsold players come up once more, in their first order (P1-09).
   event('auction.accelerated', z.strictObject({ lots: z.int().min(1).max(500) })),
+  // The creator skipped the rest of a set, or every lot left; lots = players who never came up and
+  // count as unsold (docs/adr/0064).
+  event(
+    'auction.skipped',
+    z.strictObject({ mode: z.enum(['set', 'tournament']), lots: z.int().min(0).max(2000) }),
+  ),
   event('auction.finished', z.strictObject({ seasonNo: SeasonNo })),
   // After the auction, squads below the minimum are completed (decision D1): real unsold players
   // first, then the reserve list. Each fill is a FILL contract at the price shown.
@@ -275,6 +281,8 @@ export const ClientCommand = z.discriminatedUnion('type', [
   command('auction.start', z.strictObject({})),
   command('auction.pause', z.strictObject({})),
   command('auction.resume', z.strictObject({})),
+  command('auction.skip_set', z.strictObject({})),
+  command('auction.skip_to_tournament', z.strictObject({})),
 ]);
 export type ClientCommand = z.infer<typeof ClientCommand>;
 export const CLIENT_COMMAND_TYPES = ClientCommand.options.map((o) => o.shape.type.value);

@@ -197,6 +197,24 @@ export async function resumeAuction(
 }
 
 /**
+ * The creator skips the rest of the open lot's set, or every lot left (owner decisions, 20 December
+ * 2026; docs/adr/0064). The open lot closes as usual; skipped players count as unsold.
+ */
+export async function skipAuction(
+  { db, engine }: AuctionDeps,
+  leagueId: string,
+  userId: string,
+  mode: 'set' | 'tournament',
+): Promise<void> {
+  await creatorSettings(db, leagueId, userId);
+  const r = await engine.skip(leagueId, mode);
+  if (r === 'skipping') return;
+  if (r === 'paused') throw new HttpError('AUCTION_PAUSED');
+  if (r === 'closed') throw new HttpError('LOT_CLOSED');
+  throw new HttpError('SKIP_NOT_ALLOWED');
+}
+
+/**
  * A season's auction pool (README "Who is in a mini-auction pool"; P2-05; docs/adr/0034). Season 1:
  * the 2027 pool. Later seasons: every active, visible, non-reserve catalog player not under contract
  * in this league (released, earlier unsold, and new entrants from the admin import).

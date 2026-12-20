@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import type { PlayerSummary, ServerEvent } from '@arena/contracts';
 import { describe, expect, it } from 'vitest';
 import { bidOption } from '../src/auction/panel';
-import { type AuctionView, apply, fromSnapshot, setName } from '../src/auction/state';
+import { type AuctionView, apply, fromSnapshot, setName, skipOptions } from '../src/auction/state';
 
 const rows = readFileSync(new URL('../../../data/input/players.csv', import.meta.url), 'utf8')
   .trim()
@@ -212,5 +212,42 @@ describe('the Bid button', () => {
       ),
     };
     expect(bidOption(poor, 4, true).reason).toBe('Above your maximum bid'); // keeps ₹30 L for 17 more places
+  });
+});
+
+describe('skipping (docs/adr/0064)', () => {
+  const opened = apply(
+    start(),
+    ev(11, 'lot.opened', {
+      lotId: LOT,
+      player: real(1),
+      deadline: 1797600010000,
+      arenaRecord: null,
+      preload: [],
+    }),
+  );
+
+  it('offers the creator both skips with a player on the block, and only Skip to tournament between players', () => {
+    expect(skipOptions(opened, true)).toEqual({ set: true, tournament: true });
+    expect(skipOptions(start(), true)).toEqual({ set: false, tournament: true });
+  });
+
+  it('offers nothing to other owners, while paused or after the auction; no Skip set in the unsold round', () => {
+    expect(skipOptions(opened, false)).toEqual({ set: false, tournament: false });
+    expect(skipOptions({ ...opened, paused: true }, true)).toEqual({
+      set: false,
+      tournament: false,
+    });
+    expect(skipOptions({ ...opened, finished: true }, true)).toEqual({
+      set: false,
+      tournament: false,
+    });
+    const unsoldRound = apply(opened, ev(12, 'auction.accelerated', { lots: 40 }));
+    expect(skipOptions(unsoldRound, true)).toEqual({ set: false, tournament: true });
+  });
+
+  it('a skip event leaves the view as it is: the next lot.opened or auction.finished moves it on', () => {
+    const between = apply(opened, ev(12, 'lot.unsold', { lotId: LOT, playerId: real(1).playerId }));
+    expect(apply(between, ev(13, 'auction.skipped', { mode: 'set', lots: 7 }))).toEqual(between);
   });
 });

@@ -344,30 +344,45 @@ function Stage({ data, name }: { data: SeasonHistoryResponse; name: (id: number)
       </div>
       <ol className="flex flex-col gap-3" data-testid="history-fixtures">
         {days.map((d) => (
-          <li key={d}>
-            <h3 className="text-sm font-semibold text-ink-muted">Matchday {d}</h3>
-            <ul className="text-sm">
+          <li key={d} className="rounded-xl bg-night-800/70 p-3 ring-1 ring-night-700">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gold-300">
+              Matchday {d}
+            </h3>
+            <ul className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
               {data.fixtures
                 .filter((f) => f.matchday === d)
                 .map((f) => (
-                  <li key={f.matchNo}>
-                    Match {f.matchNo} · Table {f.table}: {name(f.home)} v {name(f.away)}
-                    {f.status === 'PLAYED'
-                      ? ' · played'
-                      : f.status === 'NO_RESULT'
-                        ? ' · no result'
-                        : ''}
+                  <li
+                    key={f.matchNo}
+                    className="flex flex-col gap-1 rounded-lg bg-night-900/80 px-3 py-2 ring-1 ring-night-700/70"
+                  >
+                    <div className="flex items-center justify-between text-xs text-ink-faint">
+                      <span>Match {f.matchNo}</span>
+                      <span className="rounded bg-night-800 px-1.5 py-0.5 text-[10px] font-semibold">
+                        Table {f.table}
+                      </span>
+                    </div>
+                    <p className="font-medium text-ink">
+                      {name(f.home)} <span className="text-ink-faint">v</span> {name(f.away)}
+                      {f.status === 'PLAYED' ? (
+                        <span className="ml-2 text-xs text-good">· played</span>
+                      ) : f.status === 'NO_RESULT' ? (
+                        <span className="ml-2 text-xs text-ink-muted">· no result</span>
+                      ) : null}
+                    </p>
                   </li>
                 ))}
+            </ul>
+            <div className="mt-2 flex flex-wrap gap-3 text-xs text-ink-faint">
               {(['A', 'B'] as const).map((t) => {
                 const r = rest(d, t);
                 return r ? (
-                  <li key={t} className="text-ink-faint">
-                    Table {t} rest: {name(r)}
-                  </li>
+                  <span key={t}>
+                    Table {t} rest: <span className="text-ink-muted">{name(r)}</span>
+                  </span>
                 ) : null;
               })}
-            </ul>
+            </div>
           </li>
         ))}
       </ol>

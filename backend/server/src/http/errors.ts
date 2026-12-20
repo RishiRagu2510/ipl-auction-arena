@@ -89,6 +89,7 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   NO_RTM_CARDS: 'You have no right-to-match cards left.',
   LOT_CLOSED: 'Too late: this player is closed.',
   AUCTION_PAUSED: 'The auction is paused.',
+  SKIP_NOT_ALLOWED: 'There is nothing to skip now.',
   NOT_NEXT_INCREMENT: 'A raise must be at least the next bid step.',
   ABOVE_MAX_BID: 'That is above your maximum bid.',
   SQUAD_FULL: 'Your squad is full.',

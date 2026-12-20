@@ -254,3 +254,16 @@ export function setName(code: string): string {
   const words = `${m[1] ? 'Uncapped' : 'Capped'} ${kind} ${m[3]}`;
   return words;
 }
+
+/**
+ * Which skip buttons the creator sees (owner decisions, 20 December 2026; docs/adr/0064): none
+ * after the auction or while paused; Skip set only with a player on the block and not in the
+ * unsold (accelerated) round. The server refuses the same cases on its own.
+ */
+export function skipOptions(
+  v: Pick<AuctionView, 'finished' | 'paused' | 'lot' | 'accelerated'>,
+  isCreator: boolean,
+): { set: boolean; tournament: boolean } {
+  const any = isCreator && !v.finished && !v.paused;
+  return { set: any && v.lot !== null && !v.accelerated, tournament: any };
+}

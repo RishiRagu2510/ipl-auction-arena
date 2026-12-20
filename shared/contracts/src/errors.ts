@@ -48,6 +48,8 @@ export const ERROR_CODES = [
   'NOT_NEXT_INCREMENT',
   'LOT_CLOSED',
   'AUCTION_PAUSED',
+  /** Skip set in the unsold-players round, or a skip after the auction ended (docs/adr/0064). */
+  'SKIP_NOT_ALLOWED',
   'ALREADY_HIGHEST_BIDDER',
   // Leagues and rooms
   'INVALID_ROOM_CODE_OR_PASSWORD',

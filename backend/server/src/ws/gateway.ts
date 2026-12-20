@@ -15,7 +15,7 @@ import { HttpError, replyFor } from '../http/errors';
 import type { Metrics } from '../observability/metrics';
 import { kickChannel } from '../services/admin';
 import { track as trackUsage } from '../services/analytics';
-import { pauseAuction, resumeAuction, startAuction } from '../services/auction';
+import { pauseAuction, resumeAuction, skipAuction, startAuction } from '../services/auction';
 import { ChatService } from '../services/chat';
 import { roomState } from '../services/room-state';
 import type { ValkeyClient } from '../valkey/client';
@@ -274,6 +274,10 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           if (c.type === 'auction.pause') return pauseAuction(auction, room.leagueId, room.userId);
           if (c.type === 'auction.resume')
             return resumeAuction(auction, room.leagueId, room.userId);
+          if (c.type === 'auction.skip_set')
+            return skipAuction(auction, room.leagueId, room.userId, 'set');
+          if (c.type === 'auction.skip_to_tournament')
+            return skipAuction(auction, room.leagueId, room.userId, 'tournament');
         } catch (e) {
           if (e instanceof HttpError) return fail(e.code);
           throw e;
