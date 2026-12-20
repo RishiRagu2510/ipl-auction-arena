@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { LotPanel, type Team } from '../auction/panel';
-import { setSoundOn, soundOn, sounds } from '../auction/sound';
+import { bidCue, setSoundOn, soundOn, sounds } from '../auction/sound';
 import { SquadBoards } from '../auction/squads';
 import { type AuctionView, apply, setName } from '../auction/state';
 import { CHAT_REFUSALS, type ChatFeed, ChatPanel } from '../chat/panel';
@@ -67,6 +67,7 @@ export function RoomPage() {
   }).current;
   const soundRef = useRef(sound);
   soundRef.current = sound;
+  const myFranchiseRef = useRef<number | null>(null);
 
   const teamName = useCallback(
     (id: number) => teams.data?.find((t) => t.franchiseId === id)?.shortCode ?? `Franchise ${id}`,
@@ -109,6 +110,14 @@ export function RoomPage() {
             break;
           case 'bid.placed':
             say(`${name(e.payload.franchiseId)} bids ${formatLakh(e.payload.amount)}.`);
+            if (soundRef.current)
+              sounds[
+                bidCue(
+                  before?.lot?.current?.franchiseId ?? null,
+                  e.payload.franchiseId,
+                  myFranchiseRef.current,
+                )
+              ]();
             break;
           case 'rtm.offered':
             say(
@@ -247,6 +256,7 @@ export function RoomPage() {
   }, [leagueId, qc]);
 
   const myFranchise = league.data?.franchises.find((f) => f.isYou)?.franchiseId ?? null;
+  myFranchiseRef.current = myFranchise;
   const live = status.kind === 'live';
   const bid = useCallback(
     (amount: number) => {

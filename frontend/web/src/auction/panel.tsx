@@ -7,6 +7,7 @@ import { Gavel, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatLakh } from '../client';
 import { ArenaPanel } from './arena-panel';
+import { countdownCue, sounds } from './sound';
 import type { AuctionView } from './state';
 import { setName } from './state';
 
@@ -134,6 +135,14 @@ export function LotPanel({
   const me = view.franchises.find((f) => f.franchiseId === myFranchise);
   const leader = lot?.current ? team(lot.current.franchiseId) : undefined;
   const seconds = Math.ceil(left / 1000);
+  // The timer's last seconds click (sound on only; P1-12 sounds, owner request 20 December 2026).
+  // Only plain values as triggers, so each second clicks once, whatever else updates the lot.
+  const ticking = Boolean(sound && lot && !view.paused && !view.finished);
+  useEffect(() => {
+    if (!ticking) return;
+    const cue = countdownCue(seconds);
+    if (cue) sounds[cue]();
+  }, [seconds, ticking]);
   const stageWords =
     lot?.stage === 'TWICE' ? 'Going twice' : lot?.stage === 'ONCE' ? 'Going once' : null;
 
