@@ -69,6 +69,23 @@ describe('fillSquads', () => {
     expect(r.short).toEqual([{ franchiseId: 2, missing: 8 }]);
   });
 
+  it('a squad that can take no one does not stop the others filling (no reserve list)', () => {
+    const stuck = indian.slice(0, 10); // shortest, with nothing left to spend
+    const other = indian.slice(10, 22);
+    const r = fillSquads({
+      franchises: [
+        { franchiseId: 1, purse: 0, squad: stuck },
+        { franchiseId: 2, purse: 2000, squad: other },
+      ],
+      unsold: pool.slice(150),
+      reserves: [],
+      roles: ROLES,
+    });
+    expect(r.fills.filter((f) => f.franchiseId === 1)).toHaveLength(0);
+    expect(r.fills.filter((f) => f.franchiseId === 2)).toHaveLength(6);
+    expect(r.short).toEqual([{ franchiseId: 1, missing: 8 }]);
+  });
+
   it('the shortest squad picks first; nobody gets a player twice; full squads are left alone', () => {
     const a = indian.slice(0, 17);
     const b = indian.slice(17, 27);

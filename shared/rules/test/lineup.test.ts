@@ -5,6 +5,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   aiLineup,
+  canFieldXi,
   type Lineup,
   type LineupPlayer,
   lineupBowlers,
@@ -164,6 +165,39 @@ describe('lineupBowlers', () => {
         expect(new Set(b).size).toBe(b.length);
       }),
       { numRuns: 200 },
+    );
+  });
+});
+
+describe('canFieldXi (a squad left short after the auction; decision D1, 20 Dec 2026)', () => {
+  const domestic = ALL.filter((p) => !p.isOverseas);
+  const overseas = ALL.filter((p) => p.isOverseas);
+  it('needs 11 players, counting at most 4 overseas', () => {
+    expect(canFieldXi(domestic.slice(0, 11))).toBe(true);
+    expect(canFieldXi(domestic.slice(0, 10))).toBe(false);
+    expect(canFieldXi([...domestic.slice(0, 7), ...overseas.slice(0, 4)])).toBe(true);
+    // 6 Indians and 8 overseas: 14 players, but only 10 may play.
+    expect(canFieldXi([...domestic.slice(0, 6), ...overseas.slice(0, 8)])).toBe(false);
+    expect(canFieldXi([])).toBe(false);
+  });
+  it('agrees with the AI lineup on every short squad (11 to 17 players)', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 2 ** 31 }),
+        fc.integer({ min: 8, max: 17 }),
+        (seed, size) => {
+          const s = squad(seed, size);
+          const fields = (() => {
+            try {
+              aiLineup(s);
+              return true;
+            } catch {
+              return false;
+            }
+          })();
+          expect(canFieldXi(s)).toBe(fields);
+        },
+      ),
     );
   });
 });

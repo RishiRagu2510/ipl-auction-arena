@@ -1,7 +1,7 @@
 # Owner checks: what only you can do
 
-Four things close the remaining tasks: the gate checks (G2 to G5), the phone frame rate (P6-01), the
-VoiceOver check (P7-03) and the reserve players file (P1-09). Do them in any order. For each one,
+Two things close the remaining tasks: the gate checks (G2 to G5) and the VoiceOver check (P7-03).
+The phone frame rate and the reserve file are no longer needed (owner, 20 Dec 2026). Do them in any order. For each one,
 paste the result into the chat. Anything that is not OK becomes a fix and a test.
 
 ## Before you start: run the game on your Mac
@@ -76,20 +76,9 @@ The automated tests already cover both. Look at them once yourself:
 
 **Paste back:** "G4 OK, G5 OK", or what did not match.
 
-## 4. Phone frame rate (P6-01, gate G6) (about 5 minutes)
+## 4. Phone frame rate (P6-01, gate G6): not needed
 
-Your Mac and phone must be on the **same Wi-Fi**.
-
-1. On the Mac, stop `pnpm dev` if it is running, then run `pnpm --filter @arena/web dev --host`. Note the **Network:** address it prints, for example `http://192.168.1.23:5173`. The demo needs no game server.
-2. On your **Android phone**, in Chrome, open that address followed by `/spike`, for example `http://192.168.1.23:5173/spike`.
-3. Choose **Demo over (no server: measure the frame rate)** and let the over play to the end. Keep the phone still and the screen on.
-4. Press **Copy report** and paste it here. If the page says it could not copy, take a **screenshot** of the report instead. Send it together with:
-   - the phone's **make and model** (Settings → About phone);
-   - its **Android version**.
-
-The page says **Held 60 fps for the over** when the average is at least 58 fps and the slowest 1% at least 45 fps.
-
-**Paste back:** the report (or its screenshot), the phone model and the Android version.
+You decided on 20 Dec 2026 that the 3D matches go ahead and must suit any phone: the match center will lower its own detail on slower phones. You can still try `/spike` on a phone for fun.
 
 ## 5. VoiceOver (P7-03) (about 15 minutes)
 
@@ -97,11 +86,6 @@ Follow `docs/accessibility/voiceover-checklist.md`, in **Safari** on your Mac.
 
 **Paste back:** the rows that were not OK, with what you heard, or "VoiceOver all OK".
 
-## 6. Reserve players file (P1-09)
+## 6. Reserve players file (P1-09): not needed
 
-Make `data/input/reserve_players.csv` by following `docs/data/reserve-players.md`:
-- at least 60 real, uncapped Indian domestic players;
-- with the source for each one;
-- none of them already in the 2027 auction list.
-
-Every name must come from a real source, such as a state squad announcement or a domestic scorecard. I cannot invent or look up the list for you (project rule 1). Put the file in `data/input/` and say "reserve file ready". I then check every row, list any problems, and load it.
+You decided on 20 Dec 2026 that there is no reserve list. A squad still under 18 after the fill plays the season if it can field 11 players, and fills up at the next auction.

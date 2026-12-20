@@ -3,8 +3,9 @@
 //   1. The auction's result must match its bid ledger exactly (each sold lot = its highest bid).
 //   2. Every sale becomes a contract (AUCTION, or ACCELERATED for the second round).
 //   3. Squads below 18 are completed (decision D1): real unsold players, then the reserve list.
-//   4. All squads legal: the season moves to LEAGUE_STAGE. Still short: the season is held in
-//      AUCTION, naming the short franchises (owner decision), and retried hourly.
+//   4. The season moves to LEAGUE_STAGE. A squad still short plays as it is if it can field an XI
+//      (owner decision, 20 Dec 2026; there is no reserve list), and the room is told which ones.
+//      Only if a squad cannot field an XI is the season held in AUCTION, and retried hourly.
 import { type AuctionEngine, auctionOutcome } from '@arena/auction';
 import { playersById, ratingsVersion, reservePlayers, roleRatings } from '@arena/catalog';
 import {
@@ -16,7 +17,7 @@ import {
   seasonById,
   writeContracts,
 } from '@arena/league';
-import { AUCTION_DEFAULTS, type FillPlayer, fillSquads } from '@arena/rules';
+import { AUCTION_DEFAULTS, canFieldXi, type FillPlayer, fillSquads } from '@arena/rules';
 import type { Db } from '../db/client';
 import type { RoomEvents } from '../ws/room-events';
 import { track } from './analytics';
@@ -108,11 +109,19 @@ export async function finishAuction(
         source: s.source,
       })),
     );
-    if (fill.short.length > 0) {
+    // A squad still short plays as it is, if it can field an XI; otherwise the season waits.
+    const filled = (f: (typeof franchises)[number]) => [
+      ...f.squad,
+      ...fill.fills
+        .filter((x) => x.franchiseId === f.franchiseId)
+        .map((x) => ({ isOverseas: asFillSafe(info, x.playerId) })),
+    ];
+    if (franchises.some((f) => !canFieldXi(filled(f)))) {
       await holdSeason(tx, season.seasonId, fill.short);
       return 'held' as const;
     }
-    // Every squad must now be legal before the season moves on.
+    // Every squad must now be legal before the season moves on (short ones as decided above).
+    const short = new Set(fill.short.map((x) => x.franchiseId));
     for (const f of franchises) {
       const got = fill.fills.filter((x) => x.franchiseId === f.franchiseId);
       const size = f.squad.length + got.length;
@@ -121,7 +130,7 @@ export async function finishAuction(
         got.filter((x) => asFillSafe(info, x.playerId)).length;
       const purse = f.purse - got.reduce((t, x) => t + x.price, 0);
       if (
-        size < AUCTION_DEFAULTS.minSquad ||
+        (size < AUCTION_DEFAULTS.minSquad && !short.has(f.franchiseId)) ||
         size > AUCTION_DEFAULTS.maxSquad ||
         overseas > AUCTION_DEFAULTS.maxOverseas ||
         purse < 0
@@ -151,13 +160,14 @@ export async function finishAuction(
       await roomEvents.publish(season.leagueId, 'season.held', { short: fill.short });
     return 'held';
   }
-  if (fill.fills.length > 0) {
+  if (fill.fills.length > 0 || fill.short.length > 0) {
     await roomEvents.publish(season.leagueId, 'auction.filled', {
       fills: fill.fills.map((x) => ({
         franchiseId: x.franchiseId,
         playerId: x.playerId,
         price: x.price,
       })),
+      ...(fill.short.length > 0 ? { short: fill.short } : {}),
     });
   }
   await roomEvents.publish(season.leagueId, 'season.phase', {

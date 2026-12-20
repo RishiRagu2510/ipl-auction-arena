@@ -282,7 +282,35 @@ describe('edge cases (auctions stepped by hand)', () => {
     expect(await contracts(leagueId)).toEqual([]);
   }, 60_000);
 
-  it('squads that cannot reach 18 hold the season, naming them; the hourly retry finishes it later', async () => {
+  it('squads still short after the fill play the season when they can field an XI (D1, 20 Dec 2026)', async () => {
+    const { leagueId, roomId } = await emptyAuction();
+    // Test setup: only 125 real Indian players were unsold, so the fill cannot reach 18 anywhere.
+    await db.query(
+      `DELETE FROM auction.lots WHERE room_id = $1 AND lot_no NOT IN (
+         SELECT l.lot_no FROM auction.lots l JOIN catalog.players p ON p.id = l.player_id
+         WHERE l.room_id = $1 AND NOT p.is_overseas ORDER BY l.lot_no LIMIT 125)`,
+      [roomId],
+    );
+    expect(await finishAuction(deps(), roomId)).toBe('finished');
+    const now = await season(leagueId);
+    expect([now.status, now.held]).toEqual(['LEAGUE_STAGE', null]);
+    const cs = await contracts(leagueId);
+    const sizes = [...Array(10).keys()].map(
+      (i) => cs.filter((c) => c.franchise_id === i + 1).length,
+    );
+    expect(sizes).toEqual([13, 13, 13, 13, 13, 12, 12, 12, 12, 12]);
+    const evs = (
+      (await server.valkey.xrange(manual.events.stream(leagueId), '-', '+')) as [string, string[]][]
+    ).map(([, f]) => JSON.parse(f[1] as string));
+    const filled = evs.find((e) => e.type === 'auction.filled');
+    expect(filled.payload.fills).toHaveLength(125);
+    expect(filled.payload.short).toEqual(
+      sizes.map((size, i) => ({ franchiseId: i + 1, missing: 18 - size })),
+    );
+    expect(evs.some((e) => e.type === 'season.held')).toBe(false);
+  }, 60_000);
+
+  it('squads that cannot field an XI hold the season, naming them; the hourly retry finishes it later', async () => {
     const { leagueId } = await emptyAuction();
     const se = await season(leagueId);
     // Test setup: a purse too small for 18 players at even ₹30L, and no reserve list loaded.

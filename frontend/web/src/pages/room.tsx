@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Commentator, commentaryOn, setCommentaryOn, speak } from '../auction/commentary';
+import { fillNotice } from '../auction/fill-notice';
 import { bidOption, LotPanel, type Team } from '../auction/panel';
 import { PlayersList } from '../auction/players-list';
 import { bidCue, setSoundOn, soundOn, sounds } from '../auction/sound';
@@ -210,7 +211,7 @@ export function RoomPage() {
             say('The auction is over.');
             break;
           case 'auction.filled':
-            say(`${e.payload.fills.length} places filled from unsold players.`);
+            say(fillNotice(e.payload.fills.length, e.payload.short, teamNameRef.current));
             void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
             break;
           case 'season.phase':
@@ -260,7 +261,7 @@ export function RoomPage() {
             void qc.invalidateQueries({ queryKey: ['table'] });
             break;
           case 'season.held':
-            say('Some squads are still short. The season waits for the reserve list.');
+            say('A squad cannot field a team of 11 yet, so the season waits.');
             break;
           case 'bid.rejected': {
             const amount = e.payload.current.amount;

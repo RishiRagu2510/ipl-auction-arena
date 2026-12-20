@@ -29,6 +29,7 @@ export { fillSquads } from './fill';
 export type { Lineup, LineupError, LineupPlayer } from './lineup';
 export {
   aiLineup,
+  canFieldXi,
   lineupBowlers,
   lineupErrors,
   MAX_OVERSEAS_IN_XI,

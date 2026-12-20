@@ -149,6 +149,12 @@ export const ServerEvent = z.discriminatedUnion('type', [
       fills: z
         .array(z.strictObject({ franchiseId: FranchiseId, playerId: PlayerId, price: Lakh }))
         .max(250),
+      /** Squads still below 18 that play the season as they are (decision D1, 20 Dec 2026). */
+      short: z
+        .array(z.strictObject({ franchiseId: FranchiseId, missing: z.int().min(1).max(18) }))
+        .min(1)
+        .max(10)
+        .optional(),
     }),
   ),
   // The season could not finish: these franchises are still short (owner decision: hold).

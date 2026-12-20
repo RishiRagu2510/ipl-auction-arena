@@ -41,7 +41,7 @@ export interface Fill {
 
 export interface FillResult {
   fills: Fill[];
-  /** Franchises still short (only if the reserve list ran out). */
+  /** Franchises still short: no one left that they may take (no reserve list, or it ran out). */
   short: { franchiseId: number; missing: number }[];
 }
 
@@ -94,8 +94,12 @@ export function fillSquads(input: FillInput): FillResult {
     return ok[0];
   };
 
+  // A squad that can take no one (nothing it may afford, no reserve list) sits out; the others go on.
+  const stuck = new Set<number>();
   for (;;) {
-    const short = teams.filter((t) => t.squad.length < minSquad && t.squad.length < maxSquad);
+    const short = teams.filter(
+      (t) => t.squad.length < minSquad && t.squad.length < maxSquad && !stuck.has(t.id),
+    );
     if (short.length === 0) break;
     short.sort((a, b) => a.squad.length - b.squad.length || a.id - b.id);
     const team = short[0] as (typeof teams)[number];
@@ -105,7 +109,10 @@ export function fillSquads(input: FillInput): FillResult {
       pick = choose(team, input.reserves, () => reservePrice);
       from = 'RESERVE';
     }
-    if (!pick) break; // the reserve list ran out: reported below
+    if (!pick) {
+      stuck.add(team.id); // reported below
+      continue;
+    }
     const price = from === 'UNSOLD' ? pick.basePrice : reservePrice;
     taken.add(pick.playerId);
     team.squad.push(pick);

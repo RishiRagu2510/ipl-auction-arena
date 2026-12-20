@@ -64,6 +64,15 @@ const by =
     value(b) - value(a) || b.lastPrice - a.lastPrice || a.playerId - b.playerId;
 
 /**
+ * Whether a squad can field a legal XI: 11 players with at most 4 overseas among them. A squad
+ * left below 18 after the auction still plays its season when this holds (decision D1, 20 Dec 2026).
+ */
+export function canFieldXi(squad: readonly { isOverseas: boolean }[]): boolean {
+  const overseas = squad.filter((p) => p.isOverseas).length;
+  return squad.length - overseas + Math.min(overseas, MAX_OVERSEAS_IN_XI) >= XI_SIZE;
+}
+
+/**
  * The AI's lineup (bots, and owners with no lineup to fall back on): a keeper (the best-batting
  * WK, if any), the 5 best bowlers, then the best batters, with at most 4 overseas; batting order
  * by batting rating; captain the best all-round rating; substitutes: the best remaining bowler and
