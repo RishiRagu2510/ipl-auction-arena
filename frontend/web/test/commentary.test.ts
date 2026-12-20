@@ -1,7 +1,7 @@
 // The auction commentator (owner decisions, 20 December 2026): key moments only, in English.
 import type { PlayerSummary, ServerEvent } from '@arena/contracts';
 import { describe, expect, it } from 'vitest';
-import { Commentator, spokenLakh } from '../src/auction/commentary';
+import { bestVoice, Commentator, spokenLakh } from '../src/auction/commentary';
 import type { AuctionView } from '../src/auction/state';
 
 const TEAMS: Record<number, string> = { 1: 'CSK', 3: 'MI', 8: 'PBKS' };
@@ -53,17 +53,35 @@ describe('the commentator', () => {
     expect(next?.text).not.toContain('Set 1');
   });
 
-  it('calls the first bid, a bidding war once, crore milestones; quiet otherwise', () => {
+  it('calls only the first bid of a player; every later bid is quiet, however big', () => {
     const c = new Commentator((id) => TEAMS[id] as string);
     c.on(opened, null, null);
     expect(c.on(bid(1, 200), null, null)?.text).toBe('CSK open the bidding at ₹2 Cr.');
-    expect(c.on(bid(3, 220), null, null)).toBeNull();
-    expect(c.on(bid(1, 240), null, null)).toBeNull();
-    expect(c.on(bid(3, 260), null, null)?.text).toMatch(/CSK.*MI|MI.*CSK/);
-    expect(c.on(bid(1, 280), null, null)).toBeNull(); // the war is called once
-    expect(c.on(bid(3, 500), null, null)?.text).toBe('₹5 Cr reached! MI lead at ₹5 Cr.');
-    expect(c.on(bid(1, 525), null, null)).toBeNull();
-    expect(c.on(bid(8, 1050), null, null)?.speech).toBe('10 crore! PBKS lead at 10.5 crore.');
+    for (const [f, amount] of [
+      [3, 220],
+      [1, 240],
+      [3, 260],
+      [1, 280],
+      [3, 500],
+      [8, 1050],
+    ] as const)
+      expect(c.on(bid(f, amount), null, null)).toBeNull();
+    // The next player: his first bid is called again.
+    c.on(
+      ev('lot.opened', {
+        lotId: 'L2',
+        player: { ...rinku, playerId: 20, name: 'Shubman Gill' },
+        deadline: 0,
+        arenaRecord: null,
+        preload: [],
+      }),
+      null,
+      null,
+    );
+    expect(
+      c.on(ev('bid.placed', { lotId: 'L2', franchiseId: 8, amount: 200, deadline: 0 }), null, null)
+        ?.text,
+    ).toBe('PBKS open the bidding at ₹2 Cr.');
   });
 
   it('going once with the leader and price, going twice; no bids yet', () => {
@@ -110,5 +128,21 @@ describe('the commentator', () => {
     expect(spokenLakh(200)).toBe('2 crore');
     expect(spokenLakh(575)).toBe('5.75 crore');
     expect(spokenLakh(1050)).toBe('10.5 crore');
+  });
+
+  it('picks the sweetest English voice: Indian English, natural, female; never a non-English one', () => {
+    const v = (name: string, lang: string) => ({ name, lang });
+    expect(
+      bestVoice([
+        v('Rishi', 'en-IN'),
+        v('Daniel', 'en-GB'),
+        v('Isha (Enhanced)', 'en-IN'),
+        v('Lekha', 'hi-IN'),
+      ])?.name,
+    ).toBe('Isha (Enhanced)');
+    expect(
+      bestVoice([v('Google US English', 'en-US'), v('Google UK English Female', 'en-GB')])?.name,
+    ).toBe('Google UK English Female');
+    expect(bestVoice([v('Lekha', 'hi-IN')])).toBeNull();
   });
 });

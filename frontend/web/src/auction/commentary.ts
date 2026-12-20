@@ -1,7 +1,8 @@
-// The auction commentator (owner decisions, 20 December 2026): English, auctioneer style, key
-// moments only (a new player, the first bid, crore milestones, a bidding war, going once and twice,
-// sold or unsold), shown as text and spoken by the browser's own voice; off by default, remembered
-// on this device. The lines are chosen without chance: the same events give the same words.
+// The auction commentator (owner decisions, 20 December 2026): English, auctioneer style, and only
+// these moments: the next player and his base price (with the set when a new one starts), the first
+// bid, going once and twice, and the result (sold, right to match or unsold). Shown as text and
+// spoken in the sweetest voice the browser has; off by default, remembered on this device. The
+// lines are chosen without chance: the same events give the same words.
 import type { ServerEvent } from '@arena/contracts';
 import { formatLakh } from '../client';
 import type { AuctionView } from './state';
@@ -21,8 +22,6 @@ const ROLE: Record<string, string> = {
   PACE: 'fast bowler',
   SPIN: 'spinner',
 };
-/** Crore marks the commentator calls out once per player. */
-const MILESTONES = [500, 1000, 1500, 2000, 2500];
 
 /** An amount as the voice should say it. */
 export function spokenLakh(lakh: number): string {
@@ -41,9 +40,7 @@ function pick<T>(key: string, options: readonly T[]): T {
 export class Commentator {
   private lotId: string | null = null;
   private lastSet: number | null = null;
-  private bidders: number[] = [];
-  private calledMilestones = new Set<number>();
-  private warCalled = false;
+  private opened = false;
 
   constructor(private readonly team: (franchiseId: number) => string) {}
 
@@ -53,9 +50,7 @@ export class Commentator {
       case 'lot.opened': {
         const p = e.payload.player;
         this.lotId = e.payload.lotId;
-        this.bidders = [];
-        this.calledMilestones = new Set();
-        this.warCalled = false;
+        this.opened = false;
         const newSet = this.lastSet !== p.auctionSet;
         this.lastSet = p.auctionSet;
         const intro = newSet ? `Set ${p.auctionSet}, ${setName(p.setCode).toLowerCase()}. ` : '';
@@ -67,42 +62,14 @@ export class Commentator {
         };
       }
       case 'bid.placed': {
-        if (e.payload.lotId !== this.lotId) return null;
+        // Only the first bid of a player is called (owner, 20 December 2026).
+        if (e.payload.lotId !== this.lotId || this.opened) return null;
+        this.opened = true;
         const t = this.team(e.payload.franchiseId);
-        const amount = e.payload.amount;
-        this.bidders.push(e.payload.franchiseId);
-        if (this.bidders.length === 1)
-          return {
-            text: `${t} open the bidding at ${formatLakh(amount)}.`,
-            speech: `${t} open the bidding at ${spokenLakh(amount)}.`,
-          };
-        const [a, b, c, d] = this.bidders.slice(-4);
-        if (
-          !this.warCalled &&
-          this.bidders.length >= 4 &&
-          a === c &&
-          b === d &&
-          a !== b &&
-          a !== undefined &&
-          b !== undefined
-        ) {
-          this.warCalled = true;
-          const line = pick(`${this.lotId}w`, [
-            `It's a bidding war between ${this.team(a)} and ${this.team(b)}!`,
-            `${this.team(a)} and ${this.team(b)} will not let go!`,
-          ]);
-          return { text: line, speech: line };
-        }
-        const crossed = MILESTONES.filter((m) => amount >= m && !this.calledMilestones.has(m));
-        if (crossed.length) {
-          for (const m of crossed) this.calledMilestones.add(m);
-          const m = crossed.at(-1) as number;
-          return {
-            text: `${formatLakh(m)} reached! ${t} lead at ${formatLakh(amount)}.`,
-            speech: `${spokenLakh(m)}! ${t} lead at ${spokenLakh(amount)}.`,
-          };
-        }
-        return null;
+        return {
+          text: `${t} open the bidding at ${formatLakh(e.payload.amount)}.`,
+          speech: `${t} open the bidding at ${spokenLakh(e.payload.amount)}.`,
+        };
       }
       case 'lot.going': {
         const lot = after?.lot ?? before?.lot;
@@ -177,19 +144,39 @@ export function setCommentaryOn(on: boolean): void {
   if (!on) stopSpeaking();
 }
 
-/** Says a line in the browser's own voice; a new line replaces one still being said. */
+/**
+ * The sweetest voice this browser has (owner: "the voice should be melody"): a natural or enhanced
+ * female English voice, Indian English first; otherwise any English voice.
+ */
+export function bestVoice<V extends { name: string; lang: string }>(
+  voices: readonly V[],
+): V | null {
+  const score = (v: V) => {
+    const n = v.name.toLowerCase();
+    let s = 0;
+    if (v.lang === 'en-IN') s += 4;
+    if (/natural|neural|premium|enhanced/.test(n)) s += 3;
+    if (/isha|veena|neerja|female|samantha|aria|jenny|sonia/.test(n)) s += 2;
+    if (/google/.test(n)) s += 1;
+    if (/\b(male|rishi|daniel|fred|alex|prabhat)\b/.test(n)) s -= 3;
+    return s;
+  };
+  const english = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  return [...english].sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
+/** Says a line, warmly and unhurried; a new line replaces one still being said. */
 export function speak(text: string): void {
   try {
     const synth = window.speechSynthesis;
     if (!synth) return;
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    const voices = synth.getVoices();
-    const voice =
-      voices.find((v) => v.lang === 'en-IN') ?? voices.find((v) => v.lang.startsWith('en'));
+    const voice = bestVoice(synth.getVoices());
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? 'en-IN';
-    u.rate = 1.08;
+    u.pitch = 1.15; // a little lighter and more musical
+    u.rate = 0.98; // calm, so each line has room to breathe
     synth.speak(u);
   } catch {
     // No speech on this device: the text still shows.
