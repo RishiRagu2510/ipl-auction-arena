@@ -3,7 +3,7 @@
 // the page. The server decides every bid; a refused one says why.
 import { maxBid, nextBid } from '@arena/rules';
 import { Button, FranchiseBadge, TextField } from '@arena/ui';
-import { Gavel, Volume2, VolumeX } from 'lucide-react';
+import { Gavel, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatLakh } from '../client';
 import { ArenaPanel } from './arena-panel';
@@ -109,6 +109,9 @@ export function LotPanel({
   onResume,
   sound,
   onSound,
+  commentary,
+  commentaryLine,
+  onCommentary,
   onRtmDecide,
   onRtmRaise,
 }: {
@@ -123,6 +126,10 @@ export function LotPanel({
   onResume: () => void;
   sound: boolean;
   onSound: (on: boolean) => void;
+  /** The commentator (owner decisions, 20 December 2026). */
+  commentary: boolean;
+  commentaryLine: string | null;
+  onCommentary: (on: boolean) => void;
   /** The holder uses (claims, or matches the raise) or passes. */
   onRtmDecide: (use: boolean) => void;
   /** The winner's final raise; null for none. */
@@ -171,6 +178,19 @@ export function LotPanel({
               <VolumeX size={18} aria-hidden="true" />
             )}
           </Button>
+          <Button
+            variant="ghost"
+            onClick={() => onCommentary(!commentary)}
+            aria-pressed={commentary}
+            aria-label={commentary ? 'Commentary on' : 'Commentary off'}
+            data-testid="commentary-switch"
+          >
+            {commentary ? (
+              <Mic size={18} aria-hidden="true" />
+            ) : (
+              <MicOff size={18} aria-hidden="true" />
+            )}
+          </Button>
           {isCreator && !view.finished ? (
             view.paused ? (
               <Button variant="secondary" onClick={onResume}>
@@ -184,6 +204,19 @@ export function LotPanel({
           ) : null}
         </div>
       </div>
+
+      {commentary && commentaryLine ? (
+        // Not a live region: screen readers already hear the room's own announcements.
+        <p
+          className="mb-4 rounded-xl bg-night-800 px-4 py-2 text-sm text-ink ring-1 ring-night-600"
+          data-testid="commentary"
+        >
+          <span className="mr-2 text-gold-300" aria-hidden="true">
+            🎙
+          </span>
+          {commentaryLine}
+        </p>
+      ) : null}
 
       {view.paused ? (
         <p

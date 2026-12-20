@@ -6,6 +6,7 @@ import { Alert, Button, Card } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { Commentator, commentaryOn, setCommentaryOn, speak } from '../auction/commentary';
 import { bidOption, LotPanel, type Team } from '../auction/panel';
 import { PlayersList } from '../auction/players-list';
 import { bidCue, setSoundOn, soundOn, sounds } from '../auction/sound';
@@ -60,6 +61,11 @@ export function RoomPage() {
   const [announce, setAnnounce] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [sound, setSound] = useState(soundOn);
+  // The commentator (owner decisions, 20 December 2026): off by default; text and the browser's voice.
+  const [commentary, setCommentary] = useState(commentaryOn);
+  const [commentaryLine, setCommentaryLine] = useState<string | null>(null);
+  const commentaryRef = useRef(commentary);
+  commentaryRef.current = commentary;
   const conn = useRef<RoomConnection | null>(null);
   const viewRef = useRef<AuctionView | null>(null);
   const lineId = useRef(0);
@@ -81,6 +87,7 @@ export function RoomPage() {
   );
   const teamNameRef = useRef(teamName);
   teamNameRef.current = teamName;
+  const commentatorRef = useRef<Commentator | null>(null);
 
   useEffect(() => {
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
@@ -108,6 +115,13 @@ export function RoomPage() {
         viewRef.current = after;
         setView(after);
         const name = teamNameRef.current;
+        // The commentator follows every event, so it knows the lot even while switched off.
+        commentatorRef.current ??= new Commentator((id) => teamNameRef.current(id));
+        const line = commentatorRef.current.on(e, before, after);
+        if (line && commentaryRef.current) {
+          setCommentaryLine(line.text);
+          speak(line.speech);
+        }
         switch (e.type) {
           case 'room.state':
             say('You entered the room.');
@@ -370,6 +384,13 @@ export function RoomPage() {
                 onSound={(on) => {
                   setSound(on);
                   setSoundOn(on);
+                }}
+                commentary={commentary}
+                commentaryLine={commentaryLine}
+                onCommentary={(on) => {
+                  setCommentary(on);
+                  setCommentaryOn(on);
+                  if (!on) setCommentaryLine(null);
                 }}
               />
             ) : l?.isCreator && view.phase === 'SETUP' ? (
