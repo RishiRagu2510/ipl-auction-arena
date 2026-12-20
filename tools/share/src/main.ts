@@ -55,15 +55,19 @@ function start(name: string, cmd: string, args: string[], env: Record<string, st
   return proc;
 }
 
-const portBusy = (port: number) =>
+const listening = (host: string, port: number) =>
   new Promise<boolean>((done) => {
-    const s = createConnection({ host: '127.0.0.1', port });
+    const s = createConnection({ host, port });
     s.once('connect', () => {
       s.destroy();
       done(true);
     });
     s.once('error', () => done(false));
   });
+
+/** In use on IPv4 or IPv6: on a Mac, Vite's dev server listens on ::1 (localhost) only. */
+const portBusy = async (port: number) =>
+  (await listening('127.0.0.1', port)) || (await listening('::1', port));
 
 async function until(what: string, check: () => Promise<boolean>, ms: number): Promise<void> {
   const end = Date.now() + ms;
