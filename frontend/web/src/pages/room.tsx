@@ -120,7 +120,7 @@ export function RoomPage() {
         const line = commentatorRef.current.on(e, before, after);
         if (line && commentaryRef.current) {
           setCommentaryLine(line.text);
-          speak(line.speech);
+          speak(line);
         }
         switch (e.type) {
           case 'room.state':

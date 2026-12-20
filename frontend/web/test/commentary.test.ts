@@ -1,7 +1,7 @@
 // The auction commentator (owner decisions, 20 December 2026): key moments only, in English.
 import type { PlayerSummary, ServerEvent } from '@arena/contracts';
 import { describe, expect, it } from 'vitest';
-import { bestVoice, Commentator, spokenLakh } from '../src/auction/commentary';
+import { bestVoice, Commentator, type Line, Speaker, spokenLakh } from '../src/auction/commentary';
 import type { AuctionView } from '../src/auction/state';
 
 const TEAMS: Record<number, string> = { 1: 'CSK', 3: 'MI', 8: 'PBKS' };
@@ -144,5 +144,59 @@ describe('the commentator', () => {
       bestVoice([v('Google US English', 'en-US'), v('Google UK English Female', 'en-GB')])?.name,
     ).toBe('Google UK English Female');
     expect(bestVoice([v('Lekha', 'hi-IN')])).toBeNull();
+  });
+});
+
+describe('the voice lets each sentence finish (owner, 20 December 2026)', () => {
+  type Fake = { text: string; onend: (() => void) | null; onerror: (() => void) | null };
+  const setup = () => {
+    const spoken: Fake[] = [];
+    let cancelled = 0;
+    const synth = {
+      speak: (u: SpeechSynthesisUtterance) => void spoken.push(u as unknown as Fake),
+      cancel: () => void cancelled++,
+      getVoices: () => [],
+    };
+    const speaker = new Speaker(
+      () => synth,
+      (text) => ({ text, onend: null, onerror: null }) as unknown as SpeechSynthesisUtterance,
+    );
+    const finish = () => spoken.at(-1)?.onend?.();
+    return { speaker, spoken, finish, cancelled: () => cancelled };
+  };
+  const line = (kind: Line['kind'], speech: string): Line => ({ kind, speech, text: speech });
+
+  it('a new line waits for the one being said, then follows it', () => {
+    const { speaker, spoken, finish, cancelled } = setup();
+    speaker.say(line('player', 'Next up, Rinku Singh.'));
+    speaker.say(line('bid', 'CSK open the bidding.'));
+    expect(spoken.map((u) => u.text)).toEqual(['Next up, Rinku Singh.']);
+    expect(cancelled()).toBe(0); // nothing is cut off
+    finish();
+    expect(spoken.map((u) => u.text)).toEqual(['Next up, Rinku Singh.', 'CSK open the bidding.']);
+  });
+
+  it('a waiting "going" line is dropped once the player is sold; the sale is said', () => {
+    const { speaker, spoken, finish } = setup();
+    speaker.say(line('bid', 'CSK open the bidding.'));
+    speaker.say(line('going', 'Going once.'));
+    speaker.say(line('going', 'Going twice.')); // replaces "going once" while it waits
+    expect(speaker.queue.map((l) => l.speech)).toEqual(['Going twice.']);
+    speaker.say(line('result', 'Sold! Rinku Singh to CSK.'));
+    expect(speaker.queue.map((l) => l.speech)).toEqual(['Sold! Rinku Singh to CSK.']);
+    finish();
+    expect(spoken.at(-1)?.text).toBe('Sold! Rinku Singh to CSK.');
+  });
+
+  it('never lets more than two lines wait, and stops at once when switched off', () => {
+    const { speaker, cancelled } = setup();
+    speaker.say(line('player', 'One.'));
+    speaker.say(line('result', 'Two.'));
+    speaker.say(line('result', 'Three.'));
+    speaker.say(line('round', 'Four.'));
+    expect(speaker.queue.map((l) => l.speech)).toEqual(['Three.', 'Four.']);
+    speaker.stop();
+    expect(speaker.queue).toEqual([]);
+    expect(cancelled()).toBe(1);
   });
 });

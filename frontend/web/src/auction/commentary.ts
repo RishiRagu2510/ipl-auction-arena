@@ -13,6 +13,8 @@ export interface Line {
   text: string;
   /** Read aloud: amounts in words the voice says well ("5.75 crore", "75 lakh"). */
   speech: string;
+  /** What the line is about: decides which waiting lines a newer one makes stale. */
+  kind: 'player' | 'bid' | 'going' | 'result' | 'round';
 }
 
 const ROLE: Record<string, string> = {
@@ -59,6 +61,7 @@ export class Commentator {
         return {
           text: `${intro}${lead}: ${who}, base price ${formatLakh(p.basePrice)}.`,
           speech: `${intro}${lead}, ${who}. Base price ${spokenLakh(p.basePrice)}.`,
+          kind: 'player',
         };
       }
       case 'bid.placed': {
@@ -69,6 +72,7 @@ export class Commentator {
         return {
           text: `${t} open the bidding at ${formatLakh(e.payload.amount)}.`,
           speech: `${t} open the bidding at ${spokenLakh(e.payload.amount)}.`,
+          kind: 'bid',
         };
       }
       case 'lot.going': {
@@ -80,6 +84,7 @@ export class Commentator {
             ? {
                 text: `No bids yet for ${lot.player.name}…`,
                 speech: `No bids yet for ${lot.player.name}.`,
+                kind: 'going',
               }
             : null;
         const t = this.team(lot.current.franchiseId);
@@ -87,8 +92,9 @@ export class Commentator {
           ? {
               text: `Going once, at ${formatLakh(lot.current.amount)}, to ${t}…`,
               speech: `Going once, at ${spokenLakh(lot.current.amount)}, to ${t}.`,
+              kind: 'going',
             }
-          : { text: 'Going twice…', speech: 'Going twice.' };
+          : { text: 'Going twice…', speech: 'Going twice.', kind: 'going' };
       }
       case 'lot.sold': {
         const lot = before?.lot;
@@ -99,25 +105,27 @@ export class Commentator {
           return {
             text: `Right to match! ${name} goes to ${t} for ${formatLakh(e.payload.price)}.`,
             speech: `Right to match! ${name} goes to ${t} for ${spokenLakh(e.payload.price)}.`,
+            kind: 'result',
           };
         const flourish = e.payload.price >= base * 4 ? ' What a buy!' : '';
         return {
           text: `Sold! ${name} to ${t} for ${formatLakh(e.payload.price)}.${flourish}`,
           speech: `Sold! ${name} to ${t} for ${spokenLakh(e.payload.price)}.${flourish}`,
+          kind: 'result',
         };
       }
       case 'lot.unsold': {
         const lot = before?.lot;
         const name = lot?.lotId === e.payload.lotId ? lot.player.name : 'The player';
-        return { text: `${name} goes unsold.`, speech: `${name} goes unsold.` };
+        return { text: `${name} goes unsold.`, speech: `${name} goes unsold.`, kind: 'result' };
       }
       case 'auction.accelerated': {
         const line = `The accelerated round! ${e.payload.lots} unsold players come back.`;
-        return { text: line, speech: line };
+        return { text: line, speech: line, kind: 'round' };
       }
       case 'auction.finished': {
         const line = "And that's the end of the auction. What a night!";
-        return { text: line, speech: line };
+        return { text: line, speech: line, kind: 'round' };
       }
       default:
         return null;
@@ -165,28 +173,101 @@ export function bestVoice<V extends { name: string; lang: string }>(
   return [...english].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
-/** Says a line, warmly and unhurried; a new line replaces one still being said. */
-export function speak(text: string): void {
-  try {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const voice = bestVoice(synth.getVoices());
-    if (voice) u.voice = voice;
-    u.lang = voice?.lang ?? 'en-IN';
-    u.pitch = 1.15; // a little lighter and more musical
-    u.rate = 0.98; // calm, so each line has room to breathe
-    synth.speak(u);
-  } catch {
-    // No speech on this device: the text still shows.
+/** Lines a newer line makes stale while they still wait: they would describe a moment now past. */
+const STALE: Record<Line['kind'], Line['kind'][]> = {
+  player: ['bid', 'going'],
+  bid: [],
+  going: ['going'],
+  result: ['bid', 'going'],
+  round: ['bid', 'going'],
+};
+/** At most this many lines wait; beyond it the oldest waiting line is dropped. */
+const MAX_WAITING = 2;
+
+interface Synth {
+  speak(u: SpeechSynthesisUtterance): void;
+  cancel(): void;
+  getVoices(): SpeechSynthesisVoice[];
+}
+
+/**
+ * Speaks lines one after another, each to its end (owner: "give the time to complete the
+ * sentence"). A new line waits for the one being said; waiting lines that a newer one makes stale
+ * (a "going once" after the sale) are dropped, so the voice never falls behind the auction.
+ */
+export class Speaker {
+  private waiting: Line[] = [];
+  private speaking = false;
+  private guard: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    private readonly synth: () => Synth | null,
+    private readonly makeUtterance: (text: string) => SpeechSynthesisUtterance = (t) =>
+      new SpeechSynthesisUtterance(t),
+  ) {}
+
+  say(line: Line): void {
+    const stale = STALE[line.kind];
+    this.waiting = this.waiting.filter((w) => !stale.includes(w.kind));
+    this.waiting.push(line);
+    while (this.waiting.length > MAX_WAITING) this.waiting.shift();
+    if (!this.speaking) this.next();
+  }
+
+  /** Lines still waiting (tests). */
+  get queue(): readonly Line[] {
+    return this.waiting;
+  }
+
+  stop(): void {
+    this.waiting = [];
+    this.speaking = false;
+    if (this.guard) clearTimeout(this.guard);
+    try {
+      this.synth()?.cancel();
+    } catch {
+      // nothing to stop
+    }
+  }
+
+  private next(): void {
+    const line = this.waiting.shift();
+    const synth = this.synth();
+    if (!line || !synth) {
+      this.speaking = false;
+      return;
+    }
+    this.speaking = true;
+    try {
+      const u = this.makeUtterance(line.speech);
+      const voice = bestVoice(synth.getVoices());
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang ?? 'en-IN';
+      u.pitch = 1.15; // a little lighter and more musical
+      u.rate = 0.98; // calm, so each line has room to breathe
+      const done = () => {
+        if (this.guard) clearTimeout(this.guard);
+        this.guard = null;
+        this.next();
+      };
+      u.onend = done;
+      u.onerror = done;
+      // Some browsers forget to say a line has ended: move on after a generous wait.
+      this.guard = setTimeout(done, 12_000);
+      synth.speak(u);
+    } catch {
+      this.speaking = false;
+    }
   }
 }
 
+const speaker = new Speaker(() => (typeof window === 'undefined' ? null : window.speechSynthesis));
+
+/** Says a line after the one being said ends (the text strip shows it at once). */
+export function speak(line: Line): void {
+  speaker.say(line);
+}
+
 export function stopSpeaking(): void {
-  try {
-    window.speechSynthesis?.cancel();
-  } catch {
-    // nothing to stop
-  }
+  speaker.stop();
 }
