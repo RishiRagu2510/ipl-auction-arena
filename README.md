@@ -136,7 +136,8 @@ These were open or missing in the first draft. Each choice is a default that a l
 | **Unsold players** | After the main sets there is an accelerated round for unsold players (`accelerated_round`, default on). Anyone still unsold stays in the pool for the next season. |
 | **Squad below 18 after the auction** | The server first auto-fills with `FILL` contracts at base price from real unsold players (highest rated first, within the overseas limit and the purse). There is no reserve list (owner, 20 Dec 2026): the reserve step stays in the code and runs only if a reserve file is ever loaded. The "maximum bid" meter keeps ₹30 lakh back for every place still missing, so in practice every squad reaches 18. |
 | **Still short after the fill** | The squad plays the season as it is, provided it can field a legal XI (11 players with at most 4 overseas); the room names each short franchise and how many it is missing, and it can fill up at the next auction (decision D1, owner, 20 Dec 2026; docs/adr/0061). Only if a squad cannot field an XI is the season held in `AUCTION`, naming it, and retried hourly. A franchise that can take no one does not stop the others filling. |
-| **Contract length** | A contract lasts until the owner releases the player at a retention window. There is no mid-season release and no trading in v1. |
+| **Contract length** | A contract lasts until the owner releases the player at a retention window, or until he is traded in a trade window. There is no mid-season release. |
+| **Trade window** | After every season's auction, when two or more franchises have a human owner, the season waits in `TRADES` before the matches (owner decisions, 20 Dec 2026; docs/adr/0065). Trades are **player for player** (one or more on each side, no money) and **only between human owners**: bots never trade. An owner offers; the other owner **accepts or declines**, and the one who offered may withdraw until then; no creator approval. Each player **keeps his contract price**, so both purses change by the difference (a purse is the season purse less its players' prices). The server refuses a trade that would leave a squad below 18 or above 25 (a squad already short may swap but not shrink), with more than 8 overseas, a purse below zero, or unable to field 11 with at most 4 overseas, and checks again at acceptance. A completed trade voids other open offers with the same players; everyone sees completed trades, while open offers are seen only by the two owners. The **creator starts the season** ("Start the season"); if not, it starts by itself **48 hours** after the window opened, and open offers lapse. A traded player's contract has source `TRADE`; one from an earlier season ends and a new one starts, so history shows where he played. With fewer than two human owners there is no window. |
 | **Owner away from the room during an auction** | The auction goes on by the server's clock; nobody bids for an absent human owner, so the purse is never spent without them; on return the room catches up and they bid again. Only the creator's Pause stops an auction (owner decision, 20 Dec 2026; docs/adr/0063). |
 | **Owner leaves a league** | A bot takes the franchise and the history keeps the owner's name at the time. A vacant franchise is open to anyone who joins with the room code and password. |
 | **Account deletion** | Required by the privacy rules. The user's name in history is replaced by "Former owner". Results, trophies and squads stay, because other owners' history depends on them. |
@@ -413,7 +414,9 @@ stateDiagram-v2
     SETUP --> AUCTION : season 1 has nothing to retain
     SETUP --> RETENTION : later seasons
     RETENTION --> AUCTION : window closed, then the creator starts it
-    AUCTION --> LEAGUE_STAGE : squads valid
+    AUCTION --> TRADES : squads valid, two or more human owners
+    AUCTION --> LEAGUE_STAGE : squads valid, fewer than two human owners
+    TRADES --> LEAGUE_STAGE : the creator starts the season, or 48 hours pass
     LEAGUE_STAGE --> PLAYOFFS : 20 league matches done
     PLAYOFFS --> COMPLETE : final played
     COMPLETE --> ARCHIVED : awards and history written
@@ -465,7 +468,7 @@ CREATE TABLE seasons (
   league_id uuid NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
   season_no smallint NOT NULL CHECK (season_no >= 1),
   kind text NOT NULL CHECK (kind IN ('MEGA','MINI')),
-  status text NOT NULL CHECK (status IN ('SETUP','RETENTION','AUCTION','LEAGUE_STAGE','PLAYOFFS','COMPLETE')),
+  status text NOT NULL CHECK (status IN ('SETUP','RETENTION','AUCTION','TRADES','LEAGUE_STAGE','PLAYOFFS','COMPLETE','ARCHIVED')),
   purse integer NOT NULL CHECK (purse > 0),               -- lakhs per team before retentions
   ruleset jsonb NOT NULL DEFAULT '{}',                    -- frozen copy of the rules used, including ratings_version
   retention_deadline timestamptz,

@@ -5,6 +5,7 @@ export const SOURCE_WORDS = {
   RTM: 'Right to match',
   RETAINED: 'Kept',
   FILL: 'Squad fill',
+  TRADE: 'Trade',
 } as const;
 export const sourceWords = (s: keyof typeof SOURCE_WORDS) => SOURCE_WORDS[s];
 

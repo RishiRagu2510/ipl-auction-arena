@@ -15,6 +15,7 @@ export const PHASE_WORDS: Record<string, string> = {
   SETUP: 'Getting ready',
   RETENTION: 'Retention',
   AUCTION: 'Auction',
+  TRADES: 'Trade window',
   LEAGUE_STAGE: 'League stage',
   PLAYOFFS: 'Playoffs',
   COMPLETE: 'Season complete',

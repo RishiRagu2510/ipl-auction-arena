@@ -59,6 +59,11 @@ import {
   SessionsResponse,
   SessionView,
   SquadsResponse,
+  TradeAnswerRequest,
+  TradeAnswerResponse,
+  TradeOffer,
+  TradeOfferRequest,
+  TradesView,
   TrophyCabinet,
 } from '@arena/contracts';
 import type { z } from 'zod';
@@ -170,6 +175,18 @@ export function createApi(o: ApiOptions = {}) {
         RetentionSubmitResponse,
         RetentionSubmitRequest.parse({ playerIds }),
       ),
+    // The trade window after the auction (docs/adr/0065).
+    trades: (seasonId: string) => call('GET', `/seasons/${seasonId}/trades`, TradesView),
+    offerTrade: (seasonId: string, b: z.infer<typeof TradeOfferRequest>) =>
+      call('POST', `/seasons/${seasonId}/trades`, TradeOffer, TradeOfferRequest.parse(b)),
+    answerTrade: (tradeId: string, answer: z.infer<typeof TradeAnswerRequest>['answer']) =>
+      call(
+        'POST',
+        `/trades/${tradeId}/answer`,
+        TradeAnswerResponse,
+        TradeAnswerRequest.parse({ answer }),
+      ),
+    closeTrades: (seasonId: string) => call('POST', `/seasons/${seasonId}/trades/close`, null),
     matches: (seasonId: string) => call('GET', `/seasons/${seasonId}/matches`, MatchesView),
     scorecard: (seasonId: string, matchNo: number) =>
       call('GET', `/seasons/${seasonId}/scorecard/${matchNo}`, Scorecard),

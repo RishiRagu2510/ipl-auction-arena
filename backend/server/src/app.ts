@@ -303,6 +303,7 @@ export async function startServer(
     await boss.schedule('chat.purge', '23 3 * * *'); // daily: chat is kept 30 days
     await boss.schedule('analytics.purge', '37 3 * * *'); // daily: usage events are kept 12 months
     await boss.schedule('retention.sweep', '* * * * *'); // every minute: no window outlives its deadline
+    await boss.schedule('trades.sweep', '* * * * *'); // every minute: no trade window outlives its 48 hours
     await boss.schedule('session.reminders', '* * * * *'); // every minute: reminders that are due
     await boss.schedule('matches.sweep', '* * * * *'); // every minute: no matchday step outlives its deadline
   }

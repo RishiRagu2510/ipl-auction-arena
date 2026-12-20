@@ -19,6 +19,7 @@ import { useFranchises, useMe } from '../queries';
 import { MatchesCard } from '../season/matches';
 import { SeasonCard } from '../season/rollover';
 import { TableCard } from '../season/table';
+import { TradesCard } from '../season/trades';
 import { Loading, Title } from '../shell';
 
 const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
@@ -230,6 +231,23 @@ export function RoomPage() {
             void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
             break;
+          case 'trades.opened':
+            say('The trade window is open: swap players with other owners before the season.');
+            void qc.invalidateQueries({ queryKey: ['trades'] });
+            break;
+          case 'trade.offered':
+            if (e.payload.to === myFranchiseRef.current)
+              say(`${name(e.payload.from)} sent you a trade offer.`);
+            void qc.invalidateQueries({ queryKey: ['trades'] });
+            break;
+          case 'trade.updated':
+            void qc.invalidateQueries({ queryKey: ['trades'] });
+            break;
+          case 'trade.done':
+            say(`${name(e.payload.from)} and ${name(e.payload.to)} made a trade.`);
+            void qc.invalidateQueries({ queryKey: ['trades'] });
+            void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
+            break;
           case 'retention.opened':
             say(`Retention is open: keep up to ${e.payload.maxRetentions} players.`);
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
@@ -439,6 +457,15 @@ export function RoomPage() {
             {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE', 'ARCHIVED'].includes(view.phase) &&
             l?.seasonId ? (
               <TableCard seasonId={l.seasonId} />
+            ) : null}
+            {view.phase === 'TRADES' && l?.seasonId ? (
+              <TradesCard
+                seasonId={l.seasonId}
+                seasonNo={view.seasonNo}
+                isCreator={Boolean(l?.isCreator)}
+                live={live}
+                teams={teamList}
+              />
             ) : null}
             <SeasonCard
               leagueId={leagueId}

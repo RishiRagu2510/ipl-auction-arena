@@ -12,6 +12,7 @@ import {
 } from '../services/matches';
 import { type ReminderDeps, sendDueReminders } from '../services/reminders';
 import { closeDueRetentions, closeRetention } from '../services/retention';
+import { closeDueTrades } from '../services/trades';
 import type { Handlers } from './queues';
 
 export function appHandlers(
@@ -44,6 +45,9 @@ export function appHandlers(
     },
     'retention.sweep': async () => {
       await closeDueRetentions({ db, events: deps.roomEvents });
+    },
+    'trades.sweep': async () => {
+      await closeDueTrades({ db, events: deps.roomEvents });
     },
     'matches.advance': async ([job]) => {
       const seasonId = (job?.data as { seasonId?: string } | undefined)?.seasonId;

@@ -41,7 +41,7 @@ export interface SeasonContract {
   franchiseId: number;
   playerId: number;
   price: number;
-  source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL';
+  source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL' | 'TRADE';
   fromSeason: number;
 }
 

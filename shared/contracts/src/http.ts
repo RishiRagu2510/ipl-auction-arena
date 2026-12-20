@@ -555,6 +555,60 @@ export const RetentionView = z.strictObject({
     .array(z.strictObject({ franchiseId: FranchiseId, players: z.array(RetainedPlayer) }))
     .nullable(),
 });
+/** A player in a trade: who he is and the contract price he carries (lakh). */
+const TradePlayerView = z.strictObject({
+  playerId: PlayerId,
+  name: z.string(),
+  role: Role,
+  isOverseas: z.boolean(),
+  price: Lakh,
+});
+/** One offer: `from` gives `give` and receives `take` from `to`. */
+export const TradeOffer = z.strictObject({
+  tradeId: Uuid,
+  from: FranchiseId,
+  to: FranchiseId,
+  give: z.array(TradePlayerView).min(1).max(25),
+  take: z.array(TradePlayerView).min(1).max(25),
+  status: z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'WITHDRAWN', 'VOID']),
+  createdAt: EpochMs,
+  decidedAt: EpochMs.nullable(),
+});
+/**
+ * GET /api/seasons/:id/trades (owner decisions, 20 December 2026; docs/adr/0065): the trade window
+ * after the auction. Squads of the franchises with a human owner (only they trade); my offers in
+ * and out; every completed trade.
+ */
+export const TradesView = z.strictObject({
+  seasonNo: SeasonNo,
+  status: z.enum(['OPEN', 'CLOSED']),
+  /** When the window closes by itself (48 hours after it opens). */
+  deadline: EpochMs.nullable(),
+  /** The season purse; a franchise's purse is this less its players' prices. */
+  seasonPurse: Lakh,
+  myFranchise: FranchiseId.nullable(),
+  squads: z
+    .array(
+      z.strictObject({
+        franchiseId: FranchiseId,
+        purse: z.int(),
+        players: z.array(TradePlayerView).max(25),
+      }),
+    )
+    .max(10),
+  trades: z.array(TradeOffer).max(500),
+});
+export const TradeOfferRequest = z.strictObject({
+  toFranchiseId: FranchiseId,
+  give: z.array(PlayerId).min(1).max(25),
+  take: z.array(PlayerId).min(1).max(25),
+});
+export const TradeAnswerRequest = z.strictObject({
+  answer: z.enum(['ACCEPT', 'DECLINE', 'WITHDRAW']),
+});
+export const TradeAnswerResponse = z.strictObject({
+  status: z.enum(['ACCEPTED', 'DECLINED', 'WITHDRAWN']),
+});
 export const RetentionSubmitRequest = z.strictObject({ playerIds: z.array(PlayerId).max(25) });
 export const RetentionSubmitResponse = z.strictObject({ playerIds: z.array(PlayerId), cost: Lakh });
 
@@ -1005,6 +1059,10 @@ export type ImportPreview = z.infer<typeof ImportPreview>;
 export type AuditResponse = z.infer<typeof AuditResponse>;
 export type NextSeasonResponse = z.infer<typeof NextSeasonResponse>;
 export type RetentionView = z.infer<typeof RetentionView>;
+export type TradeOffer = z.infer<typeof TradeOffer>;
+export type TradesView = z.infer<typeof TradesView>;
+export type TradeOfferRequest = z.infer<typeof TradeOfferRequest>;
+export type TradeAnswerRequest = z.infer<typeof TradeAnswerRequest>;
 export type Lineup = z.infer<typeof Lineup>;
 export type LineupSource = z.infer<typeof LineupSource>;
 export type MatchSummary = z.infer<typeof MatchSummary>;

@@ -29,8 +29,10 @@ describe('sourceWords', () => {
       'FILL',
       'RETAINED',
       'RTM',
+      'TRADE',
     ]);
     expect(sourceWords('RETAINED')).toBe('Kept');
+    expect(sourceWords('TRADE')).toBe('Trade');
     expect(sourceWords('RTM')).toBe('Right to match');
   });
 });

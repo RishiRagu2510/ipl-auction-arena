@@ -235,6 +235,9 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
           fills: 0,
         };
       return { ...v, phase: e.payload.phase, franchises: e.payload.franchises ?? v.franchises };
+    // A trade in the trade window (docs/adr/0065): purses and squad counts change.
+    case 'trade.done':
+      return { ...v, franchises: e.payload.franchises ?? v.franchises };
     default:
       return v;
   }

@@ -13,13 +13,22 @@ export const SeasonPhase = z.enum([
   'SETUP',
   'RETENTION',
   'AUCTION',
+  // The trade window after the auction (owner decisions, 20 December 2026; docs/adr/0065).
+  'TRADES',
   'LEAGUE_STAGE',
   'PLAYOFFS',
   'COMPLETE',
   // The database has had ARCHIVED since docs/adr/0015; the rollover makes it visible (P2-01).
   'ARCHIVED',
 ]);
-export const ContractSource = z.enum(['AUCTION', 'ACCELERATED', 'RTM', 'RETAINED', 'FILL']);
+export const ContractSource = z.enum([
+  'AUCTION',
+  'ACCELERATED',
+  'RTM',
+  'RETAINED',
+  'FILL',
+  'TRADE',
+]);
 
 /** 8 characters from an alphabet without look-alikes: no 0/O and no 1/I (docs/adr/0014). */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

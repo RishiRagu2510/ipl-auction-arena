@@ -56,6 +56,11 @@ import {
   SessionsResponse,
   SessionView,
   SquadsResponse,
+  TradeAnswerRequest,
+  TradeAnswerResponse,
+  TradeOffer,
+  TradeOfferRequest,
+  TradesView,
   TrophyCabinet,
   Uuid,
 } from '@arena/contracts';
@@ -128,6 +133,7 @@ import { scorecard, trophyCabinet } from '../services/scorecard';
 import { nextSeason } from '../services/seasons';
 import { seasonTable } from '../services/table';
 import { ensureSeasonFixtures } from '../services/tournament';
+import { answerTrade, closeTrades, offerTrade, tradesView } from '../services/trades';
 import type { ObjectStore } from '../storage/object-store';
 import type { ValkeyClient } from '../valkey/client';
 import type { RoomEvents } from '../ws/room-events';
@@ -855,6 +861,63 @@ export function apiRoutes(
         await player(auth, db, req),
         req.body.playerIds,
       ),
+  );
+
+  // The trade window after the auction (owner decisions, 20 December 2026; docs/adr/0065).
+  const trades = { db, events: roomEvents };
+  app.get(
+    '/seasons/:id/trades',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary:
+          "Members: the trade window, the human owners' squads, my offers and every completed trade",
+        params: SeasonParams,
+        response: { 200: TradesView, ...errors },
+      },
+    },
+    async (req) => tradesView(db, req.params.id, await player(auth, db, req)),
+  );
+  app.post(
+    '/seasons/:id/trades',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary: "Owners: offer some of my players for some of another human owner's players",
+        params: SeasonParams,
+        body: TradeOfferRequest,
+        response: { 200: TradeOffer, ...errors },
+      },
+    },
+    async (req) => offerTrade(trades, req.params.id, await player(auth, db, req), req.body),
+  );
+  app.post(
+    '/trades/:id/answer',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary: 'Accept or decline an offer made to me, or withdraw my own',
+        params: SeasonParams,
+        body: TradeAnswerRequest,
+        response: { 200: TradeAnswerResponse, ...errors },
+      },
+    },
+    async (req) => answerTrade(trades, req.params.id, await player(auth, db, req), req.body.answer),
+  );
+  app.post(
+    '/seasons/:id/trades/close',
+    {
+      schema: {
+        tags: ['seasons'],
+        summary: 'Creator: end the trade window and start the season (league stage)',
+        params: SeasonParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await closeTrades(trades, req.params.id, await player(auth, db, req));
+      return reply.code(204).send(null);
+    },
   );
 
   // Matchdays of the league stage (P4-03; docs/adr/0043).

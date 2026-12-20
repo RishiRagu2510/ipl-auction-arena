@@ -264,7 +264,7 @@ export async function playerContracts(
     fromSeason: number;
     toSeason: number | null;
     price: number;
-    source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL';
+    source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL' | 'TRADE';
   }>
 > {
   const { rows } = await db.query<{
@@ -272,7 +272,7 @@ export async function playerContracts(
     from_season: number;
     to_season: number | null;
     price: number;
-    source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL';
+    source: 'AUCTION' | 'ACCELERATED' | 'RETAINED' | 'RTM' | 'FILL' | 'TRADE';
   }>(
     `SELECT franchise_id, from_season, to_season, price, source FROM league.contracts
       WHERE league_id = $1 AND player_id = $2 ORDER BY from_season, id`,

@@ -112,3 +112,16 @@ export {
   playerSeasons,
   seasonStats,
 } from './stats';
+export type { TradeRow, TradeSeason, TradeStatus } from './trades';
+export {
+  closeTradeWindow,
+  decideTrade,
+  dueTradeWindows,
+  insertTrade,
+  moveContracts,
+  openTradeWindow,
+  seasonTrades,
+  tradeById,
+  tradeSeason,
+  voidTradesWith,
+} from './trades';

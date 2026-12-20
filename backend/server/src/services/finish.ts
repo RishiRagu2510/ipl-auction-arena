@@ -3,7 +3,8 @@
 //   1. The auction's result must match its bid ledger exactly (each sold lot = its highest bid).
 //   2. Every sale becomes a contract (AUCTION, or ACCELERATED for the second round).
 //   3. Squads below 18 are completed (decision D1): real unsold players, then the reserve list.
-//   4. The season moves to LEAGUE_STAGE. A squad still short plays as it is if it can field an XI
+//   4. The season moves to TRADES (the trade window, when two or more owners are human; ADR 0065)
+//      or LEAGUE_STAGE. A squad still short plays as it is if it can field an XI
 //      (owner decision, 20 Dec 2026; there is no reserve list), and the room is told which ones.
 //      Only if a squad cannot field an XI is the season held in AUCTION, and retried hourly.
 import { type AuctionEngine, auctionOutcome } from '@arena/auction';
@@ -21,6 +22,7 @@ import { AUCTION_DEFAULTS, canFieldXi, type FillPlayer, fillSquads } from '@aren
 import type { Db } from '../db/client';
 import type { RoomEvents } from '../ws/room-events';
 import { track } from './analytics';
+import { openTradesIfAny } from './trades';
 
 export interface FinishDeps {
   db: Db;
@@ -151,8 +153,11 @@ export async function finishAuction(
         source: 'FILL' as const,
       })),
     );
-    await completeAuctionSeason(tx, season.seasonId);
-    return 'finished' as const;
+    // The trade window, when two or more franchises have a human owner (docs/adr/0065); else
+    // straight to the league stage.
+    const tradesUntil = await openTradesIfAny(tx, season.leagueId, season.seasonId);
+    if (tradesUntil === null) await completeAuctionSeason(tx, season.seasonId);
+    return { tradesUntil } as const;
   });
 
   if (result === 'held') {
@@ -172,8 +177,13 @@ export async function finishAuction(
   }
   await roomEvents.publish(season.leagueId, 'season.phase', {
     seasonNo: season.seasonNo,
-    phase: 'LEAGUE_STAGE',
+    phase: result.tradesUntil === null ? 'LEAGUE_STAGE' : 'TRADES',
   });
+  if (result.tradesUntil !== null)
+    await roomEvents.publish(season.leagueId, 'trades.opened', {
+      seasonNo: season.seasonNo,
+      deadline: result.tradesUntil,
+    });
   await engine.clear(season.leagueId);
   // Every owner who took part (bots have no account).
   const owners = await humanOwners(db, season.leagueId);

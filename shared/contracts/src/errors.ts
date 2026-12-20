@@ -50,6 +50,17 @@ export const ERROR_CODES = [
   'AUCTION_PAUSED',
   /** Skip set in the unsold-players round, or a skip after the auction ended (docs/adr/0064). */
   'SKIP_NOT_ALLOWED',
+  // The trade window (owner decisions, 20 December 2026; docs/adr/0065).
+  'TRADES_CLOSED',
+  'TRADE_EMPTY',
+  'TRADE_SAME_TEAM',
+  'TRADE_PARTNER_NOT_HUMAN',
+  'TRADE_PLAYER_GONE',
+  'TRADE_SQUAD_SIZE',
+  'TRADE_OVERSEAS',
+  'TRADE_PURSE',
+  'TRADE_CANNOT_FIELD_XI',
+  'TRADE_NOT_OPEN',
   'ALREADY_HIGHEST_BIDDER',
   // Leagues and rooms
   'INVALID_ROOM_CODE_OR_PASSWORD',

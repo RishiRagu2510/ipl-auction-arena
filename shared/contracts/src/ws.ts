@@ -147,6 +147,30 @@ export const ServerEvent = z.discriminatedUnion('type', [
     z.strictObject({ mode: z.enum(['set', 'tournament']), lots: z.int().min(0).max(2000) }),
   ),
   event('auction.finished', z.strictObject({ seasonNo: SeasonNo })),
+  // The trade window after the auction (owner decisions, 20 December 2026; docs/adr/0065).
+  event('trades.opened', z.strictObject({ seasonNo: SeasonNo, deadline: EpochMs })),
+  // An offer was made or ended; only the two franchises' owners see its players (GET trades).
+  event('trade.offered', z.strictObject({ tradeId: Uuid, from: FranchiseId, to: FranchiseId })),
+  event(
+    'trade.updated',
+    z.strictObject({
+      tradeId: Uuid,
+      status: z.enum(['DECLINED', 'WITHDRAWN', 'VOID']),
+    }),
+  ),
+  // A completed trade: everyone sees who went where.
+  event(
+    'trade.done',
+    z.strictObject({
+      tradeId: Uuid,
+      from: FranchiseId,
+      to: FranchiseId,
+      give: z.array(PlayerId).min(1).max(25),
+      take: z.array(PlayerId).min(1).max(25),
+      // Purses and squad counts after the trade.
+      franchises: z.array(FranchiseState).max(10).optional(),
+    }),
+  ),
   // After the auction, squads below the minimum are completed (decision D1): real unsold players
   // first, then the reserve list. Each fill is a FILL contract at the price shown.
   event(
