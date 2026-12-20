@@ -9,8 +9,9 @@ open. It is for testing with friends before we choose real hosting (docs/adr/006
   `https://quiet-river-test-run.trycloudflare.com`. Send the new one to your friends each time.
 - **Your leagues are kept:** it uses the same database as `pnpm dev`, so leagues, room codes and
   seasons stay between runs.
-- **Sign-in by email code only:** Google sign-in is switched off here, because Google needs a
-  fixed address. Everyone, you included, signs in with a 6-digit code sent by email.
+- **Sign-in:** with Google, or with a 6-digit code sent by email. Google only accepts addresses
+  you have registered, so each start you add the new link's address in Google Cloud Console
+  (step 4). Email codes work straight away.
 - **Real speed:** the auction timer is the real 10 seconds, with the real matchday timings.
 
 ## 1. Install Cloudflare's program (once)
@@ -54,15 +55,24 @@ emails a day, which is plenty for sign-in codes.
    ```
 
    The first start builds the web app, which takes about a minute. Then it shows the link in a box.
-4. Send the link to your friends, for example on WhatsApp. Each friend:
+4. **Google sign-in (each start, about 1 minute).** Under the link, the command prints an address
+   ending in `/api/auth/callback/google`. Copy it, then:
+   - open <https://console.cloud.google.com/apis/credentials> with the Google account that made
+     the game's sign-in client;
+   - under **OAuth 2.0 Client IDs**, click your web client;
+   - under **Authorised redirect URIs**, press **Add URI**, paste the address, and press **Save**.
+
+   Google can take a few minutes to accept it; until then the Google button gives an error, but
+   email codes work. You can delete old `trycloudflare.com` addresses from that list at any time.
+5. Send the link to your friends, for example on WhatsApp. Each friend:
    - opens the link;
-   - types their email and presses **Email me a code**;
-   - types the 6-digit code from their inbox (it may be in the spam folder the first time);
+   - presses **Continue with Google**, or types their email, presses **Email me a code** and types
+     the 6-digit code from their inbox (it may be in the spam folder the first time);
    - confirms they are 18 or older and picks a name;
    - joins your league with its **room code** and **password**.
-5. Keep the Terminal window open and your Mac **plugged in** with the lid open. The command keeps
+6. Keep the Terminal window open and your Mac **plugged in** with the lid open. The command keeps
    the Mac awake by itself while the link is open.
-6. To finish, press **Ctrl-C** in that window. The link stops working at once, and the next
+7. To finish, press **Ctrl-C** in that window. The link stops working at once, and the next
    `pnpm share` makes a new one.
 
 ## If something goes wrong
@@ -70,6 +80,9 @@ emails a day, which is plenty for sign-in codes.
 - The command lists **what to fix in `.env`** and stops. Fix it and run it again.
 - **"port 3000 is in use"** or **"port 5173 is in use"**: stop `pnpm dev`, or close the other
   Terminal window that is running the game.
+- **Google says "redirect_uri_mismatch":** the address from step 4 is not added yet, or Google has
+  not accepted it yet. Check it was saved for this run's link, wait a few minutes, or use an email
+  code meanwhile.
 - **No code arrives:** look in the spam folder. Check that the 16 letters in `SMTP_URL` have no
   spaces, and that the `@` before `gmail.com:` is written as `%40`. The server's own messages are in
   `.share/server.log`.

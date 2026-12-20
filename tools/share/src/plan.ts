@@ -42,8 +42,7 @@ export function problems(env: Env): string[] {
 
 /**
  * The game server's settings for the link: production rules (real timers, email codes), the link
- * as its public address, the client's address taken from the tunnel's X-Forwarded-For, and no
- * Google sign-in, because Google's redirect address cannot follow a link that changes each start.
+ * as its public address, and the client's address taken from the tunnel's X-Forwarded-For.
  */
 export function serverEnv(url: string): Record<string, string> {
   return {
@@ -53,7 +52,16 @@ export function serverEnv(url: string): Record<string, string> {
     TRUST_PROXY: 'true',
     HOST: '127.0.0.1',
     PORT: '3000',
-    GOOGLE_CLIENT_ID: '',
-    GOOGLE_CLIENT_SECRET: '',
   };
+}
+
+/**
+ * The address to add to the Google sign-in client's "Authorised redirect URIs" for this link, or
+ * null when Google is not set up in .env. The link changes every start, so it is added each time
+ * (owner decision, 20 Dec 2026).
+ */
+export function googleRedirect(url: string, env: Env): string | null {
+  return env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim()
+    ? `${url}/api/auth/callback/google`
+    : null;
 }

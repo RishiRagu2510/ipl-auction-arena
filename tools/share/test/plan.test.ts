@@ -1,7 +1,7 @@
 // pnpm share (docs/share.md; docs/adr/0062): the pieces that decide what runs, tested without
 // starting anything.
 import { describe, expect, it } from 'vitest';
-import { problems, serverEnv, tunnelUrl } from '../src/plan';
+import { googleRedirect, problems, serverEnv, tunnelUrl } from '../src/plan';
 
 const SMTP = {
   SMTP_URL: 'smtps://someone%40gmail.com:abcdabcdabcdabcd@smtp.gmail.com:465',
@@ -44,7 +44,7 @@ describe('problems', () => {
 });
 
 describe('serverEnv', () => {
-  it('runs the server as production at the link, behind the tunnel, without Google', () => {
+  it('runs the server as production at the link, behind the tunnel', () => {
     expect(serverEnv('https://a-b-c.trycloudflare.com')).toEqual({
       NODE_ENV: 'production',
       AUTH_URL: 'https://a-b-c.trycloudflare.com',
@@ -52,9 +52,26 @@ describe('serverEnv', () => {
       TRUST_PROXY: 'true',
       HOST: '127.0.0.1',
       PORT: '3000',
-      // Google's redirect address cannot follow a link that changes every start (owner decision).
-      GOOGLE_CLIENT_ID: '',
-      GOOGLE_CLIENT_SECRET: '',
     });
+  });
+});
+
+describe('googleRedirect (owner decision: Google sign-in on, the address added each start)', () => {
+  it('is the address to add in Google Cloud Console, when Google is set up in .env', () => {
+    expect(
+      googleRedirect('https://a-b-c.trycloudflare.com', {
+        GOOGLE_CLIENT_ID: 'x.apps.googleusercontent.com',
+        GOOGLE_CLIENT_SECRET: 's',
+      }),
+    ).toBe('https://a-b-c.trycloudflare.com/api/auth/callback/google');
+  });
+  it('is nothing when Google is not set up (email codes only)', () => {
+    expect(googleRedirect('https://a-b-c.trycloudflare.com', {})).toBeNull();
+    expect(
+      googleRedirect('https://a-b-c.trycloudflare.com', {
+        GOOGLE_CLIENT_ID: ' ',
+        GOOGLE_CLIENT_SECRET: 's',
+      }),
+    ).toBeNull();
   });
 });

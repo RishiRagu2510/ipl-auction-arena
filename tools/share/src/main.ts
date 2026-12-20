@@ -6,7 +6,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { problems, serverEnv, tunnelUrl } from './plan';
+import { googleRedirect, problems, serverEnv, tunnelUrl } from './plan';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const logs = `${root}.share`;
@@ -196,7 +196,17 @@ async function main(): Promise<void> {
     say(
       'this Mac cannot open the link yet (its DNS cache, or a network that blocks trycloudflare.com). Try it on your phone with Wi-Fi off; friends on other networks can usually open it.',
     );
-  say('send this link to your friends. They sign in with the code that arrives by email.');
+  const google = googleRedirect(url, process.env);
+  if (google) {
+    say(
+      'for Google sign-in, add this address in Google Cloud Console first (docs/share.md, step 4):',
+    );
+    console.log(`\n      ${google}\n`);
+    say(
+      'APIs & Services > Credentials > your web client > Authorised redirect URIs > Add URI > Save. Google can take a few minutes to accept it; email codes work meanwhile.',
+    );
+  }
+  say('send this link to your friends. They sign in with Google or with a code sent by email.');
   say('keep this window open and your Mac on. Press Ctrl-C to stop; the link then stops working.');
   say('a new link is made every time you run pnpm share.');
 }

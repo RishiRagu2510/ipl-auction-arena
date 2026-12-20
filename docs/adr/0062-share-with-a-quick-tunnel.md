@@ -24,8 +24,9 @@ and to sign friends in by email code through Gmail SMTP with an app password.
 - starts the server in production mode at that link:
   - `AUTH_URL` and `WEB_ORIGIN` are the link, and `TRUST_PROXY` is on;
   - the real timers are used;
-  - Google sign-in is switched off, because its redirect address cannot follow a link that
-    changes on every start;
+  - Google sign-in stays on when it is set up in `.env`; the command prints the link's redirect
+    address, which the owner adds in Google Cloud Console on each start (owner decision, 20 Dec
+    2026, after first switching Google off). Email codes work meanwhile;
 - starts `vite preview` behind the link (`ARENA_SHARE_HOST`, the one host it allows), which
   proxies `/api` and `/ws` to the server;
 - prints the link, keeps the Mac awake (`caffeinate`), and stops everything on Ctrl-C, SIGTERM or
