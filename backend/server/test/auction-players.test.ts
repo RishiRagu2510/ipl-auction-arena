@@ -121,7 +121,11 @@ describe('GET /api/leagues/:id/auction/players', () => {
       (await api.call('GET', `/api/leagues/${leagueId}/auction/players`, creator)).body as {
         round: number;
         unsoldReturn: boolean;
-        players: { lotNo: number; status: string; player: { auctionSet: number } }[];
+        players: {
+          lotNo: number;
+          status: string;
+          player: { auctionSet: number; setCode: string };
+        }[];
       };
     for (let i = 0; i < 100; i++) {
       await app.engine.tick(leagueId);
@@ -139,9 +143,14 @@ describe('GET /api/leagues/:id/auction/players', () => {
       'UPCOMING',
     ]);
     expect(list.players.slice(2).every((p) => p.status === 'UPCOMING')).toBe(true);
-    // In lot order, and the sets never go backwards.
-    const sets = list.players.map((p) => p.player.auctionSet);
-    expect(sets).toEqual([...sets].sort((a, b) => a - b));
+    // In lot order: capped sets by number, then uncapped sets by number (owner, 20 December 2026).
+    const ranks = list.players.map(
+      (p) => (p.player.setCode.startsWith('U') ? 1000 : 0) + p.player.auctionSet,
+    );
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(list.players.findIndex((p) => p.player.setCode.startsWith('U'))).toBeGreaterThan(
+      list.players.findLastIndex((p) => !p.player.setCode.startsWith('U')),
+    );
     const nos = list.players.map((p) => p.lotNo);
     expect(nos).toEqual([...nos].sort((a, b) => a - b));
 

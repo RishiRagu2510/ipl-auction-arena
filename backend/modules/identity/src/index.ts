@@ -50,6 +50,7 @@ export {
   FORMER_OWNER,
   IdentityError,
   PRIVACY_VERSION,
+  renameUser,
   requirePlayer,
   TERMS_VERSION,
 } from './profile';

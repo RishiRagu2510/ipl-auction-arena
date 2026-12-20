@@ -52,6 +52,25 @@ export async function completeProfile(
   return rows[0]?.inserted ?? false;
 }
 
+/**
+ * A new display name for an account that has finished signing up (owner request, 20 December 2026).
+ * Every league shows the new name at once, past seasons included: names are read by account.
+ */
+export async function renameUser(
+  db: SqlClient,
+  userId: string,
+  displayName: string,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `UPDATE identity.user_profiles p SET display_name = $2
+       FROM identity.users u
+      WHERE p.user_id = $1 AND u.id = p.user_id AND u.deleted_at IS NULL
+      RETURNING p.user_id`,
+    [userId, displayName],
+  );
+  return rows.length > 0;
+}
+
 export async function accountState(db: SqlClient, userId: string): Promise<AccountState> {
   const { rows } = await db.query<{
     deleted: boolean;

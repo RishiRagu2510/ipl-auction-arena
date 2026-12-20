@@ -385,6 +385,11 @@ export const AcceptTermsRequest = z.strictObject({
 });
 
 /** Completing sign-up (P1-03): the 18+ box and the terms version shown to the person. */
+/** A new display name after signing up (Settings; owner request, 20 December 2026). */
+export const RenameRequest = z.strictObject({
+  displayName: z.string().trim().min(1).max(60),
+});
+
 export const CompleteProfileRequest = z.strictObject({
   displayName: z.string().trim().min(1).max(60),
   ageConfirmed: z.boolean(),

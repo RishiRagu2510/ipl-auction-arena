@@ -42,6 +42,7 @@ import {
   PushSubscriptionRequest,
   PushUnsubscribeRequest,
   ReadyRequest,
+  RenameRequest,
   ReportMessageRequest,
   RetentionSubmitRequest,
   RetentionSubmitResponse,
@@ -70,6 +71,7 @@ import {
   isAdmin,
   notificationPrefs,
   PRIVACY_VERSION,
+  renameUser,
   savePushSubscription,
   setAnalyticsConsent,
   setNotificationPrefs,
@@ -291,6 +293,26 @@ export function apiRoutes(
       await assertNameAllowed(db, req.body.displayName);
       if (await completeProfile(db, userId, req.body))
         await track(db, userId, { event: 'SIGNED_UP', props: {} }, req.log);
+      return reply.status(204).send(null);
+    },
+  );
+
+  // A new display name after signing up (owner request, 20 December 2026), with the same word
+  // check as sign-up (P7-06).
+  app.put(
+    '/me/display-name',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Change your name in leagues',
+        body: RenameRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      await assertNameAllowed(db, req.body.displayName);
+      if (!(await renameUser(db, userId, req.body.displayName))) throw new HttpError('NOT_FOUND');
       return reply.status(204).send(null);
     },
   );

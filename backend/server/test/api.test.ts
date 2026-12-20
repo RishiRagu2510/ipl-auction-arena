@@ -416,6 +416,7 @@ describe('API documentation', () => {
       '/api/legal/{doc}',
       '/api/me',
       '/api/me/analytics-consent',
+      '/api/me/display-name',
       '/api/me/leagues',
       '/api/me/notification-preferences',
       '/api/me/profile',

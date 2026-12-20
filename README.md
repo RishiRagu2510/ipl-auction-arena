@@ -254,7 +254,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 | Minimum base price | ₹30 lakh (configurable) |
 | Bid increments | Below ₹1 Cr: ₹5L. ₹1 to 2 Cr: ₹10L. ₹2 to 5 Cr: ₹20L. ₹5 Cr and above: ₹25L (a simulator default, since real auctioneers have discretion) |
 | Maximum bid | Purse minus ₹30L for every slot still needed to reach 18 players after winning the current player |
-| Lot order | Sets in the data file's `auction_set` order; within a set, players are drawn in a random order from the season's seed, which is stored so the order can be reproduced. |
+| Lot order | Capped sets first, in the data file's `auction_set` order, then uncapped sets (set codes starting with U), in the same order (owner decision, 20 December 2026; `docs/adr/0060`). Within a set, players are drawn in a random order from the season's seed, which is stored so the order can be reproduced. |
 | Between lots | 3 seconds after a player is sold or goes unsold before the next comes up (`lot_gap_seconds`, 0 to 30). |
 | Timer | Server-owned deadline, **10 seconds by default**, reset to the full time by every bid. "Going once" at 6 seconds left and "going twice" at 3 seconds left. The host can change it for the league (5 to 60 seconds). |
 | Right to Match (RTM) | Mini auctions only. Cards = retention limit (5) minus players retained. See "Season details and edge cases". |

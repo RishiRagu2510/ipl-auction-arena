@@ -152,7 +152,10 @@ describe('starting', () => {
     const pool = await auctionPool(db);
     expect(lots).toHaveLength(pool.length);
     expect(lots.map((l) => Number(l.player_id))).toEqual(
-      auctionOrder(pool, season?.ruleset.seed as number).map((p) => p.playerId),
+      auctionOrder(
+        pool.map((p) => ({ ...p, setCode: p.summary.setCode })),
+        season?.ruleset.seed as number,
+      ).map((p) => p.playerId),
     );
     expect(await startAuction({ db, engine }, leagueId, creator)).toBe('running'); // a second start changes nothing
     const member = await user();

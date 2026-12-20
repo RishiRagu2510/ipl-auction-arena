@@ -137,7 +137,11 @@ export async function startAuction(
 
   const pool = await auctionPlayers(db, leagueId, s.seasonNo);
   const seed = randomInt(0, 2 ** 32);
-  const order = auctionOrder(pool, seed);
+  // Capped sets first, then uncapped, each by set number (owner decision, 20 December 2026).
+  const order = auctionOrder(
+    pool.map((p) => ({ ...p, setCode: p.summary.setCode })),
+    seed,
+  );
   const started = await db.transaction(async (tx) => {
     // Later seasons keep their frozen rules (P2-01); this adds the seed and fills any gaps.
     const ok = await startSeasonAuction(tx, s.seasonId, {

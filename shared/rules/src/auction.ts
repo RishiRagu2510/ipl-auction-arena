@@ -6,6 +6,16 @@ import { seededRandom } from './random';
 export interface PoolPlayer {
   playerId: number;
   auctionSet: number;
+  /** The set's code from the data file (BA1, UAL2, …); a code starting with U is an uncapped set. */
+  setCode?: string;
+}
+
+/**
+ * Where a set comes in the auction (owner decision, 20 December 2026): every capped set first, in
+ * set-number order, then every uncapped set, in set-number order. Without a code: by number.
+ */
+function setRank(p: PoolPlayer): number {
+  return (p.setCode?.startsWith('U') ? 1_000_000 : 0) + p.auctionSet;
 }
 
 export function auctionOrder<T extends PoolPlayer>(players: readonly T[], seed: number): T[] {
@@ -20,9 +30,10 @@ export function auctionOrder<T extends PoolPlayer>(players: readonly T[], seed: 
   // A fixed starting order (by id) so the draw depends only on the seed, not on input order.
   const bySet = new Map<number, T[]>();
   for (const p of [...players].sort((a, b) => a.playerId - b.playerId)) {
-    const set = bySet.get(p.auctionSet) ?? [];
+    const rank = setRank(p);
+    const set = bySet.get(rank) ?? [];
     set.push(p);
-    bySet.set(p.auctionSet, set);
+    bySet.set(rank, set);
   }
   return [...bySet.keys()].sort((a, b) => a - b).flatMap((s) => rng.shuffle(bySet.get(s) as T[]));
 }

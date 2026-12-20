@@ -45,6 +45,7 @@ import {
   PushSubscriptionRequest,
   ReadyRequest,
   RenamePlayerRequest,
+  RenameRequest,
   ReportMessageRequest,
   RetentionSubmitRequest,
   RetentionSubmitResponse,
@@ -117,6 +118,8 @@ export function createApi(o: ApiOptions = {}) {
     completeProfile: (b: z.infer<typeof CompleteProfileRequest>) =>
       call('PUT', '/me/profile', null, CompleteProfileRequest.parse(b)),
     deleteAccount: () => call('DELETE', '/me', null),
+    rename: (b: z.infer<typeof RenameRequest>) =>
+      call('PUT', '/me/display-name', null, RenameRequest.parse(b)),
     setNotifications: (b: z.infer<typeof NotificationPrefsPatch>) =>
       call(
         'PUT',

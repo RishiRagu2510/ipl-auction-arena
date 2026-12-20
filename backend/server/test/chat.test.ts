@@ -447,4 +447,32 @@ describe('names (owner decision, P7-06: refuse a name the filter would mask)', (
     });
     expect(ok.status).toBe(201);
   });
+
+  // Changing your name after signing up (owner request, 20 December 2026).
+  const rename = (cookie: string | undefined, displayName: string) =>
+    api().call('PUT', '/api/me/display-name', cookie, { displayName });
+
+  it('a member renames; the league shows the new name; the word check applies', async () => {
+    const r = await room('Rename');
+    const ok = await rename(r.friend, '  Kavya the Bidder  ');
+    expect(ok.status).toBe(204);
+    expect((await api().call('GET', '/api/me', r.friend)).body.displayName).toBe(
+      'Kavya the Bidder',
+    );
+    const league = await api().call('GET', `/api/leagues/${r.leagueId}`, r.creator);
+    expect(JSON.stringify(league.body)).toContain('Kavya the Bidder');
+    const bad = await rename(r.friend, `Bid ${EXTRA_BLOCKED_WORDS[1]}`);
+    expect([bad.status, bad.body.error.code]).toEqual([400, 'NAME_NOT_ALLOWED']);
+    expect((await api().call('GET', '/api/me', r.friend)).body.displayName).toBe(
+      'Kavya the Bidder',
+    );
+    expect((await rename(r.friend, 'Harshit Rana')).status).toBe(204); // a real cricketer
+    r.close();
+  });
+
+  it('an empty name is refused; nobody signed in cannot rename', async () => {
+    const cookie = await member('Empty');
+    expect((await rename(cookie, '   ')).body.error.code).toBe('VALIDATION_FAILED');
+    expect((await rename(undefined, 'Someone')).status).toBe(401);
+  });
 });

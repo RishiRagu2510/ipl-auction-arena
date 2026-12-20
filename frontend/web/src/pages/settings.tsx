@@ -1,7 +1,7 @@
 // Settings (P2-07; docs/adr/0035): usage analytics on or off. Opt-in: off until the person turns it
 // on. Turning it off deletes the events already stored for them (owner decision, 19 Dec 2026).
 import { ApiFailure } from '@arena/sdk';
-import { Alert, Button, Card, Checkbox } from '@arena/ui';
+import { Alert, Button, Card, Checkbox, TextField } from '@arena/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
@@ -44,6 +44,7 @@ export function SettingsPage() {
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
       <Title>Settings</Title>
+      <YourName current={me.data.displayName ?? ''} />
       <Reminders
         email={me.data.notifications.emailReminders}
         push={me.data.notifications.pushReminders}
@@ -88,6 +89,63 @@ export function SettingsPage() {
  * before on browsers where the person allowed notifications. Both on by default; either can be
  * switched off. On iPhone, push works only in the installed app.
  */
+/** Your name in leagues, changeable after signing up (owner request, 20 December 2026). */
+function YourName({ current }: { current: string }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = name.trim();
+    if (!next) return setNote({ tone: 'error', text: 'Please enter a name.' });
+    if (next === current) return setNote({ tone: 'ok', text: 'That is already your name.' });
+    setBusy(true);
+    setNote(null);
+    try {
+      await api.rename({ displayName: next });
+      await qc.invalidateQueries({ queryKey: ['me'] });
+      setNote({ tone: 'ok', text: `Saved. Your leagues now show you as ${next}.` });
+    } catch (err) {
+      setNote({
+        tone: 'error',
+        text: err instanceof ApiFailure ? err.message : 'Something went wrong. Please try again.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <h2 className="mb-2 text-lg font-bold">Your name</h2>
+      <form onSubmit={save} className="flex flex-col gap-3" data-testid="your-name">
+        <TextField
+          label="Your name in leagues"
+          hint="Other members see this name in rooms, chat and league history."
+          value={name}
+          maxLength={60}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="nickname"
+        />
+        {note ? (
+          note.tone === 'ok' ? (
+            <p role="status" className="text-sm text-good">
+              {note.text}
+            </p>
+          ) : (
+            <Alert tone="error">{note.text}</Alert>
+          )
+        ) : null}
+        <div>
+          <Button type="submit" disabled={busy}>
+            Save name
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 function Reminders(saved: { email: boolean; push: boolean }) {
   const qc = useQueryClient();
   // Shown at once; put back if the server refuses.

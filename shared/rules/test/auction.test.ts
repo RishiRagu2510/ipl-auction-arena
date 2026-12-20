@@ -14,18 +14,38 @@ const pool = rows.slice(1).map((line) => {
   return {
     playerId: Number(c[col('player_id')]),
     auctionSet: Number(c[col('auction_set')]),
+    setCode: c[col('set_code')] as string,
     name: c[col('player_name')] as string,
   };
 });
 
 describe('auctionOrder', () => {
-  it('keeps every player once, sets in ascending order, each set together', () => {
+  /** The owner's set order (20 December 2026): capped sets by number, then uncapped by number. */
+  const setRank = (p: { auctionSet: number; setCode?: string }) =>
+    (p.setCode?.startsWith('U') ? 1000 : 0) + p.auctionSet;
+
+  it('keeps every player once, each set together: capped sets by number, then uncapped', () => {
     const order = auctionOrder(pool, 42);
     expect(order).toHaveLength(pool.length);
     expect(new Set(order.map((p) => p.playerId)).size).toBe(pool.length);
-    const sets = order.map((p) => p.auctionSet);
+    const ranks = order.map(setRank);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(new Set(ranks).size).toBe(new Set(pool.map((p) => p.auctionSet)).size);
+  });
+
+  it('the real 2027 list: all 13 capped sets come before the first uncapped set', () => {
+    const sets: number[] = [];
+    for (const p of auctionOrder(pool, 9))
+      if (sets.at(-1) !== p.auctionSet) sets.push(p.auctionSet);
+    expect(sets.slice(0, 13)).toEqual([1, 2, 3, 4, 5, 11, 12, 18, 19, 25, 26, 30, 40]);
+    expect(sets.slice(13, 16)).toEqual([6, 7, 8]);
+    expect(sets.at(-1)).toBe(39);
+  });
+
+  it('a pool without set codes (older callers): by set number only', () => {
+    const bare = pool.map(({ playerId, auctionSet }) => ({ playerId, auctionSet }));
+    const sets = auctionOrder(bare, 42).map((p) => p.auctionSet);
     expect(sets).toEqual([...sets].sort((a, b) => a - b));
-    expect(new Set(sets).size).toBe(new Set(pool.map((p) => p.auctionSet)).size);
   });
 
   it('is the same for the same seed whatever the input order, and differs by seed', () => {
@@ -35,18 +55,18 @@ describe('auctionOrder', () => {
   });
 
   it('actually draws within a set (not file order) for the real pool', () => {
-    const byFile = [...pool].sort((x, y) => x.auctionSet - y.auctionSet).map((p) => p.playerId);
+    const byFile = [...pool].sort((x, y) => setRank(x) - setRank(y)).map((p) => p.playerId);
     expect(auctionOrder(pool, 7).map((p) => p.playerId)).not.toEqual(byFile);
   });
 
-  it('property: for any seed, the order is a permutation grouped by ascending set', () => {
+  it('property: for any seed, the order is a permutation grouped by set, capped sets first', () => {
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 0xffffffff }), (seed) => {
         const order = auctionOrder(pool, seed);
-        const sets = order.map((p) => p.auctionSet);
+        const ranks = order.map(setRank);
         return (
           order.length === pool.length &&
-          sets.every((s, i) => i === 0 || (sets[i - 1] as number) <= s)
+          ranks.every((r, i) => i === 0 || (ranks[i - 1] as number) <= r)
         );
       }),
       { numRuns: 200 },
