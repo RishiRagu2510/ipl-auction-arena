@@ -1,8 +1,9 @@
 // The auction commentator (owner decisions, 20 December 2026): English, auctioneer style, and only
 // these moments: the next player and his base price (with the set when a new one starts), the first
-// bid, going once and twice, and the result (sold, right to match or unsold). Shown as text and
-// spoken in the sweetest voice the browser has; off by default, remembered on this device. The
-// lines are chosen without chance: the same events give the same words.
+// bid, going once and twice, and the result (sold, right to match or unsold). The text strip has the
+// full line; the voice says one word for each (Next, Open, Once, Twice, Sold, Matched, Unsold), in
+// the sweetest voice the browser has. Off by default, remembered on this device. The lines are
+// chosen without chance: the same events give the same words.
 import type { ServerEvent } from '@arena/contracts';
 import { formatLakh } from '../client';
 import type { AuctionView } from './state';
@@ -11,7 +12,7 @@ import { setName } from './state';
 export interface Line {
   /** Shown in the commentary strip. */
   text: string;
-  /** Read aloud: amounts in words the voice says well ("5.75 crore", "75 lakh"). */
+  /** Read aloud: one word per moment (owner, 20 December 2026); the strip keeps the full line. */
   speech: string;
   /** What the line is about: decides which waiting lines a newer one makes stale. */
   kind: 'player' | 'bid' | 'going' | 'result' | 'round';
@@ -60,7 +61,7 @@ export class Commentator {
         const lead = pick(e.payload.lotId, ['Next up', 'On the block now', 'Here comes']);
         return {
           text: `${intro}${lead}: ${who}, base price ${formatLakh(p.basePrice)}.`,
-          speech: `${intro}Next, ${p.name}. Base ${spokenLakh(p.basePrice)}.`,
+          speech: 'Next!',
           kind: 'player',
         };
       }
@@ -71,7 +72,7 @@ export class Commentator {
         const t = this.team(e.payload.franchiseId);
         return {
           text: `${t} open the bidding at ${formatLakh(e.payload.amount)}.`,
-          speech: `${t} open at ${spokenLakh(e.payload.amount)}.`,
+          speech: 'Open!',
           kind: 'bid',
         };
       }
@@ -83,7 +84,7 @@ export class Commentator {
           return once
             ? {
                 text: `No bids yet for ${lot.player.name}…`,
-                speech: 'No bids yet.',
+                speech: 'Once!',
                 kind: 'going',
               }
             : null;
@@ -91,10 +92,10 @@ export class Commentator {
         return once
           ? {
               text: `Going once, at ${formatLakh(lot.current.amount)}, to ${t}…`,
-              speech: `Going once, ${spokenLakh(lot.current.amount)}, ${t}.`,
+              speech: 'Once!',
               kind: 'going',
             }
-          : { text: 'Going twice…', speech: 'Going twice!', kind: 'going' };
+          : { text: 'Going twice…', speech: 'Twice!', kind: 'going' };
       }
       case 'lot.sold': {
         const lot = before?.lot;
@@ -104,28 +105,28 @@ export class Commentator {
         if (e.payload.source === 'RTM')
           return {
             text: `Right to match! ${name} goes to ${t} for ${formatLakh(e.payload.price)}.`,
-            speech: `Right to match! ${name}, ${t}, ${spokenLakh(e.payload.price)}.`,
+            speech: 'Matched!',
             kind: 'result',
           };
         const flourish = e.payload.price >= base * 4 ? ' What a buy!' : '';
         return {
           text: `Sold! ${name} to ${t} for ${formatLakh(e.payload.price)}.${flourish}`,
-          speech: `Sold! ${name}, ${t}, ${spokenLakh(e.payload.price)}.${flourish}`,
+          speech: 'Sold!',
           kind: 'result',
         };
       }
       case 'lot.unsold': {
         const lot = before?.lot;
         const name = lot?.lotId === e.payload.lotId ? lot.player.name : 'The player';
-        return { text: `${name} goes unsold.`, speech: `${name}, unsold.`, kind: 'result' };
+        return { text: `${name} goes unsold.`, speech: 'Unsold!', kind: 'result' };
       }
       case 'auction.accelerated': {
         const line = `The accelerated round! ${e.payload.lots} unsold players come back.`;
-        return { text: line, speech: line, kind: 'round' };
+        return { text: line, speech: 'Accelerated!', kind: 'round' };
       }
       case 'auction.finished': {
         const line = "And that's the end of the auction. What a night!";
-        return { text: line, speech: line, kind: 'round' };
+        return { text: line, speech: 'Finished!', kind: 'round' };
       }
       default:
         return null;

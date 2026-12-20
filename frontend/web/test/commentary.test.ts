@@ -37,7 +37,7 @@ describe('the commentator', () => {
     expect(line?.text).toMatch(
       /^Set 1, capped batters 1\. .+: Rinku Singh, batter, base price ₹2 Cr\.$/,
     );
-    expect(line?.speech).toBe('Set 1, capped batters 1. Next, Rinku Singh. Base 2 crore.');
+    expect(line?.speech).toBe('Next!');
     // The next player of the same set: no set line.
     const next = c.on(
       ev('lot.opened', {
@@ -121,6 +121,36 @@ describe('the commentator', () => {
     expect(c.on(ev('lot.unsold', { lotId: 'L1', playerId: 19 }), before, null)?.text).toBe(
       'Rinku Singh goes unsold.',
     );
+  });
+
+  it('the voice says one word for each moment (owner, 20 December 2026)', () => {
+    const c = new Commentator((id) => TEAMS[id] as string);
+    const before = view({ franchiseId: 3, amount: 575 });
+    const said = [
+      c.on(opened, null, null),
+      c.on(bid(1, 200), null, null),
+      c.on(ev('lot.going', { lotId: 'L1', stage: 'ONCE' }), null, before),
+      c.on(ev('lot.going', { lotId: 'L1', stage: 'TWICE' }), null, before),
+      c.on(
+        ev('lot.sold', {
+          lotId: 'L1',
+          playerId: 19,
+          franchiseId: 3,
+          price: 575,
+          source: 'AUCTION',
+        }),
+        before,
+        null,
+      ),
+      c.on(
+        ev('lot.sold', { lotId: 'L1', playerId: 19, franchiseId: 3, price: 575, source: 'RTM' }),
+        before,
+        null,
+      ),
+      c.on(ev('lot.unsold', { lotId: 'L1', playerId: 19 }), before, null),
+    ].map((l) => l?.speech);
+    expect(said).toEqual(['Next!', 'Open!', 'Once!', 'Twice!', 'Sold!', 'Matched!', 'Unsold!']);
+    for (const w of said) expect(w?.split(' ')).toHaveLength(1);
   });
 
   it('says amounts in words', () => {
