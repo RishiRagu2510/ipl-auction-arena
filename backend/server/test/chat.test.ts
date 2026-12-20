@@ -6,7 +6,12 @@
 // reporter only. Names below are throwaway test accounts; player names come from players.csv.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createChatFilter, purgeOldChat } from '@arena/league';
+import {
+  createChatFilter,
+  EXTRA_BLOCKED_WORDS,
+  MILD_ALLOWED_WORDS,
+  purgeOldChat,
+} from '@arena/league';
 import { englishBadWords, hindiBadWords } from 'allprofanity';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Running, startServer } from '../src/app';
@@ -204,6 +209,25 @@ describe('the filter (allprofanity; owner decision: mask)', () => {
     expect(filter.mask('Yash Dalal for 30 lakh')).toBe('Yash Dalal for 30 lakh');
   });
 
+  // The owner's chat tone (P7-06, 20 December 2026; docs/adr/0059).
+  it('masks the reviewed extra words the library misses', () => {
+    for (const word of EXTRA_BLOCKED_WORDS)
+      expect(filter.mask(`that was ${word} bidding`)).toBe(
+        `that was ${'*'.repeat(word.length)} bidding`,
+      );
+  });
+
+  it('lets mild banter through', () => {
+    for (const word of MILD_ALLOWED_WORDS) expect(filter.mask(`${word} bid`)).toBe(`${word} bid`);
+    expect(filter.mask('that bid sucks, saala')).toBe('that bid sucks, saala');
+  });
+
+  it('masks a Devanagari word whole, vowel signs included', () => {
+    const word = hindiBadWords.find((w) => /\p{Script=Devanagari}/u.test(w) && /\p{M}$/u.test(w));
+    expect(word).toBeDefined();
+    expect(filter.mask(`${word} bid`)).toMatch(/^\*+ bid$/);
+  });
+
   it('masked text is what everyone receives and what is stored', async () => {
     const r = await room('Masked');
     r.f.send('chat.send', { body: `what a ${englishBadWords[5]} shot` });
@@ -382,5 +406,45 @@ describe('hiding and keeping (README section 8)', () => {
     expect(older.messages.map((m) => m.body)).toEqual([1, 2, 3, 4, 5].map((i) => `message ${i}`));
     expect(older.more).toBe(false);
     r.close();
+  });
+});
+
+describe('names (owner decision, P7-06: refuse a name the filter would mask)', () => {
+  const profile = (cookie: string, displayName: string) =>
+    api().call('PUT', '/api/me/profile', cookie, {
+      displayName,
+      ageConfirmed: true,
+      termsVersion: '0.1',
+    });
+
+  it('a display name with a masked word is refused, and sign-up waits for another', async () => {
+    const cookie = await api().signIn(`names.${++n}@example.test`);
+    const refused = await profile(cookie, `Bid ${EXTRA_BLOCKED_WORDS[0]}`);
+    expect([refused.status, refused.body.error.code]).toEqual([400, 'NAME_NOT_ALLOWED']);
+    expect((await api().call('GET', '/api/me', cookie)).body.state).toBe('NEEDS_PROFILE');
+    expect((await profile(cookie, 'Saala Bidder')).status).toBe(204); // mild banter is fine
+  });
+
+  it("a real cricketer's name is always allowed", async () => {
+    const cookie = await api().signIn(`names.${++n}@example.test`);
+    expect((await profile(cookie, 'Harshit Rana')).status).toBe(204);
+  });
+
+  it('a league name with a masked word is refused, and no league is made', async () => {
+    const creator = await member('Namer');
+    const before = (await api().call('GET', '/api/me/leagues', creator)).body.leagues.length;
+    const refused = await api().call('POST', '/api/leagues', creator, {
+      name: `${englishBadWords[5]} League`,
+      password: 'room password',
+      franchiseId: 6,
+    });
+    expect([refused.status, refused.body.error.code]).toEqual([400, 'NAME_NOT_ALLOWED']);
+    expect((await api().call('GET', '/api/me/leagues', creator)).body.leagues.length).toBe(before);
+    const ok = await api().call('POST', '/api/leagues', creator, {
+      name: 'Mumbai Indians fans',
+      password: 'room password',
+      franchiseId: 6,
+    });
+    expect(ok.status).toBe(201);
   });
 });

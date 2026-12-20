@@ -16,28 +16,40 @@ import {
   saveMessage,
 } from '@arena/league';
 import type { Db } from '../db/client';
+import { HttpError } from '../http/errors';
 import type { ValkeyClient } from '../valkey/client';
 import type { RoomEvents } from '../ws/room-events';
 
 /** How long a built filter is used before the catalog's names are read again. */
 const FILTER_REFRESH_MS = 60 * 60_000;
 
-export class ChatService {
-  private filter: { built: number; filter: Promise<ChatFilter> } | null = null;
+const filters = new WeakMap<Db, { built: number; filter: Promise<ChatFilter> }>();
 
+/** The chat filter with the catalog's real names allowed, rebuilt hourly; one per database. */
+export function chatFilterFor(db: Db): Promise<ChatFilter> {
+  const held = filters.get(db);
+  if (held && Date.now() - held.built <= FILTER_REFRESH_MS) return held.filter;
+  const filter = catalogNames(db).then(createChatFilter);
+  filter.catch(() => filters.delete(db));
+  filters.set(db, { built: Date.now(), filter });
+  return filter;
+}
+
+/**
+ * Display and league names: refused when the chat filter would mask a word of them (owner
+ * decision, 20 December 2026; P7-06). Real player and team names are always allowed.
+ */
+export async function assertNameAllowed(db: Db, name: string): Promise<void> {
+  if ((await chatFilterFor(db)).refuses(name)) throw new HttpError('NAME_NOT_ALLOWED');
+}
+
+export class ChatService {
   constructor(
     private readonly deps: { db: Db; valkey: ValkeyClient; prefix: string; events: RoomEvents },
   ) {}
 
   private chatFilter(): Promise<ChatFilter> {
-    if (!this.filter || Date.now() - this.filter.built > FILTER_REFRESH_MS) {
-      const filter = catalogNames(this.deps.db).then(createChatFilter);
-      filter.catch(() => {
-        this.filter = null;
-      });
-      this.filter = { built: Date.now(), filter };
-    }
-    return this.filter.filter;
+    return chatFilterFor(this.deps.db);
   }
 
   /**

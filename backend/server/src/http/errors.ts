@@ -39,6 +39,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   SIGN_IN_AGAIN: 403,
   IMPORT_CHANGED: 409,
   MESSAGE_TOO_LONG: 400,
+  NAME_NOT_ALLOWED: 400,
   INTERNAL_ERROR: 500,
 };
 
@@ -94,6 +95,7 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   OVERSEAS_LIMIT: 'You already have 8 overseas players.',
   MUTED: "You are muted in this league's chat.",
   MESSAGE_TOO_LONG: 'Messages can be up to 300 characters.',
+  NAME_NOT_ALLOWED: 'That name has a word we do not allow. Please choose another name.',
   INTERNAL_ERROR: 'Something went wrong on our side. Please try again.',
 };
 

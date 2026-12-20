@@ -4,7 +4,7 @@
 // Reads and writes league tables only; names come from the identity module (in the server).
 import type { ReportCategory } from '@arena/contracts';
 import { AllProfanity } from 'allprofanity';
-import { REVIEWED_NAME_WORDS } from './chat-names';
+import { EXTRA_BLOCKED_WORDS, MILD_ALLOWED_WORDS, REVIEWED_NAME_WORDS } from './chat-names';
 import { LeagueError } from './leagues';
 import type { SqlClient } from './sql';
 
@@ -23,6 +23,8 @@ export const CHAT_FILTER_LANGUAGES = ['english', 'hindi', 'bengali', 'tamil', 't
 export interface ChatFilter {
   /** The text with each filtered word replaced by asterisks of the same length. */
   mask(text: string): string;
+  /** True when a name (display or league) holds a word the filter would mask (P7-06). */
+  refuses(name: string): boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export interface ChatFilter {
  * is ever masked, nor any word in the reviewed list.
  */
 export function createChatFilter(names: readonly string[]): ChatFilter {
-  const allow = new Set(REVIEWED_NAME_WORDS);
+  const allow = new Set([...REVIEWED_NAME_WORDS, ...MILD_ALLOWED_WORDS]);
   for (const name of names)
     for (const word of name.toLowerCase().split(/[^\p{L}\p{M}']+/u)) if (word) allow.add(word);
   const filter = new AllProfanity({
@@ -38,7 +40,11 @@ export function createChatFilter(names: readonly string[]): ChatFilter {
     whitelistWords: [...allow],
     silent: true,
   });
-  return { mask: (text) => filter.clean(text) };
+  filter.add([...EXTRA_BLOCKED_WORDS]);
+  // A masked Devanagari word can leave a vowel sign behind (गांडू became ****ू): mask it too.
+  const mask = (text: string) =>
+    filter.clean(text).replace(/\*(\p{M}+)/gu, (_, m: string) => '*'.repeat(1 + m.length));
+  return { mask, refuses: (name) => mask(name) !== name };
 }
 
 /** Removes leading and trailing space; null when nothing is left or it is too long. */

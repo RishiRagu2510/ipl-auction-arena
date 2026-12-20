@@ -107,7 +107,7 @@ import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
 import { track } from '../services/analytics';
 import { careerOf, leaguePlayers } from '../services/careers';
-import { withNames } from '../services/chat';
+import { assertNameAllowed, withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
 import {
   finishSeason,
@@ -286,6 +286,7 @@ export function apiRoutes(
     },
     async (req, reply) => {
       const { userId } = await signedIn(auth, req);
+      await assertNameAllowed(db, req.body.displayName);
       if (await completeProfile(db, userId, req.body))
         await track(db, userId, { event: 'SIGNED_UP', props: {} }, req.log);
       return reply.status(204).send(null);
@@ -417,6 +418,7 @@ export function apiRoutes(
     },
     async (req, reply) => {
       const userId = await player(auth, db, req);
+      await assertNameAllowed(db, req.body.name);
       const made = await createLeague(league, userId, req.body);
       const first = await leagueDetail(db, made.leagueId);
       if (first) await ensureSeasonFixtures(db, first.seasonId); // season 1's tables and fixtures (P4-01)

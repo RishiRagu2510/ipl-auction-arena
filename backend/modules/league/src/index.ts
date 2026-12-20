@@ -23,6 +23,7 @@ export {
   saveMessage,
   unmuteMember,
 } from './chat';
+export { EXTRA_BLOCKED_WORDS, MILD_ALLOWED_WORDS } from './chat-names';
 export type { NewContract, SeasonRow } from './contracts';
 export {
   completeAuctionSeason,

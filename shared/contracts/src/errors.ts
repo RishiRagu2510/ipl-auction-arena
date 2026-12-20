@@ -71,6 +71,8 @@ export const ERROR_CODES = [
   'NOT_SIGNED_IN',
   'AGE_NOT_CONFIRMED',
   'TERMS_NOT_ACCEPTED',
+  /** A display or league name with a word the chat filter masks (owner decision, P7-06). */
+  'NAME_NOT_ALLOWED',
   'BANNED',
   'FORBIDDEN',
   /** Admin pages need a sign-in under 12 hours old (owner decision, P1-14). */
