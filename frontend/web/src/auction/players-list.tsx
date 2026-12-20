@@ -31,6 +31,14 @@ const ROLE_SHORT: Record<Role, string> = {
   SPIN: 'Spinner',
 };
 
+const ROLE_STYLE: Record<Role, string> = {
+  BAT: 'bg-sky-500/15 text-sky-300 ring-sky-500/30',
+  WK: 'bg-purple-500/15 text-purple-300 ring-purple-500/30',
+  AR: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30',
+  PACE: 'bg-orange-500/15 text-orange-300 ring-orange-500/30',
+  SPIN: 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30',
+};
+
 /** Which tab a player belongs to: the one on the block counts as upcoming (shown first). */
 export function tabOf(e: Entry): Tab {
   return e.status === 'SOLD' ? 'SOLD' : e.status === 'UNSOLD' ? 'UNSOLD' : 'UPCOMING';
@@ -186,49 +194,78 @@ export function PlayersList({
               <h3 className="sticky top-0 bg-night-900 py-1 text-xs font-semibold tracking-wider text-gold-300 uppercase">
                 {g.set === 0 ? 'Accelerated round' : `Set ${g.set} · ${setName(g.code)}`}
               </h3>
-              <ul className="flex flex-col gap-1">
-                {g.players.map((e) => {
-                  const buyer = team(e.franchiseId);
-                  return (
-                    <li
-                      key={e.player.playerId}
-                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-sm ${e.status === 'ON_BLOCK' ? 'bg-night-700 ring-1 ring-gold-400' : 'bg-night-800'}`}
-                    >
-                      <span className="min-w-0">
-                        <span className="font-medium text-ink">{e.player.name}</span>
-                        <span className="ml-2 text-xs text-ink-faint">
-                          {ROLE_SHORT[e.player.role]}
-                          {e.player.isOverseas ? ' · Overseas' : ''}
-                          {e.status === 'ON_BLOCK' ? ' · On the block' : ''}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        {e.status === 'SOLD' && buyer ? (
-                          <>
-                            <FranchiseBadge
-                              shortCode={buyer.shortCode}
-                              name={buyer.name}
-                              colour={buyer.primaryColour}
-                              size="sm"
-                            />
-                            {e.franchiseId === myFranchise ? (
-                              <span className="text-xs text-gold-300">You</span>
-                            ) : null}
-                            <span className="font-semibold text-gold-300">
-                              {formatLakh(e.price ?? 0)}
-                              {e.rtm ? ' (RTM)' : ''}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                      <th className="py-1.5 pr-2">Player</th>
+                      <th className="px-2 py-1.5">Role</th>
+                      <th className="py-1.5 pl-2 text-right">{tab === 'SOLD' ? 'Sold' : 'Base'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-night-700/50">
+                    {g.players.map((e) => {
+                      const buyer = team(e.franchiseId);
+                      return (
+                        <tr
+                          key={e.player.playerId}
+                          className={
+                            e.status === 'ON_BLOCK' ? 'bg-gold-400/10' : 'hover:bg-night-800/60'
+                          }
+                        >
+                          <td className="py-1.5 pr-2">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-medium text-ink">{e.player.name}</span>
+                              {e.player.isOverseas ? (
+                                <span className="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
+                                  OS
+                                </span>
+                              ) : null}
+                              {e.status === 'ON_BLOCK' ? (
+                                <span className="shrink-0 rounded bg-good/15 px-1.5 py-0.5 text-[10px] font-semibold text-good">
+                                  Live
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <span
+                              className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${ROLE_STYLE[e.player.role]}`}
+                            >
+                              {ROLE_SHORT[e.player.role]}
                             </span>
-                          </>
-                        ) : (
-                          <span className="text-ink-muted">
-                            Base {formatLakh(e.player.basePrice)}
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+                          </td>
+                          <td className="py-1.5 pl-2 text-right">
+                            <span className="inline-flex items-center justify-end gap-1.5">
+                              {e.status === 'SOLD' && buyer ? (
+                                <>
+                                  <FranchiseBadge
+                                    shortCode={buyer.shortCode}
+                                    name={buyer.name}
+                                    colour={buyer.primaryColour}
+                                    size="sm"
+                                  />
+                                  {e.franchiseId === myFranchise ? (
+                                    <span className="text-xs text-gold-300">You</span>
+                                  ) : null}
+                                  <span className="font-semibold tabular-nums text-gold-300">
+                                    {formatLakh(e.price ?? 0)}
+                                    {e.rtm ? ' (RTM)' : ''}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="tabular-nums text-ink-muted">
+                                  {formatLakh(e.player.basePrice)}
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ))
         )}

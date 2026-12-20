@@ -58,7 +58,7 @@ export function LeaguePage() {
         {l.name}
       </Title>
       {message ? <Alert tone={message.tone}>{message.text}</Alert> : null}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_2fr]">
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[1fr_2fr]">
         <Card>
           <h2 className="text-sm font-medium text-ink-muted">Room code</h2>
           <p
@@ -70,38 +70,48 @@ export function LeaguePage() {
           <p className="mb-4 text-sm text-ink-muted">
             Friends join with this code and the room password. It works every season.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              onClick={() =>
-                navigator.clipboard
-                  ?.writeText(l.roomCode)
-                  .then(() => setMessage({ tone: 'success', text: 'Room code copied.' }))
-              }
-            >
-              <Copy size={16} aria-hidden="true" /> Copy
-            </Button>
+          <div className="flex flex-col gap-2">
             <Link
               to={`/league/${leagueId}/room`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gold-400 px-4 py-2 font-semibold text-night-950 hover:bg-gold-300"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-400 px-4 py-2 font-semibold text-night-950 hover:bg-gold-300"
             >
               <DoorOpen size={18} aria-hidden="true" /> Enter the room
             </Link>
-            <Link
-              to={`/league/${leagueId}/history`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 font-semibold text-gold-400 ring-1 ring-gold-400/60 hover:bg-gold-400/10"
-            >
-              <History size={18} aria-hidden="true" /> Season history
-            </Link>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  navigator.clipboard
+                    ?.writeText(l.roomCode)
+                    .then(() => setMessage({ tone: 'success', text: 'Room code copied.' }))
+                }
+              >
+                <Copy size={16} aria-hidden="true" /> Copy
+              </Button>
+              <Link
+                to={`/league/${leagueId}/history`}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-gold-400 ring-1 ring-gold-400/60 hover:bg-gold-400/10"
+              >
+                <History size={16} aria-hidden="true" /> History
+              </Link>
+            </div>
           </div>
         </Card>
         <Card>
-          <h2 className="mb-3 text-lg font-bold">Franchises</h2>
-          <ul className="divide-y divide-night-700">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">Franchises</h2>
+            <span className="rounded-full bg-night-800 px-2.5 py-0.5 text-xs font-medium text-ink-muted ring-1 ring-night-700">
+              {l.franchises.filter((f) => f.owner !== null).length}/10 owners
+            </span>
+          </div>
+          <ul className="divide-y divide-night-700/70">
             {l.franchises.map((f) => {
               const t = teams.data?.find((x) => x.franchiseId === f.franchiseId);
               return (
-                <li key={f.franchiseId} className="flex items-center gap-3 py-2">
+                <li
+                  key={f.franchiseId}
+                  className={`flex items-center gap-3 py-2 ${f.isYou ? 'rounded-lg bg-gold-400/5 px-2 -mx-2' : ''}`}
+                >
                   {t ? (
                     <FranchiseBadge
                       shortCode={t.shortCode}

@@ -208,19 +208,40 @@ export function LotPanel({
             >
               {lot.player.name}
             </p>
-            <p className="mt-1 text-ink-muted">
-              {ROLE_WORDS[lot.player.role]} · {lot.player.country} ·{' '}
-              {lot.player.isCapped ? 'Capped' : 'Uncapped'}
-              {lot.player.isOverseas ? ' · Overseas' : ''} · Base {formatLakh(lot.player.basePrice)}
-            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-medium">
+              <span className="rounded-md bg-night-800 px-2 py-0.5 text-ink ring-1 ring-night-700">
+                {ROLE_WORDS[lot.player.role]}
+              </span>
+              <span className="rounded-md bg-night-800 px-2 py-0.5 text-ink-muted ring-1 ring-night-700">
+                {lot.player.country}
+              </span>
+              <span className="rounded-md bg-night-800 px-2 py-0.5 text-ink-muted ring-1 ring-night-700">
+                {lot.player.isCapped ? 'Capped' : 'Uncapped'}
+              </span>
+              {lot.player.isOverseas ? (
+                <span className="rounded-md bg-gold-400/15 px-2 py-0.5 text-gold-300 ring-1 ring-gold-400/30">
+                  Overseas
+                </span>
+              ) : null}
+              <span className="rounded-md bg-night-800 px-2 py-0.5 text-ink-muted ring-1 ring-night-700">
+                Base {formatLakh(lot.player.basePrice)}
+              </span>
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+          <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-night-800/70 p-4 ring-1 ring-night-700">
             <div>
-              <p className="text-sm text-ink-muted">
-                {lot.current ? 'Current bid' : 'Opening bid'}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">
+                  {lot.current ? 'Current bid' : 'Opening bid'}
+                </p>
+                {lot.current?.franchiseId === myFranchise ? (
+                  <span className="rounded-full bg-good/15 px-2 py-0.5 text-xs font-semibold text-good ring-1 ring-good/30">
+                    You lead
+                  </span>
+                ) : null}
+              </div>
               <p
-                className="flex items-center gap-3 text-4xl font-extrabold text-gold-400"
+                className="mt-1 flex flex-wrap items-center gap-3 text-3xl font-extrabold text-gold-400 sm:text-4xl"
                 data-testid="lot-price"
               >
                 {formatLakh(lot.current?.amount ?? lot.player.basePrice)}
@@ -235,7 +256,13 @@ export function LotPanel({
             </div>
             <div className="text-right">
               <p
-                className={`text-4xl font-extrabold tabular-nums ${seconds <= 3 ? 'text-bad' : 'text-ink'}`}
+                className={`text-4xl font-extrabold tabular-nums ${
+                  seconds <= 3 && !view.paused
+                    ? 'animate-pulse text-bad'
+                    : seconds <= 3
+                      ? 'text-bad'
+                      : 'text-ink'
+                }`}
                 aria-hidden="true"
               >
                 {view.paused ? '–' : `${seconds}s`}
@@ -243,9 +270,11 @@ export function LotPanel({
               <p className="h-5 text-sm font-semibold text-gold-300">{stageWords}</p>
             </div>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-night-700" aria-hidden="true">
+          <div className="h-2.5 overflow-hidden rounded-full bg-night-700" aria-hidden="true">
             <div
-              className="h-full bg-gold-400 transition-[width] duration-100"
+              className={`h-full transition-[width,background-color] duration-100 ${
+                seconds <= 3 ? 'bg-bad' : 'bg-gold-400'
+              }`}
               style={{ width: `${Math.min(100, (left / 10_000) * 100)}%` }}
             />
           </div>
@@ -274,10 +303,23 @@ export function LotPanel({
               {option.reason
                 ? option.reason + (/[.…!?]$/.test(option.reason) ? '' : '.')
                 : 'Press B to bid.'}
-              {me
-                ? ` Your purse ${formatLakh(me.purse)} · squad ${me.squadSize} · overseas ${me.overseas}.`
-                : ''}
             </p>
+            {me ? (
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-night-800/60 px-3 py-2 text-xs ring-1 ring-night-700/80">
+                <div>
+                  <span className="block text-ink-faint">Your purse</span>
+                  <span className="font-semibold text-gold-300">{formatLakh(me.purse)}</span>
+                </div>
+                <div>
+                  <span className="block text-ink-faint">Squad</span>
+                  <span className="font-semibold text-ink">{me.squadSize} / 25</span>
+                </div>
+                <div>
+                  <span className="block text-ink-faint">Overseas</span>
+                  <span className="font-semibold text-ink">{me.overseas} / 8</span>
+                </div>
+              </div>
+            ) : null}
           </div>
           <ArenaPanel
             key={lot.lotId}
@@ -292,15 +334,63 @@ export function LotPanel({
           {view.fills ? ` ${view.fills} places were filled from unsold players.` : ''}
         </p>
       ) : (
-        <div className="py-6">
-          {view.last ? (
-            <p className="text-xl" data-testid="last-result">
-              {view.last.franchiseId !== null && view.last.price !== null
-                ? `${view.last.name}: sold to ${team(view.last.franchiseId)?.name ?? 'a franchise'} for ${formatLakh(view.last.price)}${view.last.rtm ? ' (right to match)' : ''}.`
-                : `${view.last.name}: unsold.`}
-            </p>
-          ) : null}
-          <p className="text-ink-muted">Next player coming up…</p>
+        <div className="flex flex-col gap-4 py-2">
+          {view.last
+            ? (() => {
+                const buyer =
+                  view.last.franchiseId !== null ? team(view.last.franchiseId) : undefined;
+                const sold = view.last.franchiseId !== null && view.last.price !== null;
+                return (
+                  <div
+                    className={`rounded-xl p-4 ring-1 ${
+                      sold ? 'bg-good/10 ring-good/30' : 'bg-night-800/80 ring-night-700'
+                    }`}
+                    data-testid="last-result"
+                  >
+                    <div className="mb-2 flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                          sold ? 'bg-good/20 text-good' : 'bg-night-700 text-ink-muted'
+                        }`}
+                      >
+                        {sold ? 'Sold' : 'Unsold'}
+                      </span>
+                      {view.last.rtm ? (
+                        <span className="rounded-full bg-gold-400/20 px-2 py-0.5 text-xs font-semibold text-gold-300">
+                          Right to match
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-2xl font-extrabold tracking-tight text-ink">
+                      {view.last.name}
+                    </p>
+                    {sold && view.last.price !== null ? (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          {buyer ? (
+                            <FranchiseBadge
+                              shortCode={buyer.shortCode}
+                              name={buyer.name}
+                              colour={buyer.primaryColour}
+                            />
+                          ) : null}
+                          <span className="text-sm font-medium text-ink-muted">
+                            {buyer?.name ?? 'Franchise'}
+                          </span>
+                        </div>
+                        <span className="text-2xl font-extrabold tabular-nums text-gold-400">
+                          {formatLakh(view.last.price)}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()
+            : null}
+          <p className="flex items-center gap-2 text-sm text-ink-muted">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-gold-400" aria-hidden="true" />
+            Next player coming up…
+          </p>
         </div>
       )}
     </section>

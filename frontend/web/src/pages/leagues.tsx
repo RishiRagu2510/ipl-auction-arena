@@ -3,7 +3,7 @@
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card, FranchiseBadge, TextField } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Crown } from 'lucide-react';
+import { ChevronRight, Crown } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
@@ -31,7 +31,7 @@ export function LeaguesPage() {
                 <li key={l.leagueId}>
                   <Link
                     to={`/league/${l.leagueId}`}
-                    className="flex items-center gap-4 rounded-2xl bg-night-900 p-4 ring-1 ring-night-700 hover:ring-gold-400"
+                    className="group flex items-center gap-4 rounded-2xl bg-night-900 p-4 ring-1 ring-night-700 transition hover:bg-night-800/80 hover:ring-gold-400"
                   >
                     {t ? (
                       <FranchiseBadge
@@ -40,26 +40,39 @@ export function LeaguesPage() {
                         colour={t.primaryColour}
                       />
                     ) : null}
-                    <span className="flex-1">
-                      <span className="flex items-center gap-2 font-semibold text-ink">
-                        {l.name}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 font-semibold text-ink">
+                        <span className="truncate">{l.name}</span>
                         {l.isCreator ? (
                           <Crown
                             size={16}
-                            className="text-gold-400"
+                            className="shrink-0 text-gold-400"
                             aria-label="You created this league"
                           />
                         ) : null}
-                      </span>
-                      <span className="text-sm text-ink-muted">
-                        Season {l.seasonNo} · {PHASE_WORDS[l.phase] ?? l.phase}
-                      </span>
-                    </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="rounded bg-night-800 px-2 py-0.5 font-medium text-ink-muted ring-1 ring-night-700">
+                          Season {l.seasonNo}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded bg-night-800 px-2 py-0.5 font-medium text-ink-muted ring-1 ring-night-700">
+                          {l.phase === 'AUCTION' ? (
+                            <span className="h-1.5 w-1.5 rounded-full bg-good" aria-hidden="true" />
+                          ) : null}
+                          {PHASE_WORDS[l.phase] ?? l.phase}
+                        </span>
+                      </div>
+                    </div>
                     {l.needsYou ? (
-                      <span className="rounded-full bg-gold-400 px-2 py-0.5 text-xs font-bold text-night-950">
+                      <span className="shrink-0 rounded-full bg-gold-400 px-2.5 py-0.5 text-xs font-bold text-night-950">
                         Needs you
                       </span>
                     ) : null}
+                    <ChevronRight
+                      size={18}
+                      className="shrink-0 text-ink-faint transition group-hover:translate-x-0.5 group-hover:text-ink"
+                      aria-hidden="true"
+                    />
                   </Link>
                 </li>
               );
@@ -72,7 +85,7 @@ export function LeaguesPage() {
           </p>
         )}
       </section>
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
         <CreateLeague />
         <JoinLeague />
       </div>

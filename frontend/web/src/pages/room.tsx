@@ -6,7 +6,7 @@ import { Alert, Button, Card } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { LotPanel, type Team } from '../auction/panel';
+import { bidOption, LotPanel, type Team } from '../auction/panel';
 import { PlayersList } from '../auction/players-list';
 import { bidCue, setSoundOn, soundOn, sounds } from '../auction/sound';
 import { SquadBoards } from '../auction/squads';
@@ -308,7 +308,7 @@ export function RoomPage() {
   const msUntil = (d: number) => conn.current?.clock.msUntil(d) ?? Math.max(0, d - Date.now());
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 pb-24 lg:pb-0">
       <Title
         sub={
           l
@@ -424,13 +424,31 @@ export function RoomPage() {
               onSend={(body) => conn.current?.send('chat.send', { body })}
             />
             <Card>
-              <h2 className="mb-2 text-lg font-bold">What is happening</h2>
+              <h2 className="mb-3 text-lg font-bold">What is happening</h2>
               {feed.length ? (
-                <ol className="flex flex-col gap-1 text-sm text-ink-muted" data-testid="room-feed">
-                  {feed.map((line) => (
-                    <li key={line.id}>{line.text}</li>
-                  ))}
-                </ol>
+                <div className="max-h-60 overflow-y-auto overflow-x-auto pr-1">
+                  <table className="w-full text-left text-sm" data-testid="room-feed">
+                    <thead>
+                      <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                        <th className="py-1.5 pr-2">Latest updates</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-night-700/50">
+                      {feed.map((line, idx) => (
+                        <tr
+                          key={line.id}
+                          className={
+                            idx === 0
+                              ? 'bg-gold-400/10 font-medium text-ink'
+                              : 'text-ink-muted hover:bg-night-800/60'
+                          }
+                        >
+                          <td className="px-2 py-1.5">{line.text}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <p className="text-sm text-ink-faint">Nothing yet.</p>
               )}
@@ -453,6 +471,44 @@ export function RoomPage() {
         <Link to={`/league/${leagueId}`} className="text-ink-muted underline hover:text-ink">
           Back to the lobby
         </Link>
+      </div>
+      {view?.lot && !view.lot.rtm ? (
+        <MobileBidBar
+          playerName={view.lot.player.name}
+          currentAmount={view.lot.current?.amount ?? view.lot.player.basePrice}
+          option={bidOption(view, myFranchise, live)}
+          onBid={bid}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function MobileBidBar({
+  playerName,
+  currentAmount,
+  option,
+  onBid,
+}: {
+  playerName: string;
+  currentAmount: number;
+  option: { amount: number | null; reason: string | null };
+  onBid: (amount: number) => void;
+}) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-night-700 bg-night-900/95 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold text-ink">{playerName}</p>
+          <p className="text-xs text-gold-300">Current: {formatLakh(currentAmount)}</p>
+        </div>
+        <Button
+          className="shrink-0"
+          disabled={option.reason !== null || option.amount === null}
+          onClick={() => option.amount !== null && onBid(option.amount)}
+        >
+          {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}
+        </Button>
       </div>
     </div>
   );
