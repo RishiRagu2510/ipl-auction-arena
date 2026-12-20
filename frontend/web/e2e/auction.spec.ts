@@ -280,8 +280,8 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   // "This league" and "By season" tabs; one who did not shows "No Arena matches yet").
   await expect(page.getByTestId('arena-record')).toContainText(/By season|No Arena matches yet/);
   // RTM cards: 5 minus the players kept.
-  await expect(page.getByTestId('rtm-cards-8')).toHaveText(/2 RTM cards/);
-  await expect(page.getByTestId(`rtm-cards-${arjunId}`)).toHaveText(/3 RTM cards/);
+  await expect(page.getByTestId('rtm-cards-8')).toHaveText(/2 right-to-match cards/);
+  await expect(page.getByTestId(`rtm-cards-${arjunId}`)).toHaveText(/3 right-to-match cards/);
 
   // P2-04 / P2-08: Kavya bids for players Arjun released. Arjun uses a card only to match Kavya,
   // once, and passes every other offer; Kavya makes no final raise and passes her own offers.

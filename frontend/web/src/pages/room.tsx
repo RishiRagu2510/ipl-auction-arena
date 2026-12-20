@@ -448,7 +448,13 @@ export function RoomPage() {
             <Card>
               <h2 className="mb-3 text-lg font-bold">What is happening</h2>
               {feed.length ? (
-                <div className="max-h-60 overflow-y-auto overflow-x-auto pr-1">
+                // Scrolls: focusable, so keyboard users can scroll it too (WCAG 2.1.1).
+                <section
+                  className="max-h-60 overflow-y-auto overflow-x-auto rounded-lg pr-1 focus-visible:outline-2 focus-visible:outline-gold-400"
+                  // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus
+                  tabIndex={0}
+                  aria-label="Latest updates"
+                >
                   <table className="w-full text-left text-sm" data-testid="room-feed">
                     <thead>
                       <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
@@ -470,7 +476,7 @@ export function RoomPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </section>
               ) : (
                 <p className="text-sm text-ink-faint">Nothing yet.</p>
               )}
@@ -518,7 +524,10 @@ function MobileBidBar({
   onBid: (amount: number) => void;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-night-700 bg-night-900/95 px-4 py-3 backdrop-blur lg:hidden">
+    <div
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-night-700 bg-night-900/95 px-4 py-3 backdrop-blur lg:hidden"
+      data-testid="mobile-bid-bar"
+    >
       <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-ink">{playerName}</p>

@@ -81,7 +81,10 @@ export function SquadBoards({
                             className="text-xs text-ink-muted"
                             data-testid={`rtm-cards-${f.franchiseId}`}
                           >
-                            · {f.rtmCards} RTM
+                            <span aria-hidden="true">· {f.rtmCards} RTM</span>
+                            <span className="sr-only">
+                              , {f.rtmCards} right-to-match {f.rtmCards === 1 ? 'card' : 'cards'}
+                            </span>
                           </span>
                         ) : null}
                         {isLeader ? (

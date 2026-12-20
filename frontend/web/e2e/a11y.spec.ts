@@ -108,6 +108,63 @@ test('before the auction: sign-in to the league room', async ({ page, browser, b
   expect(findings, report()).toEqual([]);
 });
 
+test('the live room panels: players list, commentary, phone tabs; renaming', async ({
+  page,
+}, info) => {
+  test.skip(!codes, 'needs DEV_EMAIL_LOG');
+  test.skip(info.project.name !== 'chrome', 'the checks set their own widths');
+  test.setTimeout(5 * 60_000);
+  const before = findings.length;
+  const run = Date.now().toString(36);
+  await signUp(page, `a11y.p.${run}@example.test`, 'Ravi');
+  await createLeague(page, `A11y Panels ${run}`, 'a11y password', 'Delhi Capitals');
+  const room = `${page.url()}/room`;
+  await page.goto(room);
+  await expect(page.getByTestId('room-status')).toHaveText('Live');
+  await page.getByRole('button', { name: 'Start the auction' }).click();
+  await expect(page.getByTestId('lot-player')).toBeVisible({ timeout: 15_000 });
+
+  // The commentary strip, switched on.
+  await page.getByTestId('commentary-switch').click();
+  await expect(page.getByTestId('commentary')).toBeVisible({ timeout: 30_000 });
+  await audit(page, 'room: commentary on');
+
+  // The players list on each tab, once some lots have closed; then searched and filtered.
+  const list = page.getByTestId('players-list');
+  await expect
+    .poll(async () => (await list.getByRole('tab', { name: /Sold/ }).textContent()) ?? '', {
+      timeout: 90_000,
+    })
+    .toMatch(/[1-9]/);
+  for (const tab of ['Sold', 'Unsold', 'Upcoming']) {
+    await list.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+    await audit(page, `players list: ${tab.toLowerCase()}`);
+  }
+  await page.getByTestId('players-search').fill('zzzz no such player');
+  await audit(page, 'players list: nothing found');
+  await page.getByTestId('players-search').fill('');
+
+  // A phone: the room's section tabs.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const tab of ['Players', 'Chat', 'Feed', 'Squads']) {
+    await page
+      .getByRole('tablist', { name: 'Room sections' })
+      .getByRole('tab', { name: tab })
+      .click();
+    await audit(page, `room on a phone: ${tab.toLowerCase()}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Renaming in Settings: saved, then refused.
+  await page.goto('/settings');
+  const card = page.getByTestId('your-name');
+  await card.getByLabel('Your name in leagues').fill('Ravi K');
+  await card.getByRole('button', { name: /Save/ }).click();
+  await expect(card.getByRole('status')).toBeVisible();
+  await audit(page, 'settings: name saved');
+  expect(findings.slice(before), report()).toEqual([]);
+});
+
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? '';
 
 test('the admin page, every tab', async ({ page }, info) => {

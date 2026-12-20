@@ -4,3 +4,15 @@
 @source "../../ui/src";
 /* The 3D test page (P6-01) is a package of its own too. */
 @source "../../game-3d/src";
+
+/* The phone bid bar (room) is fixed to the bottom: keep whatever has focus scrolled clear of it
+   (WCAG 2.4.11). */
+@media (max-width: 1023px) {
+  html:has([data-testid="mobile-bid-bar"]) {
+    scroll-padding-bottom: 7rem;
+  }
+  /* Room below the last links (the footer), so they can scroll above the bar. */
+  body:has([data-testid="mobile-bid-bar"]) {
+    padding-bottom: 6rem;
+  }
+}

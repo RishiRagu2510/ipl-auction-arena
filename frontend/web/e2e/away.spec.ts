@@ -66,7 +66,7 @@ test('the auction keeps going when the creator leaves, and when everyone leaves'
 }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
   test.skip(info.project.name !== 'chrome', 'one browser is enough');
-  test.setTimeout(150_000);
+  test.setTimeout(360_000);
   const run = Date.now().toString(36);
   await signUp(page, `c.${run}@example.test`, 'Creator');
   const code = await createLeague(page, `Leave ${run}`, 'leave password', 'Punjab Kings');
@@ -83,17 +83,18 @@ test('the auction keeps going when the creator leaves, and when everyone leaves'
   await expect(friend.getByTestId('lot-player')).toBeVisible({ timeout: 15_000 });
 
   // 1. The creator closes the room; the friend keeps seeing the auction move.
+  // A lot can stay open a while in a bidding war between bots, so wait for one to close.
   const before = await lotsDone(friend, leagueId);
   await page.close();
-  await friend.waitForTimeout(20_000);
-  const afterCreatorLeft = await lotsDone(friend, leagueId);
+  await expect
+    .poll(() => lotsDone(friend, leagueId), { timeout: 120_000, intervals: [2_000] })
+    .toBeGreaterThan(before);
   await expect(friend.getByTestId('room-status')).toHaveText('Live');
-  expect(afterCreatorLeft).toBeGreaterThan(before);
 
   // 2. The friend leaves too: nobody in the room. The auction still moves.
   await friend.goto('/home');
   const t = await lotsDone(friend, leagueId);
-  await friend.waitForTimeout(20_000);
-  const later = await lotsDone(friend, leagueId);
-  expect(later).toBeGreaterThan(t);
+  await expect
+    .poll(() => lotsDone(friend, leagueId), { timeout: 120_000, intervals: [2_000] })
+    .toBeGreaterThan(t);
 });
