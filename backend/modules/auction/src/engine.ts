@@ -65,6 +65,24 @@ export interface AuctionSetup {
   lots: { lotId: string; accId: string; player: PlayerSummary; arena?: ArenaRecord | null }[];
 }
 
+/**
+ * A stored lot entry: lotId|accId|playerId|base|overseas|role|arena|player. Rooms stored before
+ * the Arena record (P5-02) have no arena part (7 parts); they read as no record, so an auction
+ * already in Valkey keeps running after an upgrade.
+ */
+export function lotParts(entry: string): {
+  player: PlayerSummary;
+  arenaRecord: ArenaRecord | null;
+} {
+  const parts = entry.split('|');
+  if (parts.length === 7)
+    return { player: JSON.parse(parts[6] as string) as PlayerSummary, arenaRecord: null };
+  return {
+    player: JSON.parse(parts.slice(7).join('|')) as PlayerSummary,
+    arenaRecord: JSON.parse(parts[6] as string) as ArenaRecord | null,
+  };
+}
+
 /** How far a rebuild moves the room's counter past the ledger's last bid (P7-02). */
 export const SEQ_STEP_AFTER_REBUILD = 100_000;
 
@@ -409,7 +427,7 @@ export class AuctionEngine {
     if (!cached) {
       const players = new Map<number, PlayerSummary>();
       for (const e of await this.valkey.lrange(LOTS, 0, -1)) {
-        const p = JSON.parse(e.split('|').slice(7).join('|')) as PlayerSummary;
+        const p = lotParts(e).player;
         players.set(p.playerId, p);
       }
       const total = [...players.values()].reduce((t, p) => t + p.basePrice, 0);
@@ -501,8 +519,8 @@ export class AuctionEngine {
       const leader = Number(st.leader);
       lot = {
         lotId: st.lotId as string,
-        player: JSON.parse(entry.split('|').slice(7).join('|')) as PlayerSummary,
-        arenaRecord: JSON.parse(entry.split('|')[6] as string) as ArenaRecord | null,
+        player: lotParts(entry).player,
+        arenaRecord: lotParts(entry).arenaRecord,
         current: leader > 0 ? { franchiseId: leader, amount: Number(st.price) } : null,
         deadline: st.status === 'PAUSED' ? Date.now() + Number(st.remaining) : Number(st.deadline),
         rtm: rtmOf(st),

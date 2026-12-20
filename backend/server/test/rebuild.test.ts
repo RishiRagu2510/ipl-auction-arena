@@ -117,3 +117,52 @@ describe('an auction rebuilt after Valkey lost everything', () => {
     expect(Number(rows.at(-1)?.room_seq)).toBeGreaterThan(before + SEQ_STEP_AFTER_REBUILD);
   }, 60_000);
 });
+
+describe('a room stored by an older version', () => {
+  it('keeps running when its lots were saved before the Arena record (7 parts, P5-02)', async () => {
+    const creator = await httpClient(app.url, inbox).player('older@example.test', 'Older');
+    const userId = ((await call('GET', '/api/me', creator)).body as { userId: string }).userId;
+    const { leagueId } = (
+      await call('POST', '/api/leagues', creator, {
+        name: 'Older room league',
+        password: 'room password',
+        franchiseId: 6,
+      })
+    ).body as { leagueId: string };
+    const deps = { db: app.db, engine: app.engine, timing: { timerMs: 60_000, gapMs: 0 } };
+    await startAuction(deps, leagueId, userId);
+    // Rewrite every stored lot the way the engine wrote them before 19 December: no arena part.
+    const key = `${env.VALKEY_PREFIX}:auc:${leagueId}:lots`;
+    const lots = (await app.valkey.lrange(key, 0, -1)) as string[];
+    expect(lots.length).toBeGreaterThan(4);
+    const old = lots.map((e) => {
+      const parts = e.split('|');
+      return [...parts.slice(0, 6), parts.slice(7).join('|')].join('|');
+    });
+    await app.valkey.del(key);
+    await app.valkey.rpush(key, ...old);
+
+    // The first lot opens (with its next three preloaded), the room reads it, and a bid lands.
+    let state = await app.engine.botState(leagueId);
+    for (let i = 0; !state && i < 50; i++) {
+      expect(await app.engine.tick(leagueId)).not.toMatch(/ERR/);
+      state = await app.engine.botState(leagueId);
+    }
+    expect(state).not.toBeNull();
+    const snap = await app.engine.snapshot(leagueId);
+    expect(snap?.lot?.player.playerId).toBe(state?.lot.player.playerId);
+    expect(snap?.lot?.arenaRecord).toBeNull();
+    const r = await app.engine.bid(
+      leagueId,
+      {
+        franchiseId: 1,
+        amount: state?.lot.player.basePrice as number,
+        seenSeq: state?.lot.priceSeq as number,
+        commandId: randomUUID(),
+        lotId: state?.lot.lotId as string,
+      },
+      true,
+    );
+    expect(r).toMatchObject({ kind: 'accepted' });
+  }, 60_000);
+});

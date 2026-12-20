@@ -47,7 +47,14 @@ local function nextAction(deadline, stage, timerMs)
   return deadline
 end
 local function parseLot(e)
-  return string.match(e, '^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$')
+  local lotId, accId, playerId, base, os, role, arena, summary =
+    string.match(e, '^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$')
+  if lotId then return lotId, accId, playerId, base, os, role, arena, summary end
+  -- A room stored before the Arena record (P5-02) has 7 parts and no record: read it as null, so
+  -- an auction already in Valkey keeps running after an upgrade.
+  lotId, accId, playerId, base, os, role, summary =
+    string.match(e, '^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$')
+  return lotId, accId, playerId, base, os, role, 'null', summary
 end
 local function lotEntry(n)
   local lotId, accId, playerId, base, os, role, arena, summary = parseLot(redis.call('LINDEX', LOTS, n - 1))
