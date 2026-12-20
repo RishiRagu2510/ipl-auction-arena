@@ -57,7 +57,13 @@ export default defineConfig({
     }),
   ],
   server: { port: 5173, strictPort: true, proxy },
-  preview: { port: 5173, strictPort: true, proxy },
+  preview: {
+    port: 5173,
+    strictPort: true,
+    proxy,
+    // pnpm share (docs/share.md): the one Cloudflare link's host, and no other, may reach the preview.
+    ...(process.env.ARENA_SHARE_HOST ? { allowedHosts: [process.env.ARENA_SHARE_HOST] } : {}),
+  },
   build: {
     sourcemap: true,
     // The first-load budget check (P6-01) reads which files a page needs.

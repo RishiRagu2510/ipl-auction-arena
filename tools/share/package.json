@@ -1,0 +1,11 @@
+{
+  "name": "@arena/share",
+  "version": "0.0.0",
+  "private": true,
+  "description": "pnpm share: play with friends through a free temporary Cloudflare link to this computer (docs/share.md). Developer tool, not part of the game.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

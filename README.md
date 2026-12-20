@@ -814,6 +814,10 @@ pnpm db:seed
 #    terminal until an email provider is set. One role alone: pnpm server --role=http (or ws, worker).
 pnpm dev
 
+# 5. Play with friends anywhere through a free temporary link to this computer (docs/share.md):
+#    needs cloudflared and a Gmail app password in .env; stop pnpm dev first.
+pnpm share
+
 #    Development only, to watch or test a whole auction quickly (the server refuses these in
 #    production): DEV_AUCTION_TIMER_MS (bid timer, e.g. 250), DEV_AUCTION_GAP_MS (gap between
 #    lots, e.g. 0), DEV_BOT_THINK_MS (bot pause, e.g. 0), DEV_WORKER_TICK_MS (worker tick, e.g. 10).

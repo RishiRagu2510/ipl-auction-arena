@@ -11,7 +11,7 @@ Working name of a browser game: a live, multiplayer **IPL-style auction** follow
 
 ## Current status
 
-Phases 0 to 7 built (20 Dec 2026). P1-09 done without a reserve list (owner: short squads that can field an XI play the season; docs/adr/0061). G6 go without a phone test (owner; the 3D phase adapts quality automatically). Waiting on the owner: gate checks G2 to G5 (docs/owner-checks.md), the VoiceOver check (P7-03), legal (P3-05, P7-05, D7, D8), deployment and the P7-06 rollout (later, owner). (Update this line after every task.)
+Phases 0 to 7 built (20 Dec 2026). P1-09 done without a reserve list (owner: short squads that can field an XI play the season; docs/adr/0061). G6 go without a phone test (owner; the 3D phase adapts quality automatically). Waiting on the owner: gate checks G2 to G5 (docs/owner-checks.md), the VoiceOver check (P7-03), legal (P3-05, P7-05, D7, D8), deployment and the P7-06 rollout (later, owner). Testing with friends: `pnpm share` (docs/share.md; the owner adds the Gmail app password to .env). (Update this line after every task.)
 
 ## Commands (planned; they exist only after the matching task is done)
 
@@ -22,6 +22,7 @@ pnpm db:migrate && pnpm db:seed
 pnpm dev
 pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries
 pnpm sim --leagues 100 --seasons 5 --seed 42     # the rules lab (phase 0)
+pnpm share                                       # play with friends through a free temporary link (docs/share.md)
 pnpm load all                                    # load and chaos tests (TEST database only; P1-15)
 cd data && uv sync && uv run pytest              # Python data pipeline
 ```
