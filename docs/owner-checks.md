@@ -83,13 +83,13 @@ Your Mac and phone must be on the **same Wi-Fi**.
 1. On the Mac, stop `pnpm dev` if it is running, then run `pnpm --filter @arena/web dev --host`. Note the **Network:** address it prints, for example `http://192.168.1.23:5173`. The demo needs no game server.
 2. On your **Android phone**, in Chrome, open that address followed by `/spike`, for example `http://192.168.1.23:5173/spike`.
 3. Choose **Demo over (no server: measure the frame rate)** and let the over play to the end. Keep the phone still and the screen on.
-4. **Take a screenshot** of the result. The Copy button does not work here, because the phone opens the page over plain http, where browsers block copying. Send the screenshot (or type the three numbers: average fps, slowest 1% fps, frames over 20 ms), together with:
+4. Press **Copy report** and paste it here. If the page says it could not copy, take a **screenshot** of the report instead. Send it together with:
    - the phone's **make and model** (Settings → About phone);
    - its **Android version**.
 
 The page says **Held 60 fps for the over** when the average is at least 58 fps and the slowest 1% at least 45 fps.
 
-**Paste back:** the screenshot or the three numbers, the phone model and the Android version.
+**Paste back:** the report (or its screenshot), the phone model and the Android version.
 
 ## 5. VoiceOver (P7-03) (about 15 minutes)
 

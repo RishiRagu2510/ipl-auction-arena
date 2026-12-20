@@ -2,7 +2,7 @@
 
 A browser-based cricket strategy platform: run a live IPL mock auction with friends, play the squads you draft through a full 24-match IPL-style season, and play individual matches in 3D. Sign-in is required, and every league keeps its full history across seasons.
 
-> **Status: planning complete, build not started.** The design documents are finished. Commands in this README marked *(planned)* are created during Step 1 of the build plan and do not exist yet.
+> **Status (20 December 2026): built through Phase 7 and running locally; not yet deployed.** Every task that needs no outside input is done (see `ROADMAP.md`). What is left waits for the owner's checks (`docs/owner-checks.md`), a lawyer, and a server.
 >
 > **Unofficial.** This project is not affiliated with or endorsed by the BCCI, the IPL or any franchise. It uses no official logos, team marks or player photographs.
 
@@ -13,7 +13,7 @@ A browser-based cricket strategy platform: run a live IPL mock auction with frie
 3. [Tech stack](#3-tech-stack)
 4. [Architecture](#4-architecture)
 5. [Repository structure](#5-repository-structure)
-6. [Getting started (planned)](#6-getting-started-planned)
+6. [Getting started](#6-getting-started)
 7. [How we will proceed: build plan](#7-how-we-will-proceed-build-plan)
 8. [Testing and quality gates](#8-testing-and-quality-gates)
 9. [Hosting, deployment and cost](#9-hosting-deployment-and-cost)
@@ -790,15 +790,13 @@ IPL/  (the project folder)
 
 ---
 
-## 6. Getting started (planned)
-
-None of the scripts below exist until Step 1 of the build plan is done.
+## 6. Getting started
 
 **Prerequisites:** Node.js 26 LTS, pnpm, Docker, Python 3.14 and `uv`.
 
 ```bash
-# 0. Configure the environment (sign-in needs a Google OAuth client and an email provider key)
-cp .env.example .env     # DATABASE_URL, VALKEY_URL, AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, EMAIL_API_KEY, ADMIN_EMAILS
+# 0. Configure the environment (each setting is explained in .env.example)
+cp .env.example .env     # POSTGRES_PASSWORD, DATABASE_URL, VALKEY_URL, AUTH_SECRET; optional: GOOGLE_CLIENT_ID/SECRET, SMTP_URL, ADMIN_EMAILS, VAPID keys, monitoring
 
 # 1. Install dependencies
 pnpm install
@@ -820,6 +818,7 @@ pnpm dev
 #    production): DEV_AUCTION_TIMER_MS (bid timer, e.g. 250), DEV_AUCTION_GAP_MS (gap between
 #    lots, e.g. 0), DEV_BOT_THINK_MS (bot pause, e.g. 0), DEV_WORKER_TICK_MS (worker tick, e.g. 10).
 #    DEV_RTM_TIMER_MS sets each right-to-match step (default: the bid timer), e.g. 3000.
+#    DEV_LINEUP_MS, DEV_READY_MS and DEV_CALL_MS shorten the matchday steps.
 #    DEV_EMAIL_LOG=<file> also writes sign-in codes to that file, for the browser tests.
 
 # 5. Run all tests and checks

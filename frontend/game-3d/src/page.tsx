@@ -469,6 +469,7 @@ function OverReport({
     `Screen ${screen.width}x${screen.height} @${devicePixelRatio}x; ${navigator.userAgent}`,
   ].join('\n');
   const pass = report.avgFps >= 58 && report.worst1PctFps >= 45;
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   return (
     <div
       className="absolute inset-x-3 top-32 mx-auto max-w-md rounded-xl bg-night-900/95 p-4 text-sm"
@@ -482,17 +483,48 @@ function OverReport({
         <button
           type="button"
           className="rounded-lg bg-gold-400 px-3 py-1 text-night-950"
-          onClick={() => void navigator.clipboard?.writeText(text)}
+          onClick={() => void copyText(text).then((ok) => setCopied(ok ? 'yes' : 'no'))}
         >
-          Copy report
+          {copied === 'yes' ? 'Copied' : 'Copy report'}
         </button>
         <button type="button" className="rounded-lg bg-night-800 px-3 py-1" onClick={onAgain}>
           Close
         </button>
       </div>
       <p className="mt-2 text-xs text-ink-muted">
-        {`Demo over: ${DEMO_BALLS} balls. Send the copied report to the developer.`}
+        {copied === 'no'
+          ? 'This browser would not copy. Take a screenshot of the report instead.'
+          : `Demo over: ${DEMO_BALLS} balls. Send the copied report to the developer.`}
       </p>
     </div>
   );
+}
+
+/**
+ * Copies the report. The clipboard API needs a secure page (https or localhost); a phone opening
+ * the Mac's dev server over Wi-Fi uses plain http, so fall back to the older copy command there.
+ */
+async function copyText(text: string): Promise<boolean> {
+  if (window.isSecureContext && navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // fall through to the older way
+    }
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
 }
