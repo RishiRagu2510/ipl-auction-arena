@@ -2,7 +2,7 @@
 // match's scorecard with ball-by-ball, and the league's trophy cabinet. This league's own matches
 // only; never real IPL statistics.
 import type { Scorecard, TrophyCabinet } from '@arena/contracts';
-import { Card } from '@arena/ui';
+import { Card, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../client';
 import { useFranchises } from '../queries';
@@ -153,32 +153,34 @@ function Innings({
       <h3 className="font-semibold">
         {name(inn.franchiseId)} {inn.runs}/{inn.wickets} ({overs(inn.balls)} overs)
       </h3>
-      <table className="w-full text-left">
-        <thead className="text-xs text-ink-faint">
-          <tr>
-            <th>Batter</th>
-            <th />
-            <th className="px-1 text-right">R</th>
-            <th className="px-1 text-right">B</th>
-            <th className="px-1 text-right">4s</th>
-            <th className="px-1 text-right">6s</th>
-          </tr>
-        </thead>
-        <tbody>
-          {inn.batting.map((b) => (
-            <tr key={b.playerId}>
-              <td>
-                <PlayerLink playerId={b.playerId}>{b.name}</PlayerLink>
-              </td>
-              <td className="text-xs text-ink-muted">{b.out ?? 'not out'}</td>
-              <td className="px-1 text-right">{b.runs}</td>
-              <td className="px-1 text-right">{b.balls}</td>
-              <td className="px-1 text-right">{b.fours}</td>
-              <td className="px-1 text-right">{b.sixes}</td>
+      <ScrollX label={`Innings ${n} batting`}>
+        <table className="w-full text-left">
+          <thead className="text-xs text-ink-faint">
+            <tr>
+              <th>Batter</th>
+              <th />
+              <th className="px-1 text-right">R</th>
+              <th className="px-1 text-right">B</th>
+              <th className="px-1 text-right">4s</th>
+              <th className="px-1 text-right">6s</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {inn.batting.map((b) => (
+              <tr key={b.playerId}>
+                <td>
+                  <PlayerLink playerId={b.playerId}>{b.name}</PlayerLink>
+                </td>
+                <td className="text-xs text-ink-muted">{b.out ?? 'not out'}</td>
+                <td className="px-1 text-right">{b.runs}</td>
+                <td className="px-1 text-right">{b.balls}</td>
+                <td className="px-1 text-right">{b.fours}</td>
+                <td className="px-1 text-right">{b.sixes}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollX>
       <p className="text-xs text-ink-muted">
         Extras {extras} (wd {ex.wides}, nb {ex.noballs}, b {ex.byes}, lb {ex.legbyes})
         {inn.didNotBat.length
@@ -193,32 +195,34 @@ function Innings({
             .join(', ')}
         </p>
       ) : null}
-      <table className="w-full text-left">
-        <thead className="text-xs text-ink-faint">
-          <tr>
-            <th>Bowler</th>
-            <th className="px-1 text-right">O</th>
-            <th className="px-1 text-right">R</th>
-            <th className="px-1 text-right">W</th>
-            <th className="px-1 text-right">Wd</th>
-            <th className="px-1 text-right">Nb</th>
-          </tr>
-        </thead>
-        <tbody>
-          {inn.bowling.map((b) => (
-            <tr key={b.playerId}>
-              <td>
-                <PlayerLink playerId={b.playerId}>{b.name}</PlayerLink>
-              </td>
-              <td className="px-1 text-right">{overs(b.balls)}</td>
-              <td className="px-1 text-right">{b.runs}</td>
-              <td className="px-1 text-right">{b.wickets}</td>
-              <td className="px-1 text-right">{b.wides}</td>
-              <td className="px-1 text-right">{b.noballs}</td>
+      <ScrollX label={`Innings ${n} bowling`}>
+        <table className="w-full text-left">
+          <thead className="text-xs text-ink-faint">
+            <tr>
+              <th>Bowler</th>
+              <th className="px-1 text-right">O</th>
+              <th className="px-1 text-right">R</th>
+              <th className="px-1 text-right">W</th>
+              <th className="px-1 text-right">Wd</th>
+              <th className="px-1 text-right">Nb</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {inn.bowling.map((b) => (
+              <tr key={b.playerId}>
+                <td>
+                  <PlayerLink playerId={b.playerId}>{b.name}</PlayerLink>
+                </td>
+                <td className="px-1 text-right">{overs(b.balls)}</td>
+                <td className="px-1 text-right">{b.runs}</td>
+                <td className="px-1 text-right">{b.wickets}</td>
+                <td className="px-1 text-right">{b.wides}</td>
+                <td className="px-1 text-right">{b.noballs}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollX>
       <details>
         <summary className="cursor-pointer text-xs text-gold-400">Ball by ball</summary>
         <ol className="mt-1 flex flex-col gap-0.5 font-mono text-xs" data-testid="ball-by-ball">

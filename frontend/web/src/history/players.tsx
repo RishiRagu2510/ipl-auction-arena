@@ -3,7 +3,7 @@
 // record season by season (the season being played marked), the team, price and way he came each
 // season, and his awards. This league's own records only; never real IPL statistics.
 import type { PlayerCareer } from '@arena/contracts';
-import { Alert, Card } from '@arena/ui';
+import { Alert, Card, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -39,7 +39,11 @@ export function PlayerLink({ playerId, children }: { playerId: number; children:
   if (season) next.set('season', season);
   next.set('player', String(playerId));
   return (
-    <Link to={{ search: `?${next}` }} className="hover:text-gold-300 hover:underline">
+    // At least 24 px tall to tap (WCAG 2.5.8, P7-03).
+    <Link
+      to={{ search: `?${next}` }}
+      className="inline-block min-h-6 py-0.5 hover:text-gold-300 hover:underline"
+    >
       {children}
     </Link>
   );
@@ -98,7 +102,7 @@ export function PlayersList({ leagueId }: { leagueId: string }) {
                 </select>
               </label>
             </div>
-            <div className="overflow-x-auto">
+            <ScrollX label="Players">
               <table className="w-full text-left">
                 <thead className="text-xs text-ink-faint">
                   <tr>
@@ -133,7 +137,7 @@ export function PlayersList({ leagueId }: { leagueId: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollX>
           </>
         )}
       </div>
@@ -211,7 +215,7 @@ export function CareerView({ leagueId, playerId }: { leagueId: string; playerId:
           <p className="text-ink-muted">No Arena matches yet.</p>
         )}
         {seasonNos.length ? (
-          <div className="overflow-x-auto">
+          <ScrollX label="Seasons">
             <table className="w-full text-left text-xs" data-testid="career-seasons">
               <thead className="text-ink-faint">
                 <tr>
@@ -276,7 +280,7 @@ export function CareerView({ leagueId, playerId }: { leagueId: string; playerId:
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         ) : null}
       </div>
     </Card>

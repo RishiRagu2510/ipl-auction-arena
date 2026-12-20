@@ -78,7 +78,7 @@ export function ChatPanel({
   const [open, setOpen] = useState<number | null>(null); // the message whose options are open
   const [now, setNow] = useState(Date.now());
   const lastSent = useRef('');
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // keep the newest message in view unless the person scrolled up
   const mutes = useQuery({
     queryKey: ['mutes', leagueId],
@@ -160,44 +160,48 @@ export function ChatPanel({
         </button>
       ) : null}
       {count ? (
-        <ol
+        // The log wraps the list: role="log" on the <ol> itself would hide that it is a list from
+        // screen readers (P7-03).
+        <div
           ref={list}
           role="log"
           aria-label="Chat messages"
           data-testid="chat-log"
-          className="flex max-h-80 flex-col gap-2 overflow-y-auto pr-1"
+          className="max-h-80 overflow-y-auto pr-1"
           onScroll={(e) => {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
           }}
         >
-          {chat.messages.map((m) => (
-            <Message
-              key={m.messageId}
-              m={m}
-              team={team(m.franchiseId)}
-              mine={m.userId !== null && m.userId === myUserId}
-              canMute={isCreator && m.userId !== null && m.userId !== myUserId}
-              open={open === m.messageId}
-              onToggle={() => setOpen(open === m.messageId ? null : m.messageId)}
-              onReported={() => {
-                setOpen(null);
-                setChat((s) => withoutMessage(s, m.messageId));
-                setNote('Thanks. The message is hidden for you and an admin will look at it.');
-              }}
-              onMute={async (minutes) => {
-                if (!m.userId) return;
-                setOpen(null);
-                try {
-                  await api.mute(leagueId, { userId: m.userId, minutes });
-                  setNote(`${m.userName} is muted.`);
-                } catch (e) {
-                  setNote(e instanceof ApiFailure ? e.message : 'Could not mute.');
-                }
-              }}
-            />
-          ))}
-        </ol>
+          <ol className="flex flex-col gap-2">
+            {chat.messages.map((m) => (
+              <Message
+                key={m.messageId}
+                m={m}
+                team={team(m.franchiseId)}
+                mine={m.userId !== null && m.userId === myUserId}
+                canMute={isCreator && m.userId !== null && m.userId !== myUserId}
+                open={open === m.messageId}
+                onToggle={() => setOpen(open === m.messageId ? null : m.messageId)}
+                onReported={() => {
+                  setOpen(null);
+                  setChat((s) => withoutMessage(s, m.messageId));
+                  setNote('Thanks. The message is hidden for you and an admin will look at it.');
+                }}
+                onMute={async (minutes) => {
+                  if (!m.userId) return;
+                  setOpen(null);
+                  try {
+                    await api.mute(leagueId, { userId: m.userId, minutes });
+                    setNote(`${m.userName} is muted.`);
+                  } catch (e) {
+                    setNote(e instanceof ApiFailure ? e.message : 'Could not mute.');
+                  }
+                }}
+              />
+            ))}
+          </ol>
+        </div>
       ) : (
         <p className="text-sm text-ink-faint">No messages yet. Say hello.</p>
       )}
@@ -214,10 +218,10 @@ export function ChatPanel({
         </p>
       ) : null}
       <form onSubmit={submit} className="flex items-end gap-2">
-        <label className="flex flex-1 flex-col gap-1">
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="sr-only">Message</span>
           <input
-            className="min-h-11 rounded-xl bg-night-800 px-3 text-ink ring-1 ring-night-600 placeholder:text-ink-faint focus:ring-2 focus:ring-gold-400 focus:outline-none disabled:opacity-60"
+            className="min-h-11 w-full min-w-0 rounded-xl bg-night-800 px-3 text-ink ring-1 ring-night-600 placeholder:text-ink-faint focus:ring-2 focus:ring-gold-400 focus:outline-none disabled:opacity-60"
             placeholder={muted ? 'You are muted' : 'Message the league'}
             maxLength={MAX}
             value={draft}

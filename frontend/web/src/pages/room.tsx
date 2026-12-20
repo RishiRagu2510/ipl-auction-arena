@@ -317,7 +317,7 @@ export function RoomPage() {
       ) : null}
       {problem ? <Alert tone="error">{problem}</Alert> : null}
       {view ? (
-        <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr]">
           <div className="flex flex-col gap-6">
             {view.phase === 'AUCTION' || view.lot || view.finished ? (
               <LotPanel

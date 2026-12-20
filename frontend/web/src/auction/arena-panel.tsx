@@ -2,6 +2,7 @@
 // league's career totals and one row per season with his team. Only this league's matches; real
 // IPL statistics are never shown. No fielding figures (owner decision: the simulator names none).
 import type { ArenaRecord, Role } from '@arena/contracts';
+import { ScrollX } from '@arena/ui';
 import { useState } from 'react';
 import {
   battingAverage,
@@ -77,56 +78,58 @@ export function ArenaPanel({
           <p className="text-xs text-ink-faint">MVP points {mvpPoints(record.career)}</p>
         </div>
       ) : (
-        <table className="w-full text-left text-xs">
-          <thead className="text-ink-faint">
-            <tr>
-              <th>Season</th>
-              <th>Team</th>
-              <th className="text-right">M</th>
-              {bat ? (
-                <>
-                  <th className="text-right">Runs</th>
-                  <th className="text-right">Avg</th>
-                  <th className="text-right">SR</th>
-                  <th className="text-right">HS</th>
-                </>
-              ) : null}
-              {bowl ? (
-                <>
-                  <th className="text-right">Ov</th>
-                  <th className="text-right">Wkts</th>
-                  <th className="text-right">Econ</th>
-                  <th className="text-right">Best</th>
-                </>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {record.seasons.map((s) => (
-              <tr key={s.seasonNo}>
-                <td>{s.seasonNo}</td>
-                <td>{team(s.franchiseId)}</td>
-                <td className="text-right">{s.matches}</td>
+        <ScrollX label="Arena record by season">
+          <table className="w-full text-left text-xs">
+            <thead className="text-ink-faint">
+              <tr>
+                <th>Season</th>
+                <th>Team</th>
+                <th className="text-right">M</th>
                 {bat ? (
                   <>
-                    <td className="text-right">{s.runs}</td>
-                    <td className="text-right">{battingAverage(s)}</td>
-                    <td className="text-right">{strikeRate(s)}</td>
-                    <td className="text-right">{highest(s)}</td>
+                    <th className="text-right">Runs</th>
+                    <th className="text-right">Avg</th>
+                    <th className="text-right">SR</th>
+                    <th className="text-right">HS</th>
                   </>
                 ) : null}
                 {bowl ? (
                   <>
-                    <td className="text-right">{oversOf(s.ballsBowled)}</td>
-                    <td className="text-right">{s.wickets}</td>
-                    <td className="text-right">{economy(s)}</td>
-                    <td className="text-right">{best(s)}</td>
+                    <th className="text-right">Ov</th>
+                    <th className="text-right">Wkts</th>
+                    <th className="text-right">Econ</th>
+                    <th className="text-right">Best</th>
                   </>
                 ) : null}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {record.seasons.map((s) => (
+                <tr key={s.seasonNo}>
+                  <td>{s.seasonNo}</td>
+                  <td>{team(s.franchiseId)}</td>
+                  <td className="text-right">{s.matches}</td>
+                  {bat ? (
+                    <>
+                      <td className="text-right">{s.runs}</td>
+                      <td className="text-right">{battingAverage(s)}</td>
+                      <td className="text-right">{strikeRate(s)}</td>
+                      <td className="text-right">{highest(s)}</td>
+                    </>
+                  ) : null}
+                  {bowl ? (
+                    <>
+                      <td className="text-right">{oversOf(s.ballsBowled)}</td>
+                      <td className="text-right">{s.wickets}</td>
+                      <td className="text-right">{economy(s)}</td>
+                      <td className="text-right">{best(s)}</td>
+                    </>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollX>
       )}
     </div>
   );

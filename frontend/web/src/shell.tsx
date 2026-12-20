@@ -25,7 +25,7 @@ export function Shell() {
       >
         Skip to content
       </a>
-      <header className="flex items-center justify-between py-5">
+      <header className="flex flex-wrap items-center justify-between gap-y-2 py-5">
         <Link
           to={me.data ? '/home' : '/sign-in'}
           className="flex items-center gap-2 whitespace-nowrap text-lg font-extrabold tracking-tight"
@@ -39,7 +39,10 @@ export function Shell() {
           Auction Arena
         </Link>
         {me.data?.state === 'READY' ? (
-          <nav aria-label="Account" className="flex items-center gap-1 whitespace-nowrap sm:gap-2">
+          <nav
+            aria-label="Account"
+            className="flex flex-wrap items-center gap-1 whitespace-nowrap sm:gap-2"
+          >
             <Link
               to="/home"
               className="hidden rounded-lg px-3 py-2 text-ink-muted hover:text-ink sm:inline"

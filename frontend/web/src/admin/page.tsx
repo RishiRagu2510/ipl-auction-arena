@@ -3,7 +3,7 @@
 // this page only shows what an admin may do.
 import type { AdminUsersResponse, ImportPreview } from '@arena/contracts';
 import { ApiFailure } from '@arena/sdk';
-import { Alert, Button, Card, TextField } from '@arena/ui';
+import { Alert, Button, Card, ScrollX, TextField } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
 import { api } from '../client';
@@ -153,7 +153,7 @@ function Search({ label, onSearch }: { label: string; onSearch: (q: string) => v
   const [q, setQ] = useState('');
   return (
     <form
-      className="flex items-end gap-2"
+      className="flex flex-wrap items-end gap-2"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         if (q.trim()) onSearch(q.trim());
@@ -327,7 +327,7 @@ function Players() {
               </p>
               {renaming === p.playerId ? (
                 <form
-                  className="mt-3 flex items-end gap-2"
+                  className="mt-3 flex flex-wrap items-end gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void act(() => api.admin.renamePlayer(p.playerId, name.trim()));
@@ -514,7 +514,7 @@ function Audit() {
   if (q.isPending) return <Loading />;
   if (q.error) return <Alert tone="error">{problemOf(q.error)}</Alert>;
   return (
-    <div className="overflow-x-auto">
+    <ScrollX label="Audit log">
       <table className="w-full text-left text-sm" data-testid="audit-log">
         <caption className="sr-only">The latest admin actions, newest first</caption>
         <thead className="text-ink-faint">
@@ -550,7 +550,7 @@ function Audit() {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollX>
   );
 }
 
@@ -584,7 +584,7 @@ function Usage() {
       {shown.length === 0 ? (
         <p className="text-ink-muted">No usage events in the last 12 weeks.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollX label="Usage">
           <table className="w-full text-left text-sm" data-testid="usage-table">
             <caption className="sr-only">Usage events per week, the last 12 weeks</caption>
             <thead className="text-ink-faint">
@@ -617,7 +617,7 @@ function Usage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollX>
       )}
     </div>
   );

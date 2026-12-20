@@ -89,7 +89,7 @@ export function SessionsCard({ leagueId, isCreator }: { leagueId: string; isCrea
       {isCreator ? (
         <form
           onSubmit={schedule}
-          className="mt-2 grid gap-3 sm:grid-cols-[auto_1fr_auto] sm:items-end"
+          className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-[auto_1fr_auto] sm:items-end"
         >
           <TextField
             label="Date and time"

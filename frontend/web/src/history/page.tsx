@@ -3,7 +3,7 @@
 // bought whom in the auction. Only this league's own records.
 import type { SeasonHistoryResponse } from '@arena/contracts';
 import { ApiFailure } from '@arena/sdk';
-import { Alert, Card, FranchiseBadge } from '@arena/ui';
+import { Alert, Card, FranchiseBadge, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -130,7 +130,7 @@ function Season({
         <Card>
           <h2 className="mb-3 text-lg font-bold">Retentions</h2>
           {retentions ? (
-            <ul className="grid gap-3 md:grid-cols-2" data-testid="history-retentions">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="history-retentions">
               {data.franchises.map((f) =>
                 f.retention ? (
                   <li key={f.franchiseId} className="rounded-xl bg-night-800 p-3">
@@ -167,7 +167,7 @@ function Season({
 
       <Card>
         <h2 className="mb-3 text-lg font-bold">Squads</h2>
-        <div className="grid gap-3 md:grid-cols-2" data-testid="history-squads">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="history-squads">
           {data.franchises.map((f) => {
             const t = team(f.franchiseId);
             return (
@@ -263,7 +263,7 @@ function Lots({ data, name }: { data: SeasonHistoryResponse; name: (id: number) 
           </select>
         </label>
       </div>
-      <div className="overflow-x-auto">
+      <ScrollX label="Auction lots">
         <table className="w-full text-left text-sm" data-testid="history-lots">
           <caption className="sr-only">Season {data.seasonNo} auction, in lot order</caption>
           <thead className="text-ink-faint">
@@ -311,7 +311,7 @@ function Lots({ data, name }: { data: SeasonHistoryResponse; name: (id: number) 
           </tbody>
         </table>
         {rows.length === 0 ? <p className="py-3 text-sm text-ink-muted">No lots match.</p> : null}
-      </div>
+      </ScrollX>
     </Card>
   );
 }
@@ -330,7 +330,7 @@ function Stage({ data, name }: { data: SeasonHistoryResponse; name: (id: number)
   return (
     <Card>
       <h2 className="mb-3 text-lg font-bold">League stage</h2>
-      <div className="mb-4 grid gap-3 sm:grid-cols-2" data-testid="history-tables">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="history-tables">
         {(['A', 'B'] as const).map((t) => (
           <div key={t} className="rounded-xl bg-night-800 p-3">
             <h3 className="mb-1 font-semibold">Table {t}</h3>

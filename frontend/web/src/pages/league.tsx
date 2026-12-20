@@ -58,7 +58,7 @@ export function LeaguePage() {
         {l.name}
       </Title>
       {message ? <Alert tone={message.tone}>{message.text}</Alert> : null}
-      <div className="grid gap-6 md:grid-cols-[1fr_2fr]">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_2fr]">
         <Card>
           <h2 className="text-sm font-medium text-ink-muted">Room code</h2>
           <p
@@ -219,7 +219,7 @@ function CreatorTools({
   return (
     <Card>
       <h2 className="mb-4 text-lg font-bold">Creator tools</h2>
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <form onSubmit={changePassword} className="flex flex-col gap-3">
           <TextField
             label="New room password"

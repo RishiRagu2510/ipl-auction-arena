@@ -142,14 +142,14 @@ export function LotPanel({
       aria-labelledby="lot-heading"
       className="rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700"
     >
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2
           id="lot-heading"
           className="text-sm font-medium uppercase tracking-wider text-ink-muted"
         >
           {view.accelerated ? 'Accelerated round' : 'On the block'}
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             onClick={() => onSound(!sound)}
@@ -205,7 +205,7 @@ export function LotPanel({
               {lot.player.isOverseas ? ' · Overseas' : ''} · Base {formatLakh(lot.player.basePrice)}
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
             <div>
               <p className="text-sm text-ink-muted">
                 {lot.current ? 'Current bid' : 'Opening bid'}

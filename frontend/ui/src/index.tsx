@@ -148,6 +148,19 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
 }
 
 /** Black or white text, whichever reads better on a franchise colour (WCAG relative luminance). */
+/**
+ * A wide table's own sideways scroll (WCAG 1.4.10 lets two-dimensional content scroll at 320 px).
+ * Focusable and named, so keyboard users can scroll it with the arrow keys (P7-03).
+ */
+export function ScrollX({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus to be scrolled by keyboard
+    <section aria-label={label} tabIndex={0} data-scroll-x className="overflow-x-auto">
+      {children}
+    </section>
+  );
+}
+
 export function textOn(hex: string): '#000000' | '#FFFFFF' {
   const c = [1, 3, 5]
     .map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)

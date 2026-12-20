@@ -900,7 +900,7 @@ Steps 1 to 3 (about 18 to 21 weeks) already produce a shippable product: sign-in
 | Database | Real PostgreSQL in tests (PGlite or containers), including the overseas trigger |
 | Auction under load | `pnpm load` (tools/load, P1-15): 10,000 pairs of bids 0 to 20 ms apart with exactly one winner each; 1,000 simultaneous bidders (100 leagues of 10) with bid replies p95 under 150 ms and p99 under 300 ms; a reconnect storm of all 1,000; a WebSocket server and a worker killed mid-auction. Every run also checks that each connection saw every room event exactly once and that every announced bid is in PostgreSQL |
 | End to end | Playwright for flows; real devices for 3D frame rate |
-| Accessibility | Keyboard-only runs, screen-reader live regions, contrast checks, zoom never blocked |
+| Accessibility | WCAG 2.2 AA (owner, 20 Dec 2026): `a11y.spec.ts` runs axe-core, a 320 px reflow check and a focus check on every screen; keyboard-only runs, screen-reader live regions, zoom never blocked; the owner's VoiceOver checklist (`docs/accessibility/`) |
 
 ---
 

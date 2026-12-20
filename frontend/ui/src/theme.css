@@ -1,6 +1,7 @@
 /* Auction Arena design tokens: dark "auction night" (owner decision, 18 December 2026).
    Deep navy surfaces, warm gold for bids and actions; franchises show in their own colours.
-   The app imports Tailwind, then this file. Contrast: text on night-900 is at least 7:1. */
+   The app imports Tailwind, then this file. Contrast: text on night-900 is at least 7:1; faint
+   text is at least 4.5:1 on every surface up to night-700 (WCAG 2.2 AA, P7-03). */
 @theme {
   --color-night-950: #060a18;
   --color-night-900: #0a1126;
@@ -10,7 +11,7 @@
   --color-night-500: #3a4a8a;
   --color-ink: #eef1fa;
   --color-ink-muted: #a9b3d1;
-  --color-ink-faint: #7581a8;
+  --color-ink-faint: #8490b6;
   --color-gold-300: #ffd982;
   --color-gold-400: #f5c451;
   --color-gold-500: #e8ae2c;
@@ -37,6 +38,11 @@
         transparent 70%
       ),
       var(--color-night-950);
+  }
+  /* Reflow at 320 px (WCAG 1.4.10, P7-03): a fieldset is as wide as its widest content by
+     default, which pushed forms off small screens. */
+  fieldset {
+    min-inline-size: 0;
   }
   :focus-visible {
     outline: 3px solid var(--color-gold-400);

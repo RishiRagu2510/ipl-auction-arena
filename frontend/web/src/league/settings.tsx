@@ -127,7 +127,10 @@ export function SettingsCard({
     return (
       <Card>
         <h2 className="mb-2 text-lg font-bold">League settings</h2>
-        <ul className="grid gap-1 text-sm text-ink-muted sm:grid-cols-2" data-testid="settings">
+        <ul
+          className="grid grid-cols-1 gap-1 text-sm text-ink-muted sm:grid-cols-2"
+          data-testid="settings"
+        >
           <li>
             Mega auction every {settings.megaEvery} seasons ({coming})
           </li>
@@ -161,7 +164,11 @@ export function SettingsCard({
       <p className="mb-4 text-sm text-ink-muted">
         Changes apply from the next season; season {seasonNo} keeps its rules. Coming up: {coming}.
       </p>
-      <form onSubmit={save} className="grid gap-4 sm:grid-cols-2" data-testid="settings-form">
+      <form
+        onSubmit={save}
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        data-testid="settings-form"
+      >
         <TextField
           label="Mega auction every (seasons)"
           inputMode="numeric"

@@ -1,7 +1,7 @@
 // The season's points tables, playoff bracket, champion and the Orange and Purple Cap races
 // (P4-04; docs/adr/0044). Shown in the room during and after the matches, and in Season history.
 import type { SeasonTable } from '@arena/contracts';
-import { Card } from '@arena/ui';
+import { Card, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../client';
 import { useFranchises } from '../queries';
@@ -26,7 +26,7 @@ export function TableCard({ seasonId }: { seasonId: string }) {
             ) : null}
           </p>
         ) : null}
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {(['A', 'B'] as const).map((t) => (
             <Standings key={t} label={`Table ${t}`} rows={v.tables?.[t] ?? []} name={name} />
           ))}
@@ -53,40 +53,42 @@ function Standings({
   name: (id: number) => string;
 }) {
   return (
-    <table className="w-full text-left" aria-label={label}>
-      <caption className="mb-1 text-left font-semibold">{label}</caption>
-      <thead className="text-xs text-ink-faint">
-        <tr>
-          <th className="pr-2">#</th>
-          <th>Team</th>
-          <th className="px-1 text-right">P</th>
-          <th className="px-1 text-right">W</th>
-          <th className="px-1 text-right">L</th>
-          <th className="px-1 text-right">NR</th>
-          <th className="px-1 text-right">Pts</th>
-          <th className="pl-1 text-right">NRR</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.franchiseId} className={r.qualified ? 'font-semibold' : ''}>
-            <td className="pr-2 text-ink-faint">{r.position}</td>
-            <td>
-              {name(r.franchiseId)}
-              {r.qualified ? <span className="ml-1 text-xs text-good">Q</span> : null}
-            </td>
-            <td className="px-1 text-right">{r.played}</td>
-            <td className="px-1 text-right">{r.won}</td>
-            <td className="px-1 text-right">{r.lost}</td>
-            <td className="px-1 text-right">{r.noResult}</td>
-            <td className="px-1 text-right">{r.points}</td>
-            <td className="pl-1 text-right font-mono">
-              {r.nrr.startsWith('-') || r.nrr === '0.000' ? r.nrr : `+${r.nrr}`}
-            </td>
+    <ScrollX label={label}>
+      <table className="w-full text-left" aria-label={label}>
+        <caption className="mb-1 text-left font-semibold">{label}</caption>
+        <thead className="text-xs text-ink-faint">
+          <tr>
+            <th className="pr-2">#</th>
+            <th>Team</th>
+            <th className="px-1 text-right">P</th>
+            <th className="px-1 text-right">W</th>
+            <th className="px-1 text-right">L</th>
+            <th className="px-1 text-right">NR</th>
+            <th className="px-1 text-right">Pts</th>
+            <th className="pl-1 text-right">NRR</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.franchiseId} className={r.qualified ? 'font-semibold' : ''}>
+              <td className="pr-2 text-ink-faint">{r.position}</td>
+              <td>
+                {name(r.franchiseId)}
+                {r.qualified ? <span className="ml-1 text-xs text-good">Q</span> : null}
+              </td>
+              <td className="px-1 text-right">{r.played}</td>
+              <td className="px-1 text-right">{r.won}</td>
+              <td className="px-1 text-right">{r.lost}</td>
+              <td className="px-1 text-right">{r.noResult}</td>
+              <td className="px-1 text-right">{r.points}</td>
+              <td className="pl-1 text-right font-mono">
+                {r.nrr.startsWith('-') || r.nrr === '0.000' ? r.nrr : `+${r.nrr}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollX>
   );
 }
 
@@ -117,7 +119,7 @@ function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
   const sr = (runs: number, balls: number) => (balls ? ((100 * runs) / balls).toFixed(1) : '–');
   const econ = (runs: number, balls: number) => (balls ? ((6 * runs) / balls).toFixed(2) : '–');
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div data-testid="orange-cap">
         <h3 className="mb-1 font-semibold">Orange Cap (runs)</h3>
         {v.orangeCap.length ? (

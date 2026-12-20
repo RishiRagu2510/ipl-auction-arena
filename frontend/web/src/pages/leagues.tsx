@@ -24,7 +24,7 @@ export function LeaguesPage() {
         {leagues.isPending ? (
           <Loading />
         ) : leagues.data?.leagues.length ? (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {leagues.data.leagues.map((l) => {
               const t = team(l.franchiseId);
               return (
@@ -72,7 +72,7 @@ export function LeaguesPage() {
           </p>
         )}
       </section>
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <CreateLeague />
         <JoinLeague />
       </div>
