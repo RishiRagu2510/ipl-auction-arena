@@ -15,7 +15,8 @@ export function summary(values: number[]) {
     p50: percentile(values, 50),
     p95: percentile(values, 95),
     p99: percentile(values, 99),
-    max: values.length ? Math.max(...values) : null,
+    // A loop, not Math.max(...values): a Stage 2 run has more values than the call stack allows.
+    max: values.length ? values.reduce((m, v) => (v > m ? v : m), Number.NEGATIVE_INFINITY) : null,
   };
 }
 

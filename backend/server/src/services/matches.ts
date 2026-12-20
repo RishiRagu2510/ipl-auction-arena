@@ -135,6 +135,7 @@ type Event =
       payload: { seasonNo: number; phase: 'PLAYOFFS' | 'COMPLETE' | 'ARCHIVED' };
     }
   | { type: 'matches.played'; payload: { seasonNo: number; matchday: number } }
+  | { type: 'matches.progress'; payload: { submitted: number; ready: number } }
   | {
       type: 'live.window';
       payload: {
@@ -250,13 +251,45 @@ const stepEvent = (
   },
 });
 
-async function publish(d: MatchesDeps, leagueId: string, events: Event[]) {
-  for (const e of events)
-    if (e.type === 'matches.step') await d.events.publish(leagueId, e.type, e.payload);
-    else if (e.type === 'season.phase') await d.events.publish(leagueId, e.type, e.payload);
-    else if (e.type === 'live.window') await d.events.publish(leagueId, e.type, e.payload);
-    else await d.events.publish(leagueId, e.type, e.payload);
+async function publishOne(d: Pick<MatchesDeps, 'events'>, leagueId: string, e: Event) {
+  if (e.type === 'matches.step') await d.events.publish(leagueId, e.type, e.payload);
+  else if (e.type === 'season.phase') await d.events.publish(leagueId, e.type, e.payload);
+  else if (e.type === 'live.window') await d.events.publish(leagueId, e.type, e.payload);
+  else if (e.type === 'matches.progress') await d.events.publish(leagueId, e.type, e.payload);
+  else await d.events.publish(leagueId, e.type, e.payload);
 }
+
+/**
+ * Tells the room about a change that is already committed (ROADMAP P7-01 drill; docs/adr/0055).
+ * Valkey refuses commands at once while it is down (no offline queue: a bid must fail fast), so
+ * each event is tried again for about 6 seconds, long enough for a restart. After that the rest is
+ * given up with a log line rather than failing the request whose change was saved: members catch
+ * up when they next refresh or reconnect. An event that failed was never given a seq, so nobody
+ * sees a gap, and none is sent twice.
+ */
+export async function announce(
+  d: Pick<MatchesDeps, 'events'>,
+  leagueId: string,
+  events: Event[],
+  baseDelayMs = 200,
+): Promise<void> {
+  for (const [i, e] of events.entries())
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await publishOne(d, leagueId, e);
+        break;
+      } catch (err) {
+        if (attempt >= 5) {
+          console.warn(
+            `[matches] not told the room (${events.length - i} events): ${(err as Error).message}`,
+          );
+          return;
+        }
+        await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** attempt));
+      }
+    }
+}
+const publish = announce;
 
 /** Queues the end of the current step (the sweep catches a lost job). */
 async function scheduleStep(d: MatchesDeps, tx: Db, seasonId: string, stage: Stage) {
@@ -406,7 +439,7 @@ export async function submitLineup(
     });
     return { leagueId: s.info.leagueId, counts: await counts(tx, s) };
   });
-  await d.events.publish(out.leagueId, 'matches.progress', out.counts);
+  await announce(d, out.leagueId, [{ type: 'matches.progress', payload: out.counts }]);
   await advance(d, seasonId);
   return lineup;
 }
@@ -429,7 +462,7 @@ export async function pressReady(
     await markReady(tx, s.tournamentId, s.stage.matchday, franchise, mode);
     return { leagueId: s.info.leagueId, counts: await counts(tx, s) };
   });
-  await d.events.publish(out.leagueId, 'matches.progress', out.counts);
+  await announce(d, out.leagueId, [{ type: 'matches.progress', payload: out.counts }]);
   await advance(d, seasonId);
 }
 
@@ -1012,10 +1045,9 @@ export async function archiveCompleteSeason(d: MatchesDeps, seasonId: string): P
     return info;
   });
   if (!done) return false;
-  await d.events.publish(done.leagueId, 'season.phase', {
-    seasonNo: done.seasonNo,
-    phase: 'ARCHIVED',
-  });
+  await announce(d, done.leagueId, [
+    { type: 'season.phase', payload: { seasonNo: done.seasonNo, phase: 'ARCHIVED' } },
+  ]);
   // The ball-by-ball goes to the season's archive file (the sweep tries again if this fails).
   if (d.store) await archiveSeasonFile(d.db, d.store, seasonId);
   return true;

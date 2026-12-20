@@ -1,11 +1,16 @@
 // pnpm load <scenario> [--leagues N] [--seconds S] [--pairs P]
-// Scenarios: bidders, double-bid, failover, storm, all. Needs DATABASE_URL and VALKEY_URL of a
+// Scenarios: bidders, double-bid, failover, storm, all (P1-15); matchdays, scale, valkey-restart,
+// valkey-crash, postgres-restart, matchday-failover (P7-01; docs/adr/0055). The Valkey drills start
+// a Valkey of their own: --valkey-bin /path/to/valkey-server. postgres-restart runs PG_RESTART_CMD. Needs DATABASE_URL and VALKEY_URL of a
 // TEST database and Valkey (never the real one): it creates throwaway example.test accounts.
 // Starts the server roles itself, prints a report and exits 1 when a check fails (P1-15).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { bidders } from './scenarios/bidders';
 import { doubleBid } from './scenarios/double-bid';
+import { type Drill, drill } from './scenarios/drills';
 import { failover } from './scenarios/failover';
+import { matchdays } from './scenarios/matchdays';
+import { scale } from './scenarios/scale';
 import { storm } from './scenarios/storm';
 import { prepareDatabase, startStack } from './stack';
 
@@ -14,6 +19,13 @@ const flag = (name: string, fallback: number) => {
   const i = rest.indexOf(`--${name}`);
   return i >= 0 ? Number(rest[i + 1]) : fallback;
 };
+const text = (name: string) => {
+  const i = rest.indexOf(`--${name}`);
+  return i >= 0 ? rest[i + 1] : undefined;
+};
+const DRILLS: Drill[] = ['valkey-restart', 'valkey-crash', 'postgres-restart', 'matchday-failover'];
+/** Short matchday steps (as in the browser tests), so a whole season fits in a few minutes. */
+const MATCH_ENV = { DEV_LINEUP_MS: '15000', DEV_READY_MS: '10000', DEV_CALL_MS: '1000' };
 const databaseUrl = process.env.DATABASE_URL ?? '';
 const valkeyUrl = process.env.VALKEY_URL ?? 'redis://127.0.0.1:56379';
 if (!databaseUrl) throw new Error('Set DATABASE_URL to a test database (never the real one).');
@@ -26,13 +38,19 @@ let failed = false;
 for (const name of plan) {
   const run = `${name.replace(/\W/g, '')}${Date.now().toString(36)}`;
   const codes = new URL(`codes-${run}.log`, out).pathname;
+  const isDrill = (DRILLS as string[]).includes(name);
+  const valkeyBin = text('valkey-bin');
   const stack = await startStack({
     databaseUrl,
     valkeyUrl,
     wsCount: 2,
-    workerCount: name === 'failover' ? 2 : 1,
+    workerCount: name === 'failover' || name === 'matchday-failover' ? 2 : 1,
     basePort: 4100,
     codes,
+    ...(name === 'matchdays' || isDrill ? { extraEnv: MATCH_ENV } : {}),
+    ...(name.startsWith('valkey-') && valkeyBin
+      ? { ownValkey: { bin: valkeyBin, port: 56390 } }
+      : {}),
   });
   console.log(
     `[load] ${name}: server started (${stack.ws.length} ws, ${stack.workers.length} workers)`,
@@ -55,7 +73,22 @@ for (const name of plan) {
             ? await storm(stack, { leagues: flag('leagues', 100), run })
             : name === 'failover'
               ? await failover(stack, { leagues: flag('leagues', 30), run })
-              : null;
+              : name === 'matchdays'
+                ? await matchdays(stack, { leagues: flag('leagues', 100), run })
+                : name === 'scale'
+                  ? await scale(stack, {
+                      steps: (text('steps') ?? '100,200,350,500').split(',').map(Number),
+                      seconds: flag('seconds', 60),
+                      run,
+                    })
+                  : isDrill
+                    ? await drill(stack, {
+                        kind: name as Drill,
+                        auctionLeagues: flag('leagues', 30),
+                        matchLeagues: flag('match-leagues', 30),
+                        run,
+                      })
+                    : null;
     if (!result) throw new Error(`unknown scenario ${name}`);
     const ok = Object.values(result.checks).every(Boolean);
     failed ||= !ok;

@@ -61,6 +61,11 @@ export async function openDb(url: string): Promise<Db> {
   }
   if (url.startsWith('postgres://') || url.startsWith('postgresql://')) {
     const pool = new pg.Pool({ connectionString: url });
+    // A PostgreSQL restart or failover ends pooled connections. The pool reports an idle one as an
+    // 'error' event: unheard, Node would stop the whole process (found by the P7-01 drill). The
+    // pool drops that connection and opens a new one on the next query. Only the message is
+    // logged: the error object holds the connection settings, password included.
+    pool.on('error', (e) => console.error(`[db] a pooled connection was lost: ${e.message}`));
     const fromClient = (
       c: pg.PoolClient | pg.Pool,
     ): Omit<Db, 'transaction' | 'close' | 'kyselyDialect'> => ({
@@ -73,6 +78,13 @@ export async function openDb(url: string): Promise<Db> {
       ...fromClient(pool),
       transaction: async (fn) => {
         const c = await pool.connect();
+        // A checked-out connection reports its loss on itself: keep it, so the original error is
+        // the one thrown and the broken connection is not given back to the pool.
+        let lost: Error | null = null;
+        const onError = (e: Error) => {
+          lost = e;
+        };
+        c.on('error', onError);
         try {
           await c.query('BEGIN');
           const out = await fn({
@@ -86,10 +98,11 @@ export async function openDb(url: string): Promise<Db> {
           await c.query('COMMIT');
           return out;
         } catch (e) {
-          await c.query('ROLLBACK');
-          throw e;
+          if (!lost) await c.query('ROLLBACK').catch(() => {});
+          throw lost ?? e;
         } finally {
-          c.release();
+          c.off('error', onError);
+          c.release(lost ?? undefined);
         }
       },
       close: () => pool.end(),

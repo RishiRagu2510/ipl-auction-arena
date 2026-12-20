@@ -123,9 +123,13 @@ export class RoomClient {
     this.ws?.close();
   }
 
+  /** Commands while the connection is (re)opening are not sent, as a real app's button would be off. */
+  notSent = 0;
   send(type: string, payload: object): string {
     const commandId = randomUUID();
-    this.ws?.send(JSON.stringify({ v: PROTOCOL_VERSION, commandId, type, payload }));
+    if (this.ws?.readyState === WebSocket.OPEN)
+      this.ws.send(JSON.stringify({ v: PROTOCOL_VERSION, commandId, type, payload }));
+    else this.notSent++;
     return commandId;
   }
 
@@ -136,8 +140,9 @@ export class RoomClient {
 
   /** A bid on a price this client may not have seen itself (the double-bid scenario). */
   bidAt(lotId: string, amount: number, seenSeq: number): string {
+    const open = this.ws?.readyState === WebSocket.OPEN;
     const id = this.send('bid', { lotId, amount, seenSeq });
-    this.pending.set(id, { at: Date.now(), amount, lotId });
+    if (open) this.pending.set(id, { at: Date.now(), amount, lotId });
     return id;
   }
 

@@ -31,22 +31,48 @@ export function httpClient(base: string) {
   };
 }
 
-async function codeFor(codes: string, email: string): Promise<string> {
-  const pattern = new RegExp(`sign-in code for ${email.replace(/\./g, '\\.')}: (\\d{6})`, 'g');
-  for (let i = 0; i < 200; i++) {
-    let text = '';
-    try {
-      text = readFileSync(codes, 'utf8');
-    } catch {}
-    const m = [...text.matchAll(pattern)].at(-1);
-    if (m) return m[1] as string;
+/**
+ * The latest code for each address, read from the development email log. Only the part written
+ * since the last read is parsed, so thousands of sign-ups (P7-01) stay quick.
+ */
+const logs = new Map<string, { offset: number; codes: Map<string, string> }>();
+function readCodes(file: string) {
+  let log = logs.get(file);
+  if (!log) {
+    log = { offset: 0, codes: new Map() };
+    logs.set(file, log);
+  }
+  let buf: Buffer;
+  try {
+    buf = readFileSync(file);
+  } catch {
+    return log.codes;
+  }
+  const text = buf.subarray(log.offset).toString('utf8');
+  const end = text.lastIndexOf('\n') + 1;
+  for (const m of text.slice(0, end).matchAll(/sign-in code for (\S+): (\d{6})/g))
+    log.codes.set(m[1] as string, m[2] as string);
+  log.offset += Buffer.byteLength(text.slice(0, end));
+  return log.codes;
+}
+
+async function codeFor(codes: string, email: string, before?: string): Promise<string> {
+  for (let i = 0; i < 400; i++) {
+    const c = readCodes(codes).get(email);
+    if (c && c !== before) return c;
     await new Promise((r) => setTimeout(r, 25));
   }
   throw new Error(`no sign-in code for ${email}`);
 }
 
-async function signUp(base: string, codes: string, email: string, name: string): Promise<Account> {
+export async function signUp(
+  base: string,
+  codes: string,
+  email: string,
+  name: string,
+): Promise<Account> {
   const call = httpClient(base);
+  const before = readCodes(codes).get(email);
   const sent = await call('POST', '/api/auth/email-otp/send-verification-otp', undefined, {
     email,
     type: 'sign-in',
@@ -54,7 +80,7 @@ async function signUp(base: string, codes: string, email: string, name: string):
   if (sent.status !== 200) throw new Error(`sending a code failed for ${email}: ${sent.status}`);
   const r = await call('POST', '/api/auth/sign-in/email-otp', undefined, {
     email,
-    otp: await codeFor(codes, email),
+    otp: await codeFor(codes, email, before),
   });
   if (r.status !== 200) throw new Error(`sign-in failed for ${email}: ${r.status}`);
   const cookie = (

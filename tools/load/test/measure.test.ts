@@ -56,3 +56,10 @@ describe('decideBid: only legal amounts, within a private limit', () => {
     expect(decideBid(lot, { ...me, purse: 555, squad: 1 }, 500)).toBe(75);
   });
 });
+
+describe('summary of a Stage 2 run', () => {
+  it('handles a million values (Math.max(...values) overflowed the stack at about 150,000)', () => {
+    const values = Array.from({ length: 1_000_000 }, (_, i) => i % 997);
+    expect(summary(values)).toMatchObject({ count: 1_000_000, max: 996 });
+  });
+});
