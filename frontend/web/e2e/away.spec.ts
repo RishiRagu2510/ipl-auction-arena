@@ -1,9 +1,11 @@
 // An owner who leaves the room mid-auction (owner question, 20 December 2026): the auction keeps
 // running on the server's clock, the franchise simply does not bid while away, and on return the
-// room catches up and bidding works again; leaving by another page or by closing the tab.
+// room catches up and bidding works again; leaving by another page or by closing the tab. Nothing
+// pauses an auction but the creator's Pause button: it keeps going when the creator leaves, and
+// when nobody is in the room at all.
 // Throwaway example.test account.
-import { expect, test } from '@playwright/test';
-import { codes, createLeague, signUp } from '../test/e2e-steps';
+import { expect, type Page, test } from '@playwright/test';
+import { codes, createLeague, joinLeague, signUp } from '../test/e2e-steps';
 
 test('leave the room mid-auction, come back, and bid', async ({ page }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
@@ -48,4 +50,50 @@ test('leave the room mid-auction, come back, and bid', async ({ page }, info) =>
       { timeout: 60_000, intervals: [500] },
     )
     .toContain('PBKS bids');
+});
+
+/** Lots closed so far (sold or unsold), from the players list. */
+const lotsDone = async (p: Page, leagueId: string) =>
+  p.evaluate(async (id) => {
+    const r = await (await fetch(`/api/leagues/${id}/auction/players`)).json();
+    return r.players.filter((x: { status: string }) => x.status === 'SOLD' || x.status === 'UNSOLD')
+      .length;
+  }, leagueId);
+test('the auction keeps going when the creator leaves, and when everyone leaves', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(!codes, 'needs DEV_EMAIL_LOG');
+  test.skip(info.project.name !== 'chrome', 'one browser is enough');
+  test.setTimeout(150_000);
+  const run = Date.now().toString(36);
+  await signUp(page, `c.${run}@example.test`, 'Creator');
+  const code = await createLeague(page, `Leave ${run}`, 'leave password', 'Punjab Kings');
+  const league = page.url();
+  const leagueId = new URL(league).pathname.split('/')[2] as string;
+  const friend = await (await browser.newContext(baseURL ? { baseURL } : {})).newPage();
+  await signUp(friend, `f.${run}@example.test`, 'Friend');
+  await joinLeague(friend, code, 'leave password', 'Chennai Super Kings');
+  await page.goto(`${league}/room`);
+  await friend.goto(`${league}/room`);
+  await expect(page.getByTestId('room-status')).toHaveText('Live');
+  await expect(friend.getByTestId('room-status')).toHaveText('Live');
+  await page.getByRole('button', { name: 'Start the auction' }).click();
+  await expect(friend.getByTestId('lot-player')).toBeVisible({ timeout: 15_000 });
+
+  // 1. The creator closes the room; the friend keeps seeing the auction move.
+  const before = await lotsDone(friend, leagueId);
+  await page.close();
+  await friend.waitForTimeout(20_000);
+  const afterCreatorLeft = await lotsDone(friend, leagueId);
+  await expect(friend.getByTestId('room-status')).toHaveText('Live');
+  expect(afterCreatorLeft).toBeGreaterThan(before);
+
+  // 2. The friend leaves too: nobody in the room. The auction still moves.
+  await friend.goto('/home');
+  const t = await lotsDone(friend, leagueId);
+  await friend.waitForTimeout(20_000);
+  const later = await lotsDone(friend, leagueId);
+  expect(later).toBeGreaterThan(t);
 });
