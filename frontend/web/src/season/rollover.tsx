@@ -170,19 +170,32 @@ function RetentionStatus({
       ) : (
         <div className="text-sm" data-testid="retention-revealed">
           <p className="mb-2">The window has closed. Everyone's picks:</p>
-          <ul className="flex flex-col gap-2">
-            {(v.revealed ?? []).map((r) => (
-              <li key={r.franchiseId}>
-                <span className="font-semibold">{team(r.franchiseId)}</span>{' '}
-                <span className="text-ink-muted">
-                  kept {r.players.length}
-                  {r.players.length
-                    ? ` for ${formatLakh(r.players.reduce((s, p) => s + p.price, 0))}`
-                    : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                  <th className="py-1.5 pr-2">Team</th>
+                  <th className="px-2 py-1.5 text-right">Kept</th>
+                  <th className="py-1.5 pl-2 text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-night-700/50">
+                {(v.revealed ?? []).map((r) => (
+                  <tr key={r.franchiseId} className="hover:bg-night-900/40">
+                    <td className="py-1.5 pr-2 font-semibold text-ink">{team(r.franchiseId)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-ink-muted">
+                      {r.players.length}
+                    </td>
+                    <td className="py-1.5 pl-2 text-right font-semibold tabular-nums text-gold-300">
+                      {r.players.length
+                        ? formatLakh(r.players.reduce((s, p) => s + p.price, 0))
+                        : '–'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="mt-3 text-ink-muted">
             The auction offers every released player, earlier unsold players and new players.
           </p>
@@ -241,47 +254,90 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
           ? ' (capped: ₹18, 14, 11, 18, 14 Cr in the order you pick; uncapped ₹4 Cr)'
           : ' at the price you paid'}
       </legend>
-      <ul className="flex flex-col gap-1" data-testid="retention-squad">
-        {v.squad.map((p) => {
-          const on = picks.includes(p.playerId);
-          return (
-            <li
-              key={p.playerId}
-              className="flex items-center justify-between gap-2 rounded-lg bg-night-800 px-3 py-2"
-            >
-              <label className="flex flex-1 items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={on}
-                  onChange={() => change(toggle(picks, p.playerId))}
-                />
-                <span>
-                  {p.name}{' '}
-                  <span className="text-ink-faint">
-                    {p.role}
-                    {p.isOverseas ? ' · overseas' : ''}
-                    {p.isCapped ? ' · capped' : ' · uncapped'} · paid {formatLakh(p.lastPrice)}
-                  </span>
-                </span>
-              </label>
-              {on ? (
-                <span className="flex items-center gap-2">
-                  <span className="font-mono">{formatLakh(priceOf.get(p.playerId) ?? 0)}</span>
-                  {v.kind === 'MEGA' && picks.indexOf(p.playerId) > 0 ? (
-                    <Button
-                      variant="ghost"
-                      aria-label={`Pick ${p.name} earlier`}
-                      onClick={() => change(moveUp(picks, p.playerId))}
+      <div
+        className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
+        data-testid="retention-squad"
+      >
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+              <th className="py-1.5 pr-2">Player</th>
+              <th className="px-2 py-1.5">Role</th>
+              <th className="px-2 py-1.5 text-right">Paid</th>
+              <th className="py-1.5 pl-2 text-right">Keep</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-night-700/50">
+            {v.squad.map((p) => {
+              const on = picks.includes(p.playerId);
+              const roleCls =
+                p.role === 'BAT'
+                  ? 'bg-sky-500/15 text-sky-300 ring-sky-500/30'
+                  : p.role === 'WK'
+                    ? 'bg-purple-500/15 text-purple-300 ring-purple-500/30'
+                    : p.role === 'AR'
+                      ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'
+                      : p.role === 'PACE'
+                        ? 'bg-orange-500/15 text-orange-300 ring-orange-500/30'
+                        : 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30';
+              return (
+                <tr key={p.playerId} className={on ? 'bg-gold-400/10' : 'hover:bg-night-900/40'}>
+                  <td className="py-1.5 pr-2">
+                    <label className="flex cursor-pointer items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() => change(toggle(picks, p.playerId))}
+                      />
+                      <span className="font-medium text-ink">{p.name}</span>
+                      {p.isOverseas ? (
+                        <span className="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
+                          OS
+                        </span>
+                      ) : null}
+                      {!p.isCapped ? (
+                        <span className="shrink-0 rounded bg-night-700 px-1.5 py-0.5 text-[10px] text-ink-muted">
+                          Uncapped
+                        </span>
+                      ) : null}
+                    </label>
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <span
+                      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${roleCls}`}
                     >
-                      ↑
-                    </Button>
-                  ) : null}
-                </span>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                      {p.role}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1.5 text-right tabular-nums text-ink-muted">
+                    {formatLakh(p.lastPrice)}
+                  </td>
+                  <td className="py-1.5 pl-2 text-right">
+                    {on ? (
+                      <span className="inline-flex items-center justify-end gap-1.5">
+                        <span className="font-mono font-semibold text-gold-300">
+                          {formatLakh(priceOf.get(p.playerId) ?? 0)}
+                        </span>
+                        {v.kind === 'MEGA' && picks.indexOf(p.playerId) > 0 ? (
+                          <Button
+                            variant="ghost"
+                            aria-label={`Pick ${p.name} earlier`}
+                            onClick={() => change(moveUp(picks, p.playerId))}
+                          >
+                            ↑
+                          </Button>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="text-ink-faint">–</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <p data-testid="retention-summary" aria-live="polite">
         Keeping {picks.length} of {v.maxRetentions} for {formatLakh(sum.cost)} · purse left{' '}
         {formatLakh(Math.max(0, sum.purseLeft))}

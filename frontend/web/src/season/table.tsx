@@ -53,42 +53,47 @@ function Standings({
   name: (id: number) => string;
 }) {
   return (
-    <ScrollX label={label}>
-      <table className="w-full text-left" aria-label={label}>
-        <caption className="mb-1 text-left font-semibold">{label}</caption>
-        <thead className="text-xs text-ink-faint">
-          <tr>
-            <th className="pr-2">#</th>
-            <th>Team</th>
-            <th className="px-1 text-right">P</th>
-            <th className="px-1 text-right">W</th>
-            <th className="px-1 text-right">L</th>
-            <th className="px-1 text-right">NR</th>
-            <th className="px-1 text-right">Pts</th>
-            <th className="pl-1 text-right">NRR</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.franchiseId} className={r.qualified ? 'font-semibold' : ''}>
-              <td className="pr-2 text-ink-faint">{r.position}</td>
-              <td>
-                {name(r.franchiseId)}
-                {r.qualified ? <span className="ml-1 text-xs text-good">Q</span> : null}
-              </td>
-              <td className="px-1 text-right">{r.played}</td>
-              <td className="px-1 text-right">{r.won}</td>
-              <td className="px-1 text-right">{r.lost}</td>
-              <td className="px-1 text-right">{r.noResult}</td>
-              <td className="px-1 text-right">{r.points}</td>
-              <td className="pl-1 text-right font-mono">
-                {r.nrr.startsWith('-') || r.nrr === '0.000' ? r.nrr : `+${r.nrr}`}
-              </td>
+    <div className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
+      <ScrollX label={label}>
+        <table className="w-full text-left" aria-label={label}>
+          <caption className="mb-2 text-left text-sm font-bold text-ink">{label}</caption>
+          <thead className="border-b border-night-700 text-xs text-ink-faint">
+            <tr>
+              <th className="py-1.5 pr-2">#</th>
+              <th className="py-1.5">Team</th>
+              <th className="px-1 py-1.5 text-right">P</th>
+              <th className="px-1 py-1.5 text-right">W</th>
+              <th className="px-1 py-1.5 text-right">L</th>
+              <th className="px-1 py-1.5 text-right">NR</th>
+              <th className="px-1 py-1.5 text-right">Pts</th>
+              <th className="py-1.5 pl-1 text-right">NRR</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollX>
+          </thead>
+          <tbody className="divide-y divide-night-700/50">
+            {rows.map((r) => (
+              <tr
+                key={r.franchiseId}
+                className={`${r.qualified ? 'font-semibold' : ''} ${r.position <= 2 ? 'bg-good/5' : ''}`}
+              >
+                <td className="py-1.5 pr-2 text-ink-faint">{r.position}</td>
+                <td className="py-1.5">
+                  {name(r.franchiseId)}
+                  {r.qualified ? <span className="ml-1 text-xs text-good">Q</span> : null}
+                </td>
+                <td className="px-1 py-1.5 text-right tabular-nums">{r.played}</td>
+                <td className="px-1 py-1.5 text-right tabular-nums">{r.won}</td>
+                <td className="px-1 py-1.5 text-right tabular-nums">{r.lost}</td>
+                <td className="px-1 py-1.5 text-right tabular-nums">{r.noResult}</td>
+                <td className="px-1 py-1.5 text-right font-semibold tabular-nums">{r.points}</td>
+                <td className="py-1.5 pl-1 text-right font-mono tabular-nums">
+                  {r.nrr.startsWith('-') || r.nrr === '0.000' ? r.nrr : `+${r.nrr}`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollX>
+    </div>
   );
 }
 
@@ -120,12 +125,15 @@ function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
   const econ = (runs: number, balls: number) => (balls ? ((6 * runs) / balls).toFixed(2) : '–');
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div data-testid="orange-cap">
-        <h3 className="mb-1 font-semibold">Orange Cap (runs)</h3>
+      <div
+        className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
+        data-testid="orange-cap"
+      >
+        <h3 className="mb-2 text-sm font-bold text-ink">Orange Cap (runs)</h3>
         {v.orangeCap.length ? (
-          <ol className="flex flex-col gap-0.5">
+          <ol className="flex flex-col divide-y divide-night-700/50">
             {v.orangeCap.map((p) => (
-              <li key={p.playerId} className={p.holder ? 'font-semibold' : ''}>
+              <li key={p.playerId} className={`py-1.5 ${p.holder ? 'font-semibold' : ''}`}>
                 {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
                 {p.runs} runs off {p.balls} (SR {sr(p.runs, p.balls)})
                 {p.holder ? <span className="ml-1 text-xs text-gold-400">cap</span> : null}
@@ -152,12 +160,15 @@ function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
         line={(p) => `${(p.mvpTenths / 10).toFixed(1)} points`}
         empty="No points yet."
       />
-      <div data-testid="purple-cap">
-        <h3 className="mb-1 font-semibold">Purple Cap (wickets)</h3>
+      <div
+        className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
+        data-testid="purple-cap"
+      >
+        <h3 className="mb-2 text-sm font-bold text-ink">Purple Cap (wickets)</h3>
         {v.purpleCap.length ? (
-          <ol className="flex flex-col gap-0.5">
+          <ol className="flex flex-col divide-y divide-night-700/50">
             {v.purpleCap.map((p) => (
-              <li key={p.playerId} className={p.holder ? 'font-semibold' : ''}>
+              <li key={p.playerId} className={`py-1.5 ${p.holder ? 'font-semibold' : ''}`}>
                 {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
                 {p.wickets} wickets in {overs(p.ballsBowled)} overs (econ{' '}
                 {econ(p.runsConceded, p.ballsBowled)})
@@ -191,12 +202,12 @@ function Race({
   empty: string;
 }) {
   return (
-    <div data-testid={testId}>
-      <h3 className="mb-1 font-semibold">{title}</h3>
+    <div className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700" data-testid={testId}>
+      <h3 className="mb-2 text-sm font-bold text-ink">{title}</h3>
       {rows.length ? (
-        <ol className="flex flex-col gap-0.5">
+        <ol className="flex flex-col divide-y divide-night-700/50">
           {rows.map((p) => (
-            <li key={p.playerId} className={p.holder ? 'font-semibold' : ''}>
+            <li key={p.playerId} className={`py-1.5 ${p.holder ? 'font-semibold' : ''}`}>
               {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
               {line(p)}
             </li>

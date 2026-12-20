@@ -18,11 +18,13 @@ export function SquadBoards({
   squads,
   teams,
   myFranchise,
+  owners,
 }: {
   view: AuctionView;
   squads: SquadsResponse['franchises'];
   teams: Team[];
   myFranchise: number | null;
+  owners?: Map<number, string>;
 }) {
   const order = [...view.franchises].sort((a, b) =>
     a.franchiseId === myFranchise
@@ -66,11 +68,17 @@ export function SquadBoards({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 text-sm">
                         {isMe ? (
-                          <span className="font-semibold text-gold-300">You</span>
+                          <span className="font-semibold text-gold-300">
+                            {owners?.get(f.franchiseId)
+                              ? `${owners.get(f.franchiseId)} (You)`
+                              : 'You'}
+                          </span>
                         ) : f.isBot ? (
                           <span className="text-ink-faint">Bot</span>
                         ) : (
-                          <span className="text-ink">{t?.shortCode ?? 'Owner'}</span>
+                          <span className="text-ink">
+                            {owners?.get(f.franchiseId) ?? t?.shortCode ?? 'Owner'}
+                          </span>
                         )}
                         <span className="text-ink-faint">·</span>
                         <span className="text-xs text-ink-muted">

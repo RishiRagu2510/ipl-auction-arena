@@ -391,7 +391,7 @@ export function RoomPage() {
           }`}
         >
           <div className="order-1 flex flex-col gap-6 lg:order-none lg:col-start-1">
-            {view.phase === 'AUCTION' || view.lot || view.finished ? (
+            {view.phase === 'AUCTION' || view.lot ? (
               <LotPanel
                 view={view}
                 teams={teamList}
@@ -481,33 +481,37 @@ export function RoomPage() {
               }}
             />
           </div>
-          <div
-            className="order-2 grid grid-cols-4 gap-1 rounded-xl bg-night-900 p-1 ring-1 ring-night-700 lg:hidden"
-            role="tablist"
-            aria-label="Room sections"
-          >
-            {(
-              [
-                ['SQUADS', 'Squads'],
-                ['PLAYERS', 'Players'],
-                ['CHAT', 'Chat'],
-                ['FEED', 'Feed'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={mobileTab === id}
-                onClick={() => setMobileTab(id)}
-                className={`rounded-lg px-2 py-2 text-center text-xs font-semibold transition ${
-                  mobileTab === id ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {view.phase === 'AUCTION' || view.lot ? (
+            <div
+              className="order-2 grid grid-cols-4 gap-1 rounded-xl bg-night-900 p-1 ring-1 ring-night-700 lg:hidden"
+              role="tablist"
+              aria-label="Room sections"
+            >
+              {(
+                [
+                  ['SQUADS', 'Squads'],
+                  ['PLAYERS', 'Players'],
+                  ['CHAT', 'Chat'],
+                  ['FEED', 'Feed'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileTab === id}
+                  onClick={() => setMobileTab(id)}
+                  className={`rounded-lg px-2 py-2 text-center text-xs font-semibold transition ${
+                    mobileTab === id
+                      ? 'bg-gold-400 text-night-950'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="order-3 flex flex-col gap-6 lg:order-none lg:col-start-1">
             <div className={mobileTab === 'CHAT' ? 'block' : 'hidden lg:block'}>
               <ChatPanel
@@ -586,6 +590,13 @@ export function RoomPage() {
                   squads={squads.data?.franchises ?? []}
                   teams={teamList}
                   myFranchise={myFranchise}
+                  owners={
+                    new Map(
+                      (l?.franchises ?? [])
+                        .filter((f) => f.owner !== null)
+                        .map((f) => [f.franchiseId, f.owner?.displayName ?? '']),
+                    )
+                  }
                 />
               </div>
               <div className={mobileTab === 'PLAYERS' ? 'block' : 'hidden lg:block'}>

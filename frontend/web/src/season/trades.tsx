@@ -132,9 +132,27 @@ export function TradesCard({
               {forMe.map((t) => (
                 <li
                   key={t.tradeId}
-                  className="rounded-xl bg-night-800 p-3 text-sm ring-1 ring-night-600"
+                  className="rounded-xl bg-gold-400/5 p-3.5 text-sm ring-1 ring-gold-400/40"
                 >
-                  <p className="mb-2">{describe(t, false)}</p>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink">
+                      Offer from <span className="text-gold-300">{team(t.from)}</span>
+                    </span>
+                  </div>
+                  <div className="mb-3 grid grid-cols-1 gap-2 rounded-lg bg-night-900/70 p-2.5 ring-1 ring-night-700 sm:grid-cols-2">
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-good">
+                        You receive
+                      </span>
+                      <span className="font-medium text-ink">{names(t.give)}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
+                        You send
+                      </span>
+                      <span className="font-medium text-ink-muted">{names(t.take)}</span>
+                    </div>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       disabled={busy || !live}
@@ -251,15 +269,48 @@ function OfferForm({
   ) => (
     <fieldset className="min-w-0" data-testid={testId}>
       <legend className="mb-2 font-semibold">{legend}</legend>
-      <div className="flex flex-col gap-2">
-        {(squad?.players ?? []).map((p) => (
-          <Checkbox
-            key={p.playerId}
-            checked={chosen.includes(p.playerId)}
-            onChange={() => flip(chosen, set, p.playerId)}
-            label={`${p.name} · ${ROLE_WORDS[p.role]}${p.isOverseas ? ' · Overseas' : ''} · ${formatLakh(p.price)}`}
-          />
-        ))}
+      <div className="max-h-80 divide-y divide-night-700/50 overflow-y-auto rounded-xl bg-night-900/60 p-2 ring-1 ring-night-700">
+        {(squad?.players ?? []).map((p) => {
+          const checked = chosen.includes(p.playerId);
+          const roleCls =
+            p.role === 'BAT'
+              ? 'bg-sky-500/15 text-sky-300 ring-sky-500/30'
+              : p.role === 'WK'
+                ? 'bg-purple-500/15 text-purple-300 ring-purple-500/30'
+                : p.role === 'AR'
+                  ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'
+                  : p.role === 'PACE'
+                    ? 'bg-orange-500/15 text-orange-300 ring-orange-500/30'
+                    : 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30';
+          return (
+            <div
+              key={p.playerId}
+              className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1.5 ${checked ? 'bg-gold-400/10' : 'hover:bg-night-800/50'}`}
+            >
+              <Checkbox
+                checked={checked}
+                onChange={() => flip(chosen, set, p.playerId)}
+                label={p.name}
+              />
+              {/* Wraps under the name on a narrow phone (WCAG 1.4.10 reflow). */}
+              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${roleCls}`}
+                >
+                  {ROLE_WORDS[p.role]}
+                </span>
+                {p.isOverseas ? (
+                  <span className="rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
+                    OS
+                  </span>
+                ) : null}
+                <span className="w-14 text-right text-xs font-semibold tabular-nums text-gold-300">
+                  {formatLakh(p.price)}
+                </span>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </fieldset>
   );

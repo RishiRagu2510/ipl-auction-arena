@@ -331,31 +331,68 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
           );
         })}
       </ol>
-      <ul className="flex flex-col gap-1" aria-label="Squad">
-        {me.squad.map((p) => (
-          <li key={p.playerId} className="flex items-center justify-between gap-2 px-1">
-            <span>
-              {p.name}{' '}
-              <span className="text-xs text-ink-faint">
-                {ROLE_WORDS[p.role] ?? p.role}
-                {p.isOverseas ? ' · overseas' : ''}
-              </span>
-            </span>
-            <select
-              aria-label={`${p.name}: place`}
-              className="rounded bg-night-800 px-2 py-1 text-xs"
-              value={where(p.playerId)}
-              onChange={(e) =>
-                change(place(draft, p.playerId, e.target.value as 'XI' | 'SUB' | 'OUT'))
-              }
-            >
-              <option value="OUT">Not picked</option>
-              <option value="XI">XI</option>
-              <option value="SUB">Substitute</option>
-            </select>
-          </li>
-        ))}
-      </ul>
+      <div className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
+        <table className="w-full text-left text-sm" aria-label="Squad">
+          <thead>
+            <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+              <th className="py-1.5 pr-2">Player</th>
+              <th className="px-2 py-1.5">Role</th>
+              <th className="py-1.5 pl-2 text-right">Place</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-night-700/50">
+            {me.squad.map((p) => {
+              const roleCls =
+                p.role === 'BAT'
+                  ? 'bg-sky-500/15 text-sky-300 ring-sky-500/30'
+                  : p.role === 'WK'
+                    ? 'bg-purple-500/15 text-purple-300 ring-purple-500/30'
+                    : p.role === 'AR'
+                      ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'
+                      : p.role === 'PACE'
+                        ? 'bg-orange-500/15 text-orange-300 ring-orange-500/30'
+                        : 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30';
+              return (
+                <tr key={p.playerId} className="hover:bg-night-900/40">
+                  <td className="py-1.5 pr-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-ink">{p.name}</span>
+                      {p.isOverseas ? (
+                        <span className="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
+                          OS
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <span
+                      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${roleCls}`}
+                    >
+                      {ROLE_WORDS[p.role] ?? p.role}
+                    </span>
+                  </td>
+                  <td className="py-1.5 pl-2 text-right">
+                    <select
+                      aria-label={`${p.name}: place`}
+                      className="rounded-lg bg-night-900 px-2.5 py-1 text-xs font-medium ring-1 ring-night-700"
+                      value={where(p.playerId)}
+                      onChange={(e) =>
+                        change(place(draft, p.playerId, e.target.value as 'XI' | 'SUB' | 'OUT'))
+                      }
+                    >
+                      <option value="OUT">Not picked</option>
+                      {where(p.playerId) === 'XI' || draft.xi.length < 11 ? (
+                        <option value="XI">XI</option>
+                      ) : null}
+                      <option value="SUB">Substitute</option>
+                    </select>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <p className="text-xs text-ink-muted">
         XI {draft.xi.length}/11 · substitutes {draft.subs.length}/5 · overseas in the XI{' '}
         {draft.xi.filter((id) => byId.get(id)?.isOverseas).length}/4
