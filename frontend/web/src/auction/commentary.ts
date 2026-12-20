@@ -60,7 +60,7 @@ export class Commentator {
         const lead = pick(e.payload.lotId, ['Next up', 'On the block now', 'Here comes']);
         return {
           text: `${intro}${lead}: ${who}, base price ${formatLakh(p.basePrice)}.`,
-          speech: `${intro}${lead}, ${who}. Base price ${spokenLakh(p.basePrice)}.`,
+          speech: `${intro}Next, ${p.name}. Base ${spokenLakh(p.basePrice)}.`,
           kind: 'player',
         };
       }
@@ -71,7 +71,7 @@ export class Commentator {
         const t = this.team(e.payload.franchiseId);
         return {
           text: `${t} open the bidding at ${formatLakh(e.payload.amount)}.`,
-          speech: `${t} open the bidding at ${spokenLakh(e.payload.amount)}.`,
+          speech: `${t} open at ${spokenLakh(e.payload.amount)}.`,
           kind: 'bid',
         };
       }
@@ -83,7 +83,7 @@ export class Commentator {
           return once
             ? {
                 text: `No bids yet for ${lot.player.name}…`,
-                speech: `No bids yet for ${lot.player.name}.`,
+                speech: 'No bids yet.',
                 kind: 'going',
               }
             : null;
@@ -91,10 +91,10 @@ export class Commentator {
         return once
           ? {
               text: `Going once, at ${formatLakh(lot.current.amount)}, to ${t}…`,
-              speech: `Going once, at ${spokenLakh(lot.current.amount)}, to ${t}.`,
+              speech: `Going once, ${spokenLakh(lot.current.amount)}, ${t}.`,
               kind: 'going',
             }
-          : { text: 'Going twice…', speech: 'Going twice.', kind: 'going' };
+          : { text: 'Going twice…', speech: 'Going twice!', kind: 'going' };
       }
       case 'lot.sold': {
         const lot = before?.lot;
@@ -104,20 +104,20 @@ export class Commentator {
         if (e.payload.source === 'RTM')
           return {
             text: `Right to match! ${name} goes to ${t} for ${formatLakh(e.payload.price)}.`,
-            speech: `Right to match! ${name} goes to ${t} for ${spokenLakh(e.payload.price)}.`,
+            speech: `Right to match! ${name}, ${t}, ${spokenLakh(e.payload.price)}.`,
             kind: 'result',
           };
         const flourish = e.payload.price >= base * 4 ? ' What a buy!' : '';
         return {
           text: `Sold! ${name} to ${t} for ${formatLakh(e.payload.price)}.${flourish}`,
-          speech: `Sold! ${name} to ${t} for ${spokenLakh(e.payload.price)}.${flourish}`,
+          speech: `Sold! ${name}, ${t}, ${spokenLakh(e.payload.price)}.${flourish}`,
           kind: 'result',
         };
       }
       case 'lot.unsold': {
         const lot = before?.lot;
         const name = lot?.lotId === e.payload.lotId ? lot.player.name : 'The player';
-        return { text: `${name} goes unsold.`, speech: `${name} goes unsold.`, kind: 'result' };
+        return { text: `${name} goes unsold.`, speech: `${name}, unsold.`, kind: 'result' };
       }
       case 'auction.accelerated': {
         const line = `The accelerated round! ${e.payload.lots} unsold players come back.`;
@@ -183,6 +183,18 @@ const STALE: Record<Line['kind'], Line['kind'][]> = {
 };
 /** At most this many lines wait; beyond it the oldest waiting line is dropped. */
 const MAX_WAITING = 2;
+/**
+ * How long a line may wait and still be worth saying (owner: the voice must not come after the
+ * moment). A going call is out of date within a second; a sale or a new player keeps a little
+ * longer. A line older than this is skipped, never said late.
+ */
+const FRESH_MS: Record<Line['kind'], number> = {
+  going: 1000,
+  bid: 1500,
+  player: 2500,
+  result: 3000,
+  round: 5000,
+};
 
 interface Synth {
   speak(u: SpeechSynthesisUtterance): void;
@@ -196,7 +208,7 @@ interface Synth {
  * (a "going once" after the sale) are dropped, so the voice never falls behind the auction.
  */
 export class Speaker {
-  private waiting: Line[] = [];
+  private waiting: { line: Line; at: number }[] = [];
   private speaking = false;
   private guard: ReturnType<typeof setTimeout> | null = null;
 
@@ -204,19 +216,20 @@ export class Speaker {
     private readonly synth: () => Synth | null,
     private readonly makeUtterance: (text: string) => SpeechSynthesisUtterance = (t) =>
       new SpeechSynthesisUtterance(t),
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   say(line: Line): void {
     const stale = STALE[line.kind];
-    this.waiting = this.waiting.filter((w) => !stale.includes(w.kind));
-    this.waiting.push(line);
+    this.waiting = this.waiting.filter((w) => !stale.includes(w.line.kind));
+    this.waiting.push({ line, at: this.now() });
     while (this.waiting.length > MAX_WAITING) this.waiting.shift();
     if (!this.speaking) this.next();
   }
 
   /** Lines still waiting (tests). */
   get queue(): readonly Line[] {
-    return this.waiting;
+    return this.waiting.map((w) => w.line);
   }
 
   stop(): void {
@@ -231,7 +244,10 @@ export class Speaker {
   }
 
   private next(): void {
-    const line = this.waiting.shift();
+    // Skip what has gone out of date while it waited.
+    while (this.waiting[0] && this.now() - this.waiting[0].at > FRESH_MS[this.waiting[0].line.kind])
+      this.waiting.shift();
+    const line = this.waiting.shift()?.line;
     const synth = this.synth();
     if (!line || !synth) {
       this.speaking = false;
@@ -243,8 +259,8 @@ export class Speaker {
       const voice = bestVoice(synth.getVoices());
       if (voice) u.voice = voice;
       u.lang = voice?.lang ?? 'en-IN';
-      u.pitch = 1.15; // a little lighter and more musical
-      u.rate = 0.98; // calm, so each line has room to breathe
+      u.pitch = 1.1; // a little lighter and more musical
+      u.rate = 1.2; // brisk, to keep up with a live auction (owner: too slow at 0.98)
       const done = () => {
         if (this.guard) clearTimeout(this.guard);
         this.guard = null;

@@ -37,7 +37,7 @@ describe('the commentator', () => {
     expect(line?.text).toMatch(
       /^Set 1, capped batters 1\. .+: Rinku Singh, batter, base price ₹2 Cr\.$/,
     );
-    expect(line?.speech).toContain('Base price 2 crore.');
+    expect(line?.speech).toBe('Set 1, capped batters 1. Next, Rinku Singh. Base 2 crore.');
     // The next player of the same set: no set line.
     const next = c.on(
       ev('lot.opened', {
@@ -198,5 +198,30 @@ describe('the voice lets each sentence finish (owner, 20 December 2026)', () => 
     speaker.stop();
     expect(speaker.queue).toEqual([]);
     expect(cancelled()).toBe(1);
+  });
+
+  it('a line that waited too long is skipped, never said late (owner: no voice after the moment)', () => {
+    let clock = 0;
+    const spoken: { text: string; onend: (() => void) | null }[] = [];
+    const speaker = new Speaker(
+      () => ({ speak: (u) => void spoken.push(u as never), cancel: () => {}, getVoices: () => [] }),
+      (text) => ({ text, onend: null, onerror: null }) as unknown as SpeechSynthesisUtterance,
+      () => clock,
+    );
+    const said = () => spoken.map((u) => u.text);
+    speaker.say(line('player', 'Next, Rinku Singh. Base 2 crore.'));
+    clock = 500;
+    speaker.say(line('bid', 'CSK open at 2 crore.'));
+    clock = 1500; // the bid call waited 1 s: still fresh, so it is said
+    spoken.at(-1)?.onend?.();
+    expect(said().at(-1)).toBe('CSK open at 2 crore.');
+    clock = 2000;
+    speaker.say(line('going', 'Going once, 5 crore, CSK.'));
+    clock = 3500; // the going call waited 1.5 s: out of date, so it is skipped
+    spoken.at(-1)?.onend?.();
+    expect(said()).toEqual(['Next, Rinku Singh. Base 2 crore.', 'CSK open at 2 crore.']);
+    // With nothing being said, a new line is said at once.
+    speaker.say(line('result', 'Sold! Rinku Singh, CSK, 5 crore.'));
+    expect(said().at(-1)).toBe('Sold! Rinku Singh, CSK, 5 crore.');
   });
 });
