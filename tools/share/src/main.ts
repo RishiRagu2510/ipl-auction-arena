@@ -77,6 +77,22 @@ async function until(what: string, check: () => Promise<boolean>, ms: number): P
   }
 }
 
+/** Whether the address answers within `ms`, without stopping anything if it does not. */
+async function reaches(address: string, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (
+      await fetch(address, { signal: AbortSignal.timeout(5_000) }).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return true;
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
+  return false;
+}
+
 async function main(): Promise<void> {
   process.on('SIGINT', () => {
     console.log('\nshare: stopping. The link no longer works.');
@@ -160,8 +176,12 @@ async function main(): Promise<void> {
     { ARENA_SHARE_HOST: new URL(url).host },
   );
   await until('the web app', async () => (await fetch('http://127.0.0.1:5173/')).ok, 60_000);
-  // Through Cloudflare too (a new link can take a few seconds to answer).
-  await until('the link', async () => (await fetch(`${url}/api/config`)).ok, 90_000);
+  // Through Cloudflare too. A new link's name takes a few seconds to exist; asking too early can
+  // leave "not found" in the Mac's DNS cache, and some networks (offices) block trycloudflare.com.
+  // So wait first, and if this computer still cannot open it, show the link anyway: friends on
+  // other networks usually can.
+  await new Promise((r) => setTimeout(r, 8_000));
+  const reachable = await reaches(`${url}/api/config`, 30_000);
 
   // macOS: keep the computer awake while the link is open.
   if (process.platform === 'darwin')
@@ -172,6 +192,10 @@ async function main(): Promise<void> {
 
   const line = '─'.repeat(url.length + 4);
   console.log(`\n  ┌${line}┐\n  │  ${url}  │\n  └${line}┘\n`);
+  if (!reachable)
+    say(
+      'this Mac cannot open the link yet (its DNS cache, or a network that blocks trycloudflare.com). Try it on your phone with Wi-Fi off; friends on other networks can usually open it.',
+    );
   say('send this link to your friends. They sign in with the code that arrives by email.');
   say('keep this window open and your Mac on. Press Ctrl-C to stop; the link then stops working.');
   say('a new link is made every time you run pnpm share.');
