@@ -51,6 +51,11 @@ export interface AuctionSetup {
   }[];
   /** Players carried in under contract (retained), so bots count them in their squads (P2-05). */
   carried?: PlayerSummary[];
+  /**
+   * When rebuilding: the last room event number PostgreSQL holds. A rebuild into an empty Valkey
+   * continues the room's counter after it, so new bids never reuse a stored number (P7-02).
+   */
+  lastSeq?: number;
   /** Players released this season, with the franchise that released them (for RTM offers). */
   released: { playerId: number; franchiseId: number }[];
   /**
@@ -59,6 +64,9 @@ export interface AuctionSetup {
    */
   lots: { lotId: string; accId: string; player: PlayerSummary; arena?: ArenaRecord | null }[];
 }
+
+/** How far a rebuild moves the room's counter past the ledger's last bid (P7-02). */
+export const SEQ_STEP_AFTER_REBUILD = 100_000;
 
 export interface BidCommand {
   franchiseId: number;
@@ -244,6 +252,16 @@ export class AuctionEngine {
       await this.valkey.del(carriedKey);
       const carried = (s.carried ?? []).map((p) => JSON.stringify(p));
       if (carried.length) await this.valkey.rpush(carriedKey, ...carried);
+      // The counter jumps a wide step past the ledger's last bid: events after that bid (lots
+      // opened, sales) were lost with Valkey too, and a reconnecting client must see the new
+      // numbers as newer than anything it was sent before (docs/adr/0056).
+      if (s.lastSeq)
+        await this.valkey.eval(
+          "if tonumber(redis.call('GET', KEYS[1]) or '0') < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], ARGV[1]) end",
+          1,
+          this.room.seq(leagueId),
+          s.lastSeq + SEQ_STEP_AFTER_REBUILD,
+        );
     }
     return (await this.run(INIT, this.keys(leagueId), [
       leagueId,

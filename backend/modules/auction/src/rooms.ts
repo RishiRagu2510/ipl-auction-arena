@@ -38,6 +38,8 @@ export async function createRoom(
 export interface RoomRecord {
   roomId: string;
   seed: number;
+  /** The last room event number the ledger holds (0 before the first bid). */
+  lastSeq: number;
   lots: (LotRow & {
     round: 1 | 2;
     status: 'PENDING' | 'SOLD' | 'UNSOLD';
@@ -72,9 +74,14 @@ export async function roomRecord(db: SqlClient, seasonId: string): Promise<RoomR
     'SELECT lot_no, lot_id, player_id, auction_set, base_price, status, franchise_id, price, round, rtm FROM auction.lots WHERE room_id = $1 ORDER BY lot_no',
     [room.id],
   );
+  const last = await db.query<{ seq: string | null }>(
+    'SELECT max(room_seq) AS seq FROM auction.bids WHERE room_id = $1',
+    [room.id],
+  );
   return {
     roomId: room.id,
     seed: Number(room.seed),
+    lastSeq: Number(last.rows[0]?.seq ?? 0),
     lots: rows.map((r) => ({
       lotNo: r.lot_no,
       lotId: r.lot_id,

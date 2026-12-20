@@ -922,6 +922,8 @@ Sign-in is required, so budget for a transactional email service for sign-in cod
 
 Stage 2 figures are partly estimates and have not been load-tested. Scale up only for auction nights and match days (the provider bills per second) and back down afterwards.
 
+**Backups (P7-02, `docs/adr/0056`):** PostgreSQL gets a full backup every night plus every change archived as it happens (WAL-G), so it can be restored to any moment: at most 5 minutes of play lost, serving again within 1 hour (owner targets). Backups are encrypted with a key only the owner holds, kept 30 days, in a local folder now and in R2 later (a settings change only). Valkey is not backed up: after a loss, a running auction is rebuilt from PostgreSQL when its creator presses Start again, and matchdays carry on by themselves. Setup and the restore runbook: `infra/backup/README.md`; the drill: `pnpm load restore`. With managed PostgreSQL, the provider's own point-in-time backups take this role; the drill should then be run against them.
+
 **Free:** all libraries and tools in the stack. **Paid:** hosting and managed databases, a domain, optional paid monitoring and email plans, and art and animation work if you hire it.
 
 ---

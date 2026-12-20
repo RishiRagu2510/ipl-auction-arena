@@ -4,6 +4,8 @@ target/
 .turbo/
 .env
 .env.*
+# Backup settings with the real storage and key paths (infra/backup, P7-02)
+infra/backup/backup.env
 !.env.example
 .DS_Store
 *.tsbuildinfo

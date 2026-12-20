@@ -98,6 +98,7 @@ async function setupFromDb(
       };
     }),
     released,
+    lastSeq: record.lastSeq,
     // Bots value their squads with the players carried in too.
     carried: carriedIds.flatMap((id) => {
       const p = summaries.get(id);

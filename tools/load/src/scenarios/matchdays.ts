@@ -145,6 +145,19 @@ export async function prepareMatchdays(
 ): Promise<MatchdayRun> {
   const leagues = await makeLeagues(stack.http.url, stack.codes, `${run}m`, count, 2);
   await readyForMatches(stack.env.DATABASE_URL as string, leagues);
+  return matchdayRun(stack, leagues, true);
+}
+
+/** The owners come back to leagues whose seasons are already running (P7-02 restore drill). */
+export function resumeMatchdays(stack: Stack, leagues: League[]): Promise<MatchdayRun> {
+  return matchdayRun(stack, leagues, false);
+}
+
+async function matchdayRun(
+  stack: Stack,
+  leagues: League[],
+  startSeasons: boolean,
+): Promise<MatchdayRun> {
   const runs = await enterAll(stack, leagues, 2);
   const stats = newStats();
   const owners: MatchdayOwner[] = [];
@@ -182,7 +195,7 @@ export async function prepareMatchdays(
           owners.push(o);
           const seasonId = await o.seasonId();
           if (!seasonId) throw new Error('no season');
-          if (k === 0) {
+          if (k === 0 && startSeasons) {
             const res = await fetch(`${stack.http.url}/api/seasons/${seasonId}/matches/start`, {
               method: 'POST',
               headers: { cookie: m.cookie, origin: stack.http.url },
