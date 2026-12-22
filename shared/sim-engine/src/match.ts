@@ -105,7 +105,13 @@ export interface SuperOverResult {
 export type Result =
   | { kind: 'WIN'; winner: number; byRuns?: number; byWickets?: number }
   /** Tied: decided by Super Overs (superOverWinner = winner, kept for older readers). */
-  | { kind: 'TIE'; winner: number; superOverWinner: number }
+  | {
+      kind: 'TIE';
+      winner: number;
+      superOverWinner: number;
+      /** Hand cricket: still tied after 3 Super Overs, so a seeded coin decided. */
+      decidedBy?: 'COIN';
+    }
   /** Abandoned by the server (owner decision: simulated matches always finish). */
   | { kind: 'NO_RESULT' };
 

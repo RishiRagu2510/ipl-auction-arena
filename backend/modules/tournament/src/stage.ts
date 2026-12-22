@@ -390,6 +390,118 @@ export async function dueLive(db: SqlClient): Promise<string[]> {
   return rows.map((r) => r.season_id);
 }
 
+export interface HandMatch {
+  matchNo: number;
+  humans: number[];
+  status: 'TOSS_CALL' | 'TOSS_CHOICE' | 'PLAYING' | 'DONE';
+  caller: number;
+  call: 'HEADS' | 'TAILS' | null;
+  coin: 'HEADS' | 'TAILS' | null;
+  tossWinner: number | null;
+  choseTo: 'BAT' | 'BOWL' | null;
+  balls: Array<{ bat: number | null; bowl: number | null }>;
+  bowlers: Array<{ innings: 1 | 2; over: number; bowler: number }>;
+  pending: Record<string, number>;
+  deadline: number | null;
+  remainingMs: number | null;
+}
+
+type HandRow = {
+  match_no: number;
+  humans: number[];
+  status: HandMatch['status'];
+  caller: number;
+  call: HandMatch['call'];
+  coin: HandMatch['coin'];
+  toss_winner: number | null;
+  chose_to: HandMatch['choseTo'];
+  balls: HandMatch['balls'];
+  bowlers: HandMatch['bowlers'];
+  pending: HandMatch['pending'];
+  deadline: Date | null;
+  remaining_ms: number | null;
+};
+
+const handOf = (r: HandRow): HandMatch => ({
+  matchNo: r.match_no,
+  humans: r.humans,
+  status: r.status,
+  caller: r.caller,
+  call: r.call,
+  coin: r.coin,
+  tossWinner: r.toss_winner,
+  choseTo: r.chose_to,
+  balls: r.balls,
+  bowlers: r.bowlers,
+  pending: r.pending,
+  deadline: r.deadline ? r.deadline.getTime() : null,
+  remainingMs: r.remaining_ms,
+});
+
+export async function handMatches(db: SqlClient, tournamentId: string): Promise<HandMatch[]> {
+  const { rows } = await db.query<HandRow>(
+    `SELECT match_no, humans, status, caller, call, coin, toss_winner, chose_to,
+            balls, bowlers, pending, deadline, remaining_ms
+       FROM tournament.hand WHERE tournament_id = $1 ORDER BY match_no`,
+    [tournamentId],
+  );
+  return rows.map(handOf);
+}
+
+export async function handMatch(
+  db: SqlClient,
+  tournamentId: string,
+  matchNo: number,
+): Promise<HandMatch | null> {
+  const { rows } = await db.query<HandRow>(
+    `SELECT match_no, humans, status, caller, call, coin, toss_winner, chose_to,
+            balls, bowlers, pending, deadline, remaining_ms
+       FROM tournament.hand WHERE tournament_id = $1 AND match_no = $2`,
+    [tournamentId, matchNo],
+  );
+  return rows[0] ? handOf(rows[0]) : null;
+}
+
+export async function saveHand(db: SqlClient, tournamentId: string, m: HandMatch): Promise<void> {
+  await db.query(
+    `INSERT INTO tournament.hand
+       (tournament_id, match_no, humans, status, caller, call, coin, toss_winner, chose_to,
+        balls, bowlers, pending, deadline, remaining_ms)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+             CASE WHEN $13::bigint IS NULL THEN NULL ELSE to_timestamp($13::bigint / 1000.0) END, $14)
+     ON CONFLICT (tournament_id, match_no) DO UPDATE SET
+       status = EXCLUDED.status, call = EXCLUDED.call, coin = EXCLUDED.coin,
+       toss_winner = EXCLUDED.toss_winner, chose_to = EXCLUDED.chose_to,
+       balls = EXCLUDED.balls, bowlers = EXCLUDED.bowlers, pending = EXCLUDED.pending,
+       deadline = EXCLUDED.deadline, remaining_ms = EXCLUDED.remaining_ms`,
+    [
+      tournamentId,
+      m.matchNo,
+      m.humans,
+      m.status,
+      m.caller,
+      m.call,
+      m.coin,
+      m.tossWinner,
+      m.choseTo,
+      JSON.stringify(m.balls),
+      JSON.stringify(m.bowlers),
+      JSON.stringify(m.pending),
+      m.deadline,
+      m.remainingMs,
+    ],
+  );
+}
+
+export async function dueHand(db: SqlClient): Promise<string[]> {
+  const { rows } = await db.query<{ season_id: string }>(
+    `SELECT DISTINCT t.season_id FROM tournament.hand h
+       JOIN tournament.tournaments t ON t.id = h.tournament_id
+       WHERE h.status <> 'DONE' AND h.deadline IS NOT NULL AND h.deadline <= now()`,
+  );
+  return rows.map((r) => r.season_id);
+}
+
 export async function readyFranchises(
   db: SqlClient,
   tournamentId: string,

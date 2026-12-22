@@ -1,6 +1,7 @@
 // Sign in (P1-11): an emailed 6-digit code, or Google when the server has a Google client.
 import { Alert, Button, Card, TextField } from '@arena/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { Gavel, Trophy, Wallet } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { auth } from '../client';
@@ -71,9 +72,12 @@ export function SignInPage() {
 
   return (
     <div className="mx-auto max-w-md pt-6">
-      <Title sub="Run a franchise, bid live with friends, play the season. Virtual money only.">
-        Sign in
-      </Title>
+      <div className="mb-6 text-center">
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Sign in</h1>
+        <p className="mt-2 text-sm text-ink-muted">
+          Run a franchise, bid live with friends, play the season. Virtual money only.
+        </p>
+      </div>
       {config.isError ? (
         <div className="mb-4">
           <Alert tone="error">
@@ -84,11 +88,13 @@ export function SignInPage() {
       ) : null}
       <Card>
         {step === 'email' ? (
-          <form onSubmit={send} className="flex flex-col gap-4">
+          <form onSubmit={send} className="flex flex-col gap-3">
             <TextField
               label="Email"
               type="email"
               autoComplete="email"
+              placeholder="you@example.com"
+              hint="We'll send a one-time 6-digit code — no password needed"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -145,6 +151,35 @@ export function SignInPage() {
           </>
         ) : null}
       </Card>
+      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-night-900/80 p-3.5 ring-1 ring-night-700">
+          <div className="mb-1 flex items-center gap-2 text-sm font-bold text-ink">
+            <Gavel size={15} className="text-gold-400" aria-hidden="true" />
+            Live Bidding
+          </div>
+          <p className="text-xs text-ink-muted">
+            Real-time 10s shot clock with instant outbid alerts.
+          </p>
+        </div>
+        <div className="rounded-xl bg-night-900/80 p-3.5 ring-1 ring-night-700">
+          <div className="mb-1 flex items-center gap-2 text-sm font-bold text-ink">
+            <Wallet size={15} className="text-gold-400" aria-hidden="true" />
+            ₹120 Cr Purse
+          </div>
+          <p className="text-xs text-ink-muted">
+            Manage virtual squad budgets across 10 franchises.
+          </p>
+        </div>
+        <div className="rounded-xl bg-night-900/80 p-3.5 ring-1 ring-night-700">
+          <div className="mb-1 flex items-center gap-2 text-sm font-bold text-ink">
+            <Trophy size={15} className="text-gold-400" aria-hidden="true" />
+            Full Season
+          </div>
+          <p className="text-xs text-ink-muted">
+            Play over-by-over or simulate the entire tournament.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

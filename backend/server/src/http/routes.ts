@@ -47,6 +47,10 @@ import {
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
+  HandBowlerRequest,
+  HandPickRequest,
+  HandTossRequest,
+  HandView,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
@@ -126,6 +130,10 @@ import {
   pressReady,
   startMatches,
   submitCall,
+  handView,
+  submitHandBowler,
+  submitPick,
+  submitToss,
   submitLineup,
 } from '../services/matches';
 import { retentionView, submitPicks } from '../services/retention';
@@ -739,6 +747,42 @@ export function apiRoutes(
   );
 
   app.post(
+    '/leagues/:id/franchise',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: 'Members: switch to an unclaimed (bot) franchise',
+        params: LeagueParams,
+        body: z.strictObject({ franchiseId: z.int().min(1).max(10) }),
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      const { franchiseId } = req.body;
+      const cur = await memberFranchise(db, req.params.id, userId);
+      if (cur === null) throw new HttpError('NOT_A_MEMBER');
+      if (cur === franchiseId) return reply.status(204).send(null);
+      await db.transaction(async (tx) => {
+        await tx.query(
+          `UPDATE league.league_franchises
+              SET owner_user_id = NULL, last_active_at = NULL
+            WHERE league_id = $1 AND owner_user_id = $2`,
+          [req.params.id, userId],
+        );
+        const { rows } = await tx.query(
+          `UPDATE league.league_franchises
+              SET owner_user_id = $2, last_active_at = now()
+            WHERE league_id = $1 AND franchise_id = $3 AND owner_user_id IS NULL
+            RETURNING franchise_id`,
+          [req.params.id, userId, franchiseId],
+        );
+        if (!rows.length) throw new HttpError('FORBIDDEN');
+      });
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
     '/leagues/:id/leave',
     {
       schema: {
@@ -1115,6 +1159,74 @@ export function apiRoutes(
     },
     async (req, reply) => {
       await submitCall(
+        matches,
+        req.params.id,
+        req.params.matchNo,
+        await player(auth, db, req),
+        req.body,
+      );
+      return reply.status(204).send(null);
+    },
+  );
+
+  // Hand cricket and the toss
+  app.get(
+    '/seasons/:id/hand/:matchNo',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Members: a hand cricket match as it stands, and what I may do now if I play it',
+        params: LiveParams,
+        response: { 200: HandView, ...errors },
+      },
+    },
+    async (req) => handView(db, req.params.id, req.params.matchNo, await player(auth, db, req)),
+  );
+  app.post(
+    '/seasons/:id/hand/:matchNo/toss',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Hand cricket: call heads/tails or choose bat/bowl',
+        params: LiveParams,
+        body: HandTossRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await submitToss(matches, req.params.id, req.params.matchNo, await player(auth, db, req), req.body);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/seasons/:id/hand/:matchNo/pick',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Hand cricket: pick 1 to 6 for this ball',
+        params: LiveParams,
+        body: HandPickRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await submitPick(matches, req.params.id, req.params.matchNo, await player(auth, db, req), req.body);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/seasons/:id/hand/:matchNo/bowler',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Hand cricket: choose the bowler for this over',
+        params: LiveParams,
+        body: HandBowlerRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await submitHandBowler(
         matches,
         req.params.id,
         req.params.matchNo,

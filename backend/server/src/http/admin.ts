@@ -201,8 +201,8 @@ export function adminRoutes(api: FastifyInstance, deps: AdminDeps & { auth: Auth
     {
       schema: {
         tags,
-        summary: 'Find players by id or name',
-        querystring: AdminSearchQuery,
+        summary: 'Find players by id or name, or list all players',
+        querystring: z.strictObject({ q: z.string().trim().max(100).default('') }),
         response: { 200: AdminPlayersResponse, ...errors },
       },
     },

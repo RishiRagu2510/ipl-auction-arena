@@ -1,0 +1,50 @@
+// Pure helpers for the hand cricket card.
+import type { HandView } from '@arena/contracts';
+
+/** "5.3" overs from legal balls. */
+export const oversOf = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
+
+/** "MI 45/2 (5.3)" */
+export function scoreLine(
+  i: { franchiseId: number; runs: number; wickets: number; legalBalls: number },
+  name: (id: number) => string,
+): string {
+  return `${name(i.franchiseId)} ${i.runs}/${i.wickets} (${oversOf(i.legalBalls)})`;
+}
+
+/** The six number buttons: which can be pressed, and which is mine for this ball. */
+export function pickButtons(v: Pick<HandView, 'next' | 'myPick' | 'myTurn'>) {
+  const allowed = new Set(v.next?.allowed ?? []);
+  const myRole = v.myTurn === 'BAT' || v.myTurn === 'BOWL';
+  return [1, 2, 3, 4, 6].map((n) => ({
+    n,
+    enabled: myRole && v.myPick === null && allowed.has(n),
+    chosen: v.myPick === n,
+    usedUp: myRole && !allowed.has(n),
+  }));
+}
+
+/** What the card tells me to do now, in plain words. */
+export function prompt(v: HandView, name: (id: number) => string): string {
+  if (v.status === 'DONE') return 'The match is over.';
+  if (v.paused) return 'The matches are paused.';
+  if (v.status === 'TOSS_CALL')
+    return v.myTurn === 'CALL'
+      ? 'Call the toss: heads or tails?'
+      : `Waiting for ${name(v.toss.caller)} to call the toss…`;
+  if (v.status === 'TOSS_CHOICE')
+    return v.myTurn === 'CHOOSE'
+      ? 'You won the toss. Bat or bowl first?'
+      : `Waiting for ${v.toss.winner ? name(v.toss.winner) : 'the winner'} to choose…`;
+  if (v.myTurn === 'BAT')
+    return v.myPick !== null ? `You picked ${v.myPick}. Waiting for the bowler…` : 'Pick 1 to 6 to bat.';
+  if (v.myTurn === 'BOWL')
+    return v.myPick !== null ? `You picked ${v.myPick}. Waiting for the batter…` : 'Pick 1 to 6 to bowl.';
+  return 'Live hand cricket.';
+}
+
+export function tossLine(v: HandView, name: (id: number) => string): string | null {
+  if (!v.toss.coin || !v.toss.winner) return null;
+  const w = name(v.toss.winner);
+  return v.toss.choseTo ? `${w} won the toss and chose to ${v.toss.choseTo.toLowerCase()}.` : `${w} won the toss.`;
+}

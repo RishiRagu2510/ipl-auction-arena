@@ -289,7 +289,6 @@ function Players() {
   const players = useQuery({
     queryKey: ['admin', 'players', q],
     queryFn: () => api.admin.players(q),
-    enabled: q.length > 0,
   });
   const [problem, setProblem] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -304,82 +303,127 @@ function Players() {
       setProblem(problemOf(e));
     }
   };
+
+  const formatBasePrice = (lakh: number) =>
+    lakh >= 100 ? `₹${lakh / 100} Cr` : `₹${lakh} L`;
+
+  const sets = (() => {
+    const list = players.data?.players ?? [];
+    const map = new Map<string, { setNo: number; setCode: string; items: typeof list }>();
+    for (const p of list) {
+      const key = `${p.auctionSet}:${p.setCode}`;
+      let g = map.get(key);
+      if (!g) {
+        g = { setNo: p.auctionSet, setCode: p.setCode, items: [] };
+        map.set(key, g);
+      }
+      g.items.push(p);
+    }
+    return [...map.values()].sort((a, b) => a.setNo - b.setNo);
+  })();
+
   return (
     <div className="flex flex-col gap-4">
       <Search label="Player name or id" onSearch={setQ} />
       {problem ? <Alert tone="error">{problem}</Alert> : null}
+      {players.isLoading ? <p className="text-ink-muted">Loading players...</p> : null}
       {players.data?.players.length === 0 ? (
         <p className="text-ink-muted">No players found.</p>
       ) : null}
-      <ul className="flex flex-col gap-3" data-testid="player-results">
-        {players.data?.players.map((p) => (
-          <li key={p.playerId}>
-            <Card>
-              <p className="font-semibold">
-                {p.name}{' '}
-                <span className="text-sm text-ink-faint">
-                  #{p.playerId} · {p.role} · {p.country}
-                </span>
-              </p>
-              <p className="text-sm text-ink-muted">
-                Shown as "{p.shownAs}"{p.hidden ? ' · hidden from future pools' : ''}
-                {p.listed ? '' : ' · not in the latest players.csv'}
-              </p>
-              {renaming === p.playerId ? (
-                <form
-                  className="mt-3 flex flex-wrap items-end gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void act(() => api.admin.renamePlayer(p.playerId, name.trim()));
-                  }}
-                >
-                  <TextField
-                    label="Show as"
-                    value={name}
-                    minLength={2}
-                    maxLength={60}
-                    required
-                    onChange={(e) => setName(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Button type="submit">Save</Button>
-                  <Button variant="secondary" onClick={() => setRenaming(null)}>
-                    Cancel
-                  </Button>
-                </form>
-              ) : (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {p.hidden ? null : (
-                    <Button
-                      variant="danger"
-                      onClick={() => act(() => api.admin.hidePlayer(p.playerId))}
-                    >
-                      Hide (show as "Player {p.playerId}")
-                    </Button>
-                  )}
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setRenaming(p.playerId);
-                      setName(p.shownAs);
-                    }}
-                  >
-                    Rename…
-                  </Button>
-                  {p.hidden || p.shownAs !== p.name ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() => act(() => api.admin.restorePlayer(p.playerId))}
-                    >
-                      Restore
-                    </Button>
-                  ) : null}
-                </div>
-              )}
-            </Card>
-          </li>
+      <div className="flex flex-col gap-6" data-testid="player-results">
+        {sets.map((s) => (
+          <section key={`${s.setNo}-${s.setCode}`} className="flex flex-col gap-2">
+            <div className="flex items-center justify-between border-b border-night-700 pb-1">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-gold">
+                Set {s.setNo} · {s.setCode}
+              </h3>
+              <span className="text-xs text-ink-faint">{s.items.length} players</span>
+            </div>
+            <ul className="flex flex-col gap-3">
+              {s.items.map((p) => (
+                <li key={p.playerId}>
+                  <Card>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="font-semibold">
+                        {p.name}{' '}
+                        <span className="text-sm text-ink-faint">
+                          #{p.playerId} · {p.role} · {p.country}
+                        </span>
+                      </p>
+                      <span className="text-sm font-semibold text-gold">
+                        {formatBasePrice(p.basePriceLakh)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Set {p.auctionSet} ({p.setCode}) · {p.isCapped ? 'Capped' : 'Uncapped'}
+                      {p.isOverseas ? ' · Overseas' : ' · Indian'}
+                      {' · '}
+                      {p.battingHand === 'L' ? 'LHB' : 'RHB'}
+                      {p.bowlingStyle ? ` · ${p.bowlingStyle}` : ''}
+                      {p.currentIplTeam ? ` · ${p.currentIplTeam}` : ''}
+                    </p>
+                    <p className="mt-1 text-sm text-ink-muted">
+                      Shown as "{p.shownAs}"{p.hidden ? ' · hidden from future pools' : ''}
+                      {p.listed ? '' : ' · not in the latest players.csv'}
+                    </p>
+                    {renaming === p.playerId ? (
+                      <form
+                        className="mt-3 flex flex-wrap items-end gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void act(() => api.admin.renamePlayer(p.playerId, name.trim()));
+                        }}
+                      >
+                        <TextField
+                          label="Show as"
+                          value={name}
+                          minLength={2}
+                          maxLength={60}
+                          required
+                          onChange={(e) => setName(e.target.value)}
+                          className="flex-1"
+                        />
+                        <Button type="submit">Save</Button>
+                        <Button variant="secondary" onClick={() => setRenaming(null)}>
+                          Cancel
+                        </Button>
+                      </form>
+                    ) : (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {p.hidden ? null : (
+                          <Button
+                            variant="danger"
+                            onClick={() => act(() => api.admin.hidePlayer(p.playerId))}
+                          >
+                            Hide (show as "Player {p.playerId}")
+                          </Button>
+                        )}
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setRenaming(p.playerId);
+                            setName(p.shownAs);
+                          }}
+                        >
+                          Rename…
+                        </Button>
+                        {p.hidden || p.shownAs !== p.name ? (
+                          <Button
+                            variant="secondary"
+                            onClick={() => act(() => api.admin.restorePlayer(p.playerId))}
+                          >
+                            Restore
+                          </Button>
+                        ) : null}
+                      </div>
+                    )}
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }

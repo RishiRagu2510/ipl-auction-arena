@@ -280,7 +280,8 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
             return skipAuction(auction, room.leagueId, room.userId, 'tournament');
         } catch (e) {
           if (e instanceof HttpError) return fail(e.code);
-          throw e;
+          req.log.error(e);
+          return;
         }
         return fail('FORBIDDEN');
       });

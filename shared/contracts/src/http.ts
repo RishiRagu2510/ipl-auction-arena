@@ -475,6 +475,14 @@ export const AdminPlayersResponse = z.strictObject({
       listed: z.boolean(),
       role: Role,
       country: z.string(),
+      auctionSet: z.int(),
+      setCode: z.string(),
+      basePriceLakh: z.int(),
+      isOverseas: z.boolean(),
+      isCapped: z.boolean(),
+      battingHand: z.enum(['L', 'R']),
+      bowlingStyle: z.enum(['PACE', 'SPIN']).nullable(),
+      currentIplTeam: z.string().nullable(),
     }),
   ),
 });
@@ -646,6 +654,8 @@ export const MatchSummary = z.strictObject({
   byWickets: z.int().min(0).max(10).nullable(),
   /** Tied, then won in the Super Over. */
   superOver: z.boolean(),
+  /** Hand cricket: still tied after 3 Super Overs, won on a coin toss. */
+  coinToss: z.boolean().optional(),
   homeLineup: LineupSource,
   awayLineup: LineupSource,
   /** The owner was not ready, so the AI covered the side. */
@@ -718,6 +728,104 @@ export const CallRequest = z.strictObject({
   impact: z.union([z.strictObject({ in: PlayerId, out: PlayerId }), z.literal('HOLD')]).optional(),
 });
 const LivePlayer = z.strictObject({ playerId: PlayerId, name: z.string() });
+export const HandTossRequest = z.strictObject({
+  call: z.enum(['HEADS', 'TAILS']).optional(),
+  choseTo: z.enum(['BAT', 'BOWL']).optional(),
+});
+export type HandTossRequest = z.infer<typeof HandTossRequest>;
+
+export const HandPickRequest = z.strictObject({
+  ball: z.int().min(0),
+  pick: z.int().min(1).max(6),
+});
+export type HandPickRequest = z.infer<typeof HandPickRequest>;
+
+export const HandBowlerRequest = z.strictObject({
+  bowler: PlayerId,
+});
+export type HandBowlerRequest = z.infer<typeof HandBowlerRequest>;
+
+export const HandView = z.strictObject({
+  matchNo: z.int().min(1).max(100),
+  stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
+  home: FranchiseId,
+  away: FranchiseId,
+  status: z.enum(['TOSS_CALL', 'TOSS_CHOICE', 'PLAYING', 'DONE']),
+  paused: z.boolean(),
+  deadline: EpochMs.nullable(),
+  myFranchise: FranchiseId.nullable(),
+  myTurn: z.enum(['CALL', 'CHOOSE', 'BAT', 'BOWL']).nullable(),
+  myPick: z.int().min(1).max(6).nullable(),
+  ball: z.int().min(0),
+  toss: z.strictObject({
+    caller: FranchiseId,
+    call: z.enum(['HEADS', 'TAILS']).nullable(),
+    coin: z.enum(['HEADS', 'TAILS']).nullable(),
+    winner: FranchiseId.nullable(),
+    choseTo: z.enum(['BAT', 'BOWL']).nullable(),
+  }),
+  innings: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      runs: z.int().min(0),
+      wickets: z.int().min(0).max(10),
+      legalBalls: z.int().min(0),
+      batting: z
+        .array(
+          z.strictObject({
+            playerId: PlayerId,
+            name: z.string(),
+            runs: z.int().min(0),
+            balls: z.int().min(0),
+            out: z.boolean(),
+          }),
+        )
+        .optional(),
+      bowling: z
+        .array(
+          z.strictObject({
+            playerId: PlayerId,
+            name: z.string(),
+            legalBalls: z.int().min(0),
+            runs: z.int().min(0),
+            wickets: z.int().min(0),
+          }),
+        )
+        .optional(),
+    }),
+  ),
+  next: z
+    .strictObject({
+      innings: z.union([z.literal(1), z.literal(2)]),
+      over: z.int().min(0).max(19),
+      legalInOver: z.int().min(0).max(5),
+      batting: FranchiseId,
+      fielding: FranchiseId,
+      striker: z.strictObject({ playerId: PlayerId, name: z.string(), runs: z.int().min(0), balls: z.int().min(0) }),
+      nonStriker: z.strictObject({ playerId: PlayerId, name: z.string(), runs: z.int().min(0), balls: z.int().min(0) }),
+      bowler: z.strictObject({
+        playerId: PlayerId,
+        name: z.string(),
+        legalBalls: z.int().min(0),
+        runs: z.int().min(0),
+        wickets: z.int().min(0),
+      }),
+      bowlerCalled: z.boolean(),
+      bowlerOptions: z.array(z.strictObject({ playerId: PlayerId, name: z.string() })),
+      freeHit: z.boolean(),
+      allowed: z.array(z.int().min(1).max(6)),
+    })
+    .nullable(),
+  lastBall: z
+    .strictObject({
+      bat: z.int().min(1).max(6).nullable(),
+      bowl: z.int().min(1).max(6).nullable(),
+      text: z.string(),
+    })
+    .nullable(),
+});
+export type HandView = z.infer<typeof HandView>;
+
 export const LiveView = z.strictObject({
   matchNo: z.int().min(1).max(44),
   stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),

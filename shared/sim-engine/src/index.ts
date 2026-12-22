@@ -26,6 +26,8 @@ export type {
   TeamSheet,
 } from './match';
 export { INTENT_CALLS, simulateMatch, simulateUntil } from './match';
+export type { HandBall, HandBowlerCall, HandInput, HandPick, HandState } from './hand';
+export { coinToss, handPick, playHand, tossChoice } from './hand';
 export type { RatingModel } from './model';
 export { APPROVED_MODEL, adjustedWeight, NEUTRAL_MODEL } from './model';
 export type { SeededRandom } from './random';

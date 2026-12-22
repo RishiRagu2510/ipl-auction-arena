@@ -232,6 +232,14 @@ export function RoomPage() {
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
             break;
           case 'trades.opened':
+          case 'hand.update':
+            if (e.type === 'hand.update') {
+              void qc.invalidateQueries({
+                predicate: (q) => q.queryKey[0] === 'hand' && q.queryKey[2] === e.payload.matchNo,
+              });
+              if (e.payload.status === 'DONE') void qc.invalidateQueries({ queryKey: ['matches'] });
+              break;
+            }
             say('The trade window is open: swap players with other owners before the season.');
             void qc.invalidateQueries({ queryKey: ['trades'] });
             break;
@@ -291,6 +299,9 @@ export function RoomPage() {
             say('A squad cannot field a team of 11 yet, so the season waits.');
             break;
           case 'bid.rejected': {
+            if (e.payload.code === 'AUCTION_PAUSED') {
+              setView((v) => (v ? { ...v, paused: true } : v));
+            }
             const amount = e.payload.current.amount;
             setProblem(
               `${REFUSED[e.payload.code] ?? 'Bid refused.'}${amount ? ` Now ${formatLakh(amount)}.` : ''}`,
@@ -431,7 +442,12 @@ export function RoomPage() {
               />
             ) : l?.isCreator && view.phase === 'SETUP' ? (
               <Card>
-                <h2 className="mb-2 text-lg font-bold">Ready?</h2>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold">Ready?</h2>
+                  <span className="rounded-full bg-night-800 px-3 py-1 text-xs font-medium text-ink-muted ring-1 ring-night-700">
+                    {l.franchises.filter((f) => f.owner).length}/{l.franchises.length} owners joined
+                  </span>
+                </div>
                 <p className="mb-3 text-sm text-ink-muted">
                   Start season {view.seasonNo}'s mega auction. Bots bid for every franchise without
                   an owner. During the auction, press B to bid.
@@ -442,7 +458,14 @@ export function RoomPage() {
               </Card>
             ) : view.phase === 'SETUP' ? (
               <Card>
-                <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
+                  {l ? (
+                    <span className="rounded-full bg-night-800 px-3 py-1 text-xs font-medium text-ink-muted ring-1 ring-night-700">
+                      {l.franchises.filter((f) => f.owner).length}/{l.franchises.length} owners joined
+                    </span>
+                  ) : null}
+                </div>
               </Card>
             ) : null}
             {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE'].includes(view.phase) && l?.seasonId ? (

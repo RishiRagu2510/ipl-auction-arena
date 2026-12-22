@@ -78,7 +78,7 @@ export interface CatalogPlayer extends PoolEntry {
 }
 export async function catalogPlayers(db: SqlClient): Promise<CatalogPlayer[]> {
   const { rows } = await db.query<PlayerRow>(
-    `SELECT ${PLAYER_COLUMNS} FROM catalog.players ORDER BY id`,
+    `SELECT ${PLAYER_COLUMNS} FROM catalog.players ORDER BY auction_set, random()`,
   );
   return rows.map((r) => ({
     playerId: Number(r.id),

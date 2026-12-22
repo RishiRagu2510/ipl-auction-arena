@@ -171,6 +171,7 @@ describe('server events (versioned, with a sequence number)', () => {
     },
     'matches.progress': { submitted: 1, ready: 0 },
     'matches.played': { seasonNo: 1, matchday: 1 },
+    'hand.update': { matchNo: 1, status: 'PLAYING' },
     'live.window': { matchNo: 3, innings: 1, over: 4, deadline: 1_766_000_000_000 },
     'retention.revealed': {
       picks: [{ franchiseId: 1, players: [{ playerId: CONWAY.playerId, price: 220 }] }],

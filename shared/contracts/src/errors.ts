@@ -61,6 +61,9 @@ export const ERROR_CODES = [
   'TRADE_PURSE',
   'TRADE_CANNOT_FIELD_XI',
   'TRADE_NOT_OPEN',
+  // Hand cricket and the toss
+  'HAND_CLOSED',
+  'HAND_REFUSED',
   'ALREADY_HIGHEST_BIDDER',
   // Leagues and rooms
   'INVALID_ROOM_CODE_OR_PASSWORD',

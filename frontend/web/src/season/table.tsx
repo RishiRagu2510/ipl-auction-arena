@@ -124,19 +124,33 @@ function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
   const sr = (runs: number, balls: number) => (balls ? ((100 * runs) / balls).toFixed(1) : '–');
   const econ = (runs: number, balls: number) => (balls ? ((6 * runs) / balls).toFixed(2) : '–');
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:pb-0">
       <div
-        className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
+        className="w-[85vw] max-w-sm shrink-0 snap-start rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700 md:w-auto md:max-w-none"
         data-testid="orange-cap"
       >
         <h3 className="mb-2 text-sm font-bold text-ink">Orange Cap (runs)</h3>
         {v.orangeCap.length ? (
           <ol className="flex flex-col divide-y divide-night-700/50">
-            {v.orangeCap.map((p) => (
-              <li key={p.playerId} className={`py-1.5 ${p.holder ? 'font-semibold' : ''}`}>
-                {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
-                {p.runs} runs off {p.balls} (SR {sr(p.runs, p.balls)})
-                {p.holder ? <span className="ml-1 text-xs text-gold-400">cap</span> : null}
+            {v.orangeCap.map((p, idx) => (
+              <li
+                key={p.playerId}
+                className={`flex items-center justify-between gap-2 py-1.5 ${p.holder ? 'font-semibold' : ''}`}
+              >
+                <div className="min-w-0">
+                  <span className="mr-1.5 text-xs text-ink-faint">{idx + 1}.</span>
+                  <span className="text-ink">{p.name}</span>{' '}
+                  <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span>
+                  {p.holder ? (
+                    <span className="ml-1.5 rounded bg-gold-400/20 px-1.5 py-0.5 text-[10px] font-bold text-gold-300">
+                      CAP
+                    </span>
+                  ) : null}
+                </div>
+                <span className="shrink-0 text-right text-xs tabular-nums text-ink-muted">
+                  <span className="font-bold text-gold-300">{p.runs}</span> ({p.balls}b · SR{' '}
+                  {sr(p.runs, p.balls)})
+                </span>
               </li>
             ))}
           </ol>
@@ -161,7 +175,7 @@ function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
         empty="No points yet."
       />
       <div
-        className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
+        className="w-[85vw] max-w-sm shrink-0 snap-start rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700 md:w-auto md:max-w-none"
         data-testid="purple-cap"
       >
         <h3 className="mb-2 text-sm font-bold text-ink">Purple Cap (wickets)</h3>
@@ -206,10 +220,19 @@ function Race({
       <h3 className="mb-2 text-sm font-bold text-ink">{title}</h3>
       {rows.length ? (
         <ol className="flex flex-col divide-y divide-night-700/50">
-          {rows.map((p) => (
-            <li key={p.playerId} className={`py-1.5 ${p.holder ? 'font-semibold' : ''}`}>
-              {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
-              {line(p)}
+          {rows.map((p, idx) => (
+            <li
+              key={p.playerId}
+              className={`flex items-center justify-between gap-2 py-1.5 ${p.holder ? 'font-semibold' : ''}`}
+            >
+              <div className="min-w-0">
+                <span className="mr-1.5 text-xs text-ink-faint">{idx + 1}.</span>
+                <span className="text-ink">{p.name}</span>{' '}
+                <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span>
+              </div>
+              <span className="shrink-0 text-right text-xs font-semibold tabular-nums text-gold-300">
+                {line(p)}
+              </span>
             </li>
           ))}
         </ol>

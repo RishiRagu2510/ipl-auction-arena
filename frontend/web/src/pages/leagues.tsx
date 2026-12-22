@@ -14,6 +14,7 @@ import { FranchisePicker } from './franchise-picker';
 export function LeaguesPage() {
   const leagues = useQuery({ queryKey: ['my-leagues'], queryFn: api.myLeagues });
   const teams = useFranchises();
+  const [mobileTab, setMobileTab] = useState<'CREATE' | 'JOIN'>('CREATE');
   const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
   return (
     <div className="flex flex-col gap-8">
@@ -85,9 +86,48 @@ export function LeaguesPage() {
           </p>
         )}
       </section>
-      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-        <CreateLeague />
-        <JoinLeague />
+      <div
+        className="grid grid-cols-2 gap-1 rounded-xl bg-night-900 p-1 ring-1 ring-night-700 md:hidden"
+        role="tablist"
+        aria-label="League actions"
+      >
+        {(
+          [
+            ['CREATE', 'Create a league'],
+            ['JOIN', 'Join a league'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === id}
+            onClick={() => setMobileTab(id)}
+            className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+              mobileTab === id ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[3fr_2fr]">
+        <div className={mobileTab === 'CREATE' ? 'block' : 'hidden md:block'}>
+          <CreateLeague />
+        </div>
+        <div
+          className={`flex flex-col gap-6 ${mobileTab === 'JOIN' ? 'flex' : 'hidden md:flex'}`}
+        >
+          <JoinLeague />
+          <div className="hidden rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700 md:block">
+            <h3 className="mb-2 text-sm font-bold text-ink">How auction rooms work</h3>
+            <ul className="flex flex-col gap-1.5 text-xs text-ink-muted">
+              <li>• Every franchise starts with a ₹120 Cr virtual purse.</li>
+              <li>• Friends can claim any bot-managed team before or during the auction.</li>
+              <li>• Squads lock once the live auction finishes.</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -98,16 +138,18 @@ function CreateLeague() {
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
-  const [franchiseId, setFranchiseId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (franchiseId === null) return setError('Pick the franchise you will run.');
     setBusy(true);
     setError(null);
     try {
-      const { leagueId } = await api.createLeague({ name: name.trim(), password, franchiseId });
+      const { leagueId } = await api.createLeague({
+        name: name.trim(),
+        password,
+        franchiseId: 1,
+      });
       await qc.invalidateQueries({ queryKey: ['my-leagues'] });
       navigate(`/league/${leagueId}`);
     } catch (err) {
@@ -137,7 +179,9 @@ function CreateLeague() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <FranchisePicker legend="Your franchise" value={franchiseId} onChange={setFranchiseId} />
+        <p className="text-xs text-ink-muted">
+          You can pick or switch your franchise inside the league lobby.
+        </p>
         <p className="text-sm text-ink-muted">Bots run the other nine until friends join.</p>
         {error ? <Alert tone="error">{error}</Alert> : null}
         <Button type="submit" busy={busy}>

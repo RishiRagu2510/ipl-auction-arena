@@ -19,7 +19,7 @@ import {
   STAGE_WORDS,
   sideNotes,
 } from './lineup';
-import { LiveMatches } from './live';
+import { HandMatchCard } from './hand';
 
 const clock = (ms: number) => {
   const s = Math.ceil(Math.max(0, ms) / 1000);
@@ -129,6 +129,22 @@ export function MatchesCard({
                 {v.status === 'RUNNING' ? 'Pause the matches' : 'Continue the matches'}
               </Button>
             ) : null}
+            {v.results.length ? (
+              (() => {
+                const lastDay = Math.max(...v.results.map((r) => r.matchday));
+                const mine = v.results.find(
+                  (r) =>
+                    r.matchday === lastDay &&
+                    (r.home === me?.franchiseId || r.away === me?.franchiseId),
+                );
+                if (!mine) return null;
+                return (
+                  <div className="rounded-xl bg-good/10 px-3.5 py-2.5 text-sm font-semibold text-good ring-1 ring-good/30">
+                    Matchday {lastDay}: {resultLine(mine, name)}
+                  </div>
+                );
+              })()
+            ) : null}
             {me?.fixture ? (
               <>
                 <p className="font-semibold">
@@ -185,7 +201,17 @@ export function MatchesCard({
         )}
         {v.step === 'PLAYING' && v.live.length ? (
           <div className="mt-3">
-            <LiveMatches seasonId={seasonId} live={v.live} />
+            <div className="mt-3 flex flex-col gap-3">
+              {v.live.map((m) => (
+                <HandMatchCard
+                  key={m.matchNo}
+                  seasonId={seasonId}
+                  matchNo={m.matchNo}
+                  name={name}
+                  live={live}
+                />
+              ))}
+            </div>
           </div>
         ) : null}
         {days.length ? (

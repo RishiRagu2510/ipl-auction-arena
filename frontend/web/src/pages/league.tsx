@@ -17,7 +17,11 @@ export function LeaguePage() {
   const { leagueId = '' } = useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const league = useQuery({ queryKey: ['league', leagueId], queryFn: () => api.league(leagueId) });
+  const league = useQuery({
+    queryKey: ['league', leagueId],
+    queryFn: () => api.league(leagueId),
+    refetchInterval: 2000,
+  });
   const teams = useFranchises();
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -62,7 +66,7 @@ export function LeaguePage() {
         <Card>
           <h2 className="text-sm font-medium text-ink-muted">Room code</h2>
           <p
-            className="my-2 font-mono text-3xl font-bold tracking-[0.2em] text-gold-400"
+            className="my-3 rounded-xl bg-night-950/80 py-2.5 text-center font-mono text-2xl font-bold tracking-[0.2em] text-gold-400 ring-1 ring-night-700"
             data-testid="room-code"
           >
             {l.roomCode}
@@ -104,13 +108,17 @@ export function LeaguePage() {
               {l.franchises.filter((f) => f.owner !== null).length}/10 owners
             </span>
           </div>
-          <ul className="divide-y divide-night-700/70">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {l.franchises.map((f) => {
               const t = teams.data?.find((x) => x.franchiseId === f.franchiseId);
               return (
                 <li
                   key={f.franchiseId}
-                  className={`flex items-center gap-3 py-2 ${f.isYou ? 'rounded-lg bg-gold-400/5 px-2 -mx-2' : ''}`}
+                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2 ring-1 ${
+                    f.isYou
+                      ? 'bg-gold-400/10 ring-gold-400/50'
+                      : 'bg-night-800/70 ring-night-700'
+                  }`}
                 >
                   {t ? (
                     <FranchiseBadge
@@ -129,6 +137,19 @@ export function LeaguePage() {
                       </span>
                     ) : null}
                   </span>
+                  {!f.owner && l.phase === 'SETUP' ? (
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        act(
+                          () => api.switchFranchise(leagueId, f.franchiseId),
+                          `Switched to ${t?.name ?? `Franchise ${f.franchiseId}`}.`,
+                        )
+                      }
+                    >
+                      Switch
+                    </Button>
+                  ) : null}
                   {l.isCreator && f.owner && !f.isYou ? (
                     confirm === `remove-${f.owner.userId}` ? (
                       <span className="flex gap-1">

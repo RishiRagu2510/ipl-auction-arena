@@ -9,6 +9,7 @@ export { createFixtures, seasonFixtures } from './fixtures';
 export type { SqlClient } from './sql';
 export type {
   FixtureStage,
+  HandMatch,
   LineupSource,
   LiveMatch,
   MatchFixture,
@@ -24,8 +25,11 @@ export {
   allFixtures,
   archiveContent,
   dropCards,
+  dueHand,
   dueLive,
   dueStages,
+  handMatch,
+  handMatches,
   lastOwnerLineup,
   liveMatches,
   markReady,
@@ -34,6 +38,7 @@ export {
   playerTotals,
   readyFranchises,
   resultSummaries,
+  saveHand,
   saveLineup,
   saveLive,
   savePlayerLines,

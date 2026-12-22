@@ -104,6 +104,103 @@ async function catalogPlayers(db: SqlClient) {
 }
 
 /** Checks a file and compares it with the catalog. Changes nothing. */
+function isAuctionSetCsv(csv: string): boolean {
+  const lines = csv.split(/\r?\n/).slice(0, 3);
+  return lines.some((l) =>
+    l.startsWith('Set,Player Name,Role,Country,Base Price,Status,Origin,Batting Hand,Bowling Style'),
+  );
+}
+
+function parseAuctionSetPlayers(
+  csv: string,
+  existing: Map<number, { active: boolean; row: PlayerRow }>,
+): { rows: PlayerRow[]; errors: Array<{ line: number; message: string }> } {
+  const byName = new Map<string, number>();
+  let maxId = 0;
+  for (const [id, p] of existing) {
+    if (id > maxId) maxId = id;
+    const key = p.row.name.trim().toLowerCase();
+    if (!byName.has(key)) byName.set(key, id);
+  }
+  const usedIds = new Set<number>();
+  const rows: PlayerRow[] = [];
+  const errors: Array<{ line: number; message: string }> = [];
+  const lines = csv.split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]?.trim();
+    if (!raw) continue;
+    if (
+      raw.startsWith('TATA IPL') ||
+      raw.startsWith('Set,Player Name,') ||
+      /^Set \d+ · /i.test(raw)
+    ) {
+      continue;
+    }
+    const cols = raw.split(',').map((c) => c.trim());
+    if (cols.length < 9) {
+      errors.push({ line: i + 1, message: 'Expected 9 columns' });
+      continue;
+    }
+    const [setCol, name, role, country, price, status, origin, bat, bowl] = cols as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    if (!country) continue; // skip blank-country duplicate rows
+    const m = /^Set (\d+) \(([^)]+)\)$/i.exec(setCol);
+    if (!m) {
+      errors.push({ line: i + 1, message: `Invalid set "${setCol}"` });
+      continue;
+    }
+    const auctionSet = Number(m[1]);
+    const setCode = m[2] as string;
+    const validRole = role as PlayerRow['role'];
+    if (!['BAT', 'WK', 'AR', 'PACE', 'SPIN'].includes(validRole)) {
+      errors.push({ line: i + 1, message: `Invalid role "${role}"` });
+      continue;
+    }
+    let basePriceLakh = 75;
+    if (price && price !== '—' && price !== '-') {
+      if (price.endsWith('Cr')) {
+        basePriceLakh = Math.round(Number(price.replace(/[₹Cr\s]/g, '')) * 100);
+      } else {
+        basePriceLakh = Math.max(30, Math.round(Number(price.replace(/[₹L\s]/g, ''))));
+      }
+    }
+    let playerId = byName.get(name.toLowerCase());
+    if (playerId === undefined || usedIds.has(playerId)) {
+      maxId += 1;
+      playerId = maxId;
+    }
+    usedIds.add(playerId);
+    const bowlingStyle: PlayerRow['bowlingStyle'] =
+      bowl === 'PACE' || bowl === 'SPIN' ? bowl : null;
+    rows.push({
+      playerId,
+      name,
+      country,
+      isOverseas: origin === 'Overseas',
+      isCapped: status === 'Capped',
+      role: validRole,
+      bowlingStyle,
+      battingHand: bat === 'LHB' ? 'L' : 'R',
+      currentIplTeam: null,
+      in2027Pool: true,
+      auctionSet,
+      setCode,
+      basePrice: basePriceLakh,
+    });
+  }
+  return { rows, errors };
+}
+
 export async function planImport(
   db: SqlClient,
   kind: ImportKind,
@@ -152,8 +249,8 @@ export async function planImport(
     plan.canApply = plan.errors.length === 0;
     return plan;
   }
-  const parsed = parsePlayers(csv);
   const now = await catalogPlayers(db);
+  const parsed = isAuctionSetCsv(csv) ? parseAuctionSetPlayers(csv, now) : parsePlayers(csv);
   const plan: ImportPlan = {
     kind,
     rows: parsed.rows.length + parsed.errors.filter((e) => e.line > 1).length,
@@ -231,7 +328,11 @@ export async function applyImport(db: SqlClient, importId: string): Promise<Impo
         [t.id, t.teamName, t.shortCode, t.primary, t.secondary],
       );
   } else {
-    for (const p of parsePlayers(pending.csv).rows)
+    const now = await catalogPlayers(db);
+    const parsed = isAuctionSetCsv(pending.csv)
+      ? parseAuctionSetPlayers(pending.csv, now)
+      : parsePlayers(pending.csv);
+    for (const p of parsed.rows)
       await db.query(
         `INSERT INTO catalog.players (id, name, country, is_overseas, is_capped, role, bowling_style, batting_hand,
            current_ipl_team, in_2027_pool, auction_set, set_code, base_price_lakh, is_active)
@@ -275,11 +376,20 @@ export interface AdminPlayer {
   listed: boolean;
   role: PlayerRow['role'];
   country: string;
+  auctionSet: number;
+  setCode: string;
+  basePriceLakh: number;
+  isOverseas: boolean;
+  isCapped: boolean;
+  battingHand: 'L' | 'R';
+  bowlingStyle: 'PACE' | 'SPIN' | null;
+  currentIplTeam: string | null;
 }
 
-/** Finds players by id or part of the name (real or shown). At most 25. */
+/** Finds players by id or part of the name (real or shown), or all players when q is empty. */
 export async function findPlayers(db: SqlClient, q: string): Promise<AdminPlayer[]> {
-  const like = `%${q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const trimmed = q.trim();
+  const like = `%${trimmed.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const { rows } = await db.query<{
     id: string;
     name: string;
@@ -288,11 +398,29 @@ export async function findPlayers(db: SqlClient, q: string): Promise<AdminPlayer
     is_active: boolean;
     role: PlayerRow['role'];
     country: string;
+    auction_set: number;
+    set_code: string;
+    base_price_lakh: number;
+    is_overseas: boolean;
+    is_capped: boolean;
+    batting_hand: 'L' | 'R';
+    bowling_style: 'PACE' | 'SPIN' | null;
+    current_ipl_team: string | null;
   }>(
-    `SELECT id, name, display_name_override, hidden, is_active, role, country FROM catalog.players
-      WHERE id::text = $2 OR lower(name) LIKE $1 OR lower(display_name_override) LIKE $1
-      ORDER BY id LIMIT 25`,
-    [like, q.trim()],
+    trimmed
+      ? `SELECT id, name, display_name_override, hidden, is_active, role, country,
+                auction_set, set_code, base_price_lakh, is_overseas, is_capped,
+                batting_hand, bowling_style, current_ipl_team
+           FROM catalog.players
+          WHERE is_active = true AND (id::text = $2 OR lower(name) LIKE $1 OR lower(display_name_override) LIKE $1)
+          ORDER BY auction_set, id LIMIT 50`
+      : `SELECT id, name, display_name_override, hidden, is_active, role, country,
+                auction_set, set_code, base_price_lakh, is_overseas, is_capped,
+                batting_hand, bowling_style, current_ipl_team
+           FROM catalog.players
+          WHERE is_active = true
+          ORDER BY auction_set, id`,
+    trimmed ? [like, trimmed] : [],
   );
   return rows.map((r) => ({
     playerId: Number(r.id),
@@ -302,6 +430,14 @@ export async function findPlayers(db: SqlClient, q: string): Promise<AdminPlayer
     listed: r.is_active,
     role: r.role,
     country: r.country,
+    auctionSet: r.auction_set,
+    setCode: r.set_code,
+    basePriceLakh: r.base_price_lakh,
+    isOverseas: r.is_overseas,
+    isCapped: r.is_capped,
+    battingHand: r.batting_hand,
+    bowlingStyle: r.bowling_style,
+    currentIplTeam: r.current_ipl_team,
   }));
 }
 

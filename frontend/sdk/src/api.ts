@@ -50,6 +50,10 @@ import {
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
+  HandBowlerRequest,
+  HandPickRequest,
+  HandTossRequest,
+  HandView,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
@@ -154,6 +158,8 @@ export function createApi(o: ApiOptions = {}) {
       call('GET', `/leagues/${id}/history/${seasonNo}`, SeasonHistoryResponse),
     updateSettings: (id: string, b: z.infer<typeof LeagueSettingsPatch>) =>
       call('PATCH', `/leagues/${id}/settings`, LeagueSettings, LeagueSettingsPatch.parse(b)),
+    switchFranchise: (id: string, franchiseId: number) =>
+      call('POST', `/leagues/${id}/franchise`, null, { franchiseId }),
     leave: (id: string) => call('POST', `/leagues/${id}/leave`, null),
     changePassword: (id: string, password: string) =>
       call('PUT', `/leagues/${id}/password`, null, ChangePasswordRequest.parse({ password })),
@@ -174,6 +180,25 @@ export function createApi(o: ApiOptions = {}) {
         `/seasons/${seasonId}/retention`,
         RetentionSubmitResponse,
         RetentionSubmitRequest.parse({ playerIds }),
+      ),
+    // Hand cricket and the toss
+    hand: (seasonId: string, matchNo: number) =>
+      call('GET', `/seasons/${seasonId}/hand/${matchNo}`, HandView),
+    handToss: (seasonId: string, matchNo: number, b: z.infer<typeof HandTossRequest>) =>
+      call('POST', `/seasons/${seasonId}/hand/${matchNo}/toss`, null, HandTossRequest.parse(b)),
+    handPick: (seasonId: string, matchNo: number, ball: number, pick: number) =>
+      call(
+        'POST',
+        `/seasons/${seasonId}/hand/${matchNo}/pick`,
+        null,
+        HandPickRequest.parse({ ball, pick }),
+      ),
+    handBowler: (seasonId: string, matchNo: number, bowler: number) =>
+      call(
+        'POST',
+        `/seasons/${seasonId}/hand/${matchNo}/bowler`,
+        null,
+        HandBowlerRequest.parse({ bowler }),
       ),
     // The trade window after the auction (docs/adr/0065).
     trades: (seasonId: string) => call('GET', `/seasons/${seasonId}/trades`, TradesView),

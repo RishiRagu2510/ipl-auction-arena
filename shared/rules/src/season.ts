@@ -66,9 +66,8 @@ export function checkRetentions(
   if (new Set(picks.map((p) => p.playerId)).size !== picks.length) errors.push('DUPLICATE_PLAYER');
   if (!r.hasPriorSquads && picks.length > 0) errors.push('NOTHING_TO_RETAIN');
   let cost = 0;
-  if (kind === 'MINI') {
-    if (picks.length > r.miniMaxRetentions) errors.push('TOO_MANY_RETENTIONS');
-    cost = picks.reduce((s, p) => s + p.lastPrice, 0);
+  if (kind === 'MEGA') {
+    if (picks.length > 0) errors.push('TOO_MANY_RETENTIONS');
   } else {
     const capped = picks.filter((p) => p.capped);
     const uncapped = picks.filter((p) => !p.capped);
@@ -94,7 +93,7 @@ export function checkRetentions(
 export function retentionPrices(kind: SeasonKind, picks: readonly RetentionPick[]): number[] {
   let capped = 0;
   return picks.map((p) => {
-    if (kind === 'MINI') return p.lastPrice;
+    if (kind === 'MEGA') return 0;
     if (!p.capped) return MEGA_UNCAPPED_PRICE;
     return MEGA_CAPPED_PRICES[capped++] ?? 0;
   });

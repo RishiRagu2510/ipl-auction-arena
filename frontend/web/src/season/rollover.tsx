@@ -246,13 +246,27 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
       setBusy(false);
     }
   };
+  if (v.kind === 'MEGA') {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-ink-muted">
+          No retentions in a mega auction. All players enter the auction pool.
+        </p>
+        {problem ? <Alert tone="error">{problem}</Alert> : null}
+        <Button className="self-start" busy={busy} onClick={() => void submit()}>
+          Move to next season
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 font-semibold">
         Keep up to {v.maxRetentions} players
-        {v.kind === 'MEGA'
+        {v.kind === 'MINI'
           ? ' (capped: ₹18, 14, 11, 18, 14 Cr in the order you pick; uncapped ₹4 Cr)'
-          : ' at the price you paid'}
+          : ' (no retentions in mega auction)'}
       </legend>
       <div
         className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
