@@ -487,6 +487,12 @@ export const AdminPlayersResponse = z.strictObject({
   ),
 });
 export const RenamePlayerRequest = z.strictObject({ name: z.string().trim().min(2).max(60) });
+export const EditPlayerRequest = z.strictObject({
+  name: z.string().trim().min(2).max(60),
+  role: Role,
+  auctionSet: z.int().min(1),
+  basePriceLakh: z.int().min(30),
+});
 export const IMPORT_KINDS = ['players', 'teams'] as const;
 export const ImportRequest = z.strictObject({
   kind: z.enum(IMPORT_KINDS),
@@ -801,8 +807,18 @@ export const HandView = z.strictObject({
       legalInOver: z.int().min(0).max(5),
       batting: FranchiseId,
       fielding: FranchiseId,
-      striker: z.strictObject({ playerId: PlayerId, name: z.string(), runs: z.int().min(0), balls: z.int().min(0) }),
-      nonStriker: z.strictObject({ playerId: PlayerId, name: z.string(), runs: z.int().min(0), balls: z.int().min(0) }),
+      striker: z.strictObject({
+        playerId: PlayerId,
+        name: z.string(),
+        runs: z.int().min(0),
+        balls: z.int().min(0),
+      }),
+      nonStriker: z.strictObject({
+        playerId: PlayerId,
+        name: z.string(),
+        runs: z.int().min(0),
+        balls: z.int().min(0),
+      }),
       bowler: z.strictObject({
         playerId: PlayerId,
         name: z.string(),

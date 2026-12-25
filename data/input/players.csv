@@ -256,204 +256,193 @@ player_id,player_name,country,is_overseas,is_capped,role,bowling_style,batting_h
 255,Manimaran Siddharth,India,N,N,SPIN,SPIN,R,,Y,10,USP1,30
 256,Yash Raj Punja,India,N,N,SPIN,SPIN,R,,Y,10,USP1,30
 257,Suyash Sharma,India,N,N,SPIN,SPIN,R,,Y,10,USP1,30
-258,Dan Lawrence,England,Y,Y,AR,SPIN,R,,Y,11,AL2,200
-259,James Coles,England,Y,Y,AR,SPIN,R,,Y,11,AL2,75
-260,Keemo Paul,West Indies,Y,Y,AR,PACE,R,,Y,11,AL2,150
-261,Nikhil Chaudhary,Australia,Y,Y,AR,SPIN,R,,Y,11,AL2,100
-262,Tom Curran,England,Y,Y,AR,PACE,R,,Y,11,AL2,200
-263,Kuldeep Sen,India,N,Y,PACE,PACE,R,,Y,12,FA2,75
-264,Mahli Beardman,Australia,Y,Y,PACE,PACE,R,,Y,12,FA2,200
-265,Shamar Joseph,West Indies,Y,Y,PACE,PACE,L,,Y,12,FA2,75
-266,Shivam Mavi,India,N,Y,PACE,PACE,R,,Y,12,FA2,75
-267,Sonny Baker,England,Y,Y,PACE,PACE,R,,Y,12,FA2,200
-268,Spencer Johnson,Australia,Y,Y,PACE,PACE,L,,Y,12,FA2,200
-269,Aaryavir Sehwag,India,N,N,BAT,SPIN,R,,Y,13,UBA2,30
-270,Abhinav Manohar,India,N,N,BAT,SPIN,R,,Y,13,UBA2,30
-271,Ashwin Hebbar,India,N,N,BAT,PACE,R,,Y,13,UBA2,30
-272,Atharva Taide,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
-273,Balasubramaniam Sachin,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
-274,Kodimela Himateja,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
-275,Shikhar Mohan,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
-276,Vihaan Malhotra,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
-277,Emanjot Singh Chahal,India,N,N,AR,SPIN,R,,Y,14,UAL2,30
-278,Karan Lal,India,N,N,AR,SPIN,R,,Y,14,UAL2,30
-279,Mangesh Yadav,India,N,N,AR,PACE,L,,Y,14,UAL2,30
-280,Md Kounain Quraishi,India,N,N,AR,SPIN,R,,Y,14,UAL2,30
-281,Nachiket Bhute,India,N,N,AR,PACE,R,,Y,14,UAL2,30
-282,Samant Jakhar,India,N,N,AR,PACE,R,,Y,14,UAL2,30
-283,Sanvir Singh,India,N,N,AR,PACE,R,,Y,14,UAL2,30
-284,Yudhvir Singh,India,N,N,AR,PACE,R,,Y,14,UAL2,30
-285,Andries Gous,USA,Y,N,WK,,R,,Y,15,UWK2,50
-286,Aryan Juyal,India,N,N,WK,,R,,Y,15,UWK2,30
-287,Harvansh Pangalia,India,N,N,WK,,L,,Y,15,UWK2,30
-288,Harvik Desai,India,N,N,WK,,R,,Y,15,UWK2,30
-289,Kunal Chandela,India,N,N,WK,SPIN,R,,Y,15,UWK2,30
-290,Kunal Singh Rathore,India,N,N,WK,,L,,Y,15,UWK2,30
-291,Robin Minz,India,N,N,WK,,L,,Y,15,UWK2,30
-292,Chetan Sakariya,India,N,N,PACE,PACE,L,,Y,16,UFA2,30
-293,Harsh Raj,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
-294,Ishant Sharma,India,N,N,PACE,PACE,R,,Y,16,UFA2,50
-295,M Nidheesh,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
-296,Rishabh Rajput,India,N,N,PACE,PACE,L,,Y,16,UFA2,30
-297,Safvan Patel,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
-298,Simarjeet Singh,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
-299,Vivek Shelar,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
-300,Amit Kumar,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
-301,Jhathavedh Subramanyan,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
-302,Karthik B Nair,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
-303,Mohit Rathee,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
-304,Rahul Bhutra,India,N,N,SPIN,SPIN,L,,Y,17,USP2,30
-305,Rohan Bhutra,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
-306,Vignesh Puthur,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
-307,Vishal Nishad,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
-308,Daniel Sams,Australia,Y,Y,AR,PACE,R,,Y,18,AL3,150
-309,Matthew Forde,West Indies,Y,Y,AR,PACE,R,,Y,18,AL3,125
-310,Mohammad Nabi,Afghanistan,Y,Y,AR,SPIN,R,,Y,18,AL3,100
-311,Nqobani Mokoena,South Africa,Y,Y,AR,PACE,R,,Y,18,AL3,75
-312,Adam Milne,New Zealand,Y,Y,PACE,PACE,R,,Y,19,FA3,200
-313,Blessing Muzarabani,Zimbabwe,Y,Y,PACE,PACE,R,,Y,19,FA3,75
-314,Dilshan Madushanka,Sri Lanka,Y,Y,PACE,PACE,R,,Y,19,FA3,75
-315,Fazalhaq Farooqi,Afghanistan,Y,Y,PACE,PACE,R,,Y,19,FA3,200
-316,Gerald Coetzee,South Africa,Y,Y,PACE,PACE,R,,Y,19,FA3,200
-317,Ottneil Baartman,South Africa,Y,Y,PACE,PACE,R,,Y,19,FA3,100
-318,Umesh Yadav,India,N,Y,PACE,PACE,R,,Y,19,FA3,100
-319,Ajay Mandal,India,N,N,BAT,SPIN,L,,Y,20,UBA3,30
-320,Aman Mokhade,India,N,N,BAT,SPIN,R,,Y,20,UBA3,30
-321,Ankit Kumar,India,N,N,BAT,PACE,R,,Y,20,UBA3,30
-322,Anmolpreet Singh,India,N,N,BAT,SPIN,R,,Y,20,UBA3,30
-323,Jay Jain,India,N,N,BAT,SPIN,L,,Y,20,UBA3,30
-324,Manan Vohra,India,N,N,BAT,,R,,Y,20,UBA3,30
-325,Paul Walter,England,Y,N,BAT,PACE,L,,Y,20,UBA3,50
-326,Arjun Rajput,India,N,N,AR,SPIN,L,,Y,21,UAL3,30
-327,Ayush Vartak,India,N,N,AR,PACE,R,,Y,21,UAL3,30
-328,Deepesh Devendran,India,N,N,AR,PACE,R,,Y,21,UAL3,30
-329,Kartik Yadav,India,N,N,AR,SPIN,L,,Y,21,UAL3,30
-330,Mohit Ulva,India,N,N,AR,PACE,R,,Y,21,UAL3,30
-331,R S Ambrish,India,N,N,AR,PACE,L,,Y,21,UAL3,30
-332,Tripuresh Singh,India,N,N,AR,PACE,R,,Y,21,UAL3,30
-333,Abhishek Pathak,India,N,N,WK,SPIN,R,,Y,22,UWK3,30
-334,Aditya Raval,India,N,N,WK,,R,,Y,22,UWK3,30
-335,Ashish Siwach,India,N,N,WK,,R,,Y,22,UWK3,30
-336,Athish SR,India,N,N,WK,,L,,Y,22,UWK3,30
-337,Dinesh Bana,India,N,N,WK,,R,,Y,22,UWK3,30
-338,Hardik Tamore,India,N,N,WK,,R,,Y,22,UWK3,30
-339,Rituraj Sharma,India,N,N,WK,,L,,Y,22,UWK3,30
-340,Jakeem Pollard,West Indies,Y,N,PACE,PACE,L,,Y,23,UFA3,40
-341,KM Asif,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
-342,Kuldip Yadav,India,N,N,PACE,PACE,L,,Y,23,UFA3,30
-343,Navpreet Singh,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
-344,Pranav Ragavendra,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
-345,Sahil Bhaskar,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
-346,Sayan Ghosh,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
-347,Aniket Rahal,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
-348,Jassinder Singh,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
-349,Jikku Bright,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
-350,Jishan Adil,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
-351,Khairullah Nikmal,Afghanistan,Y,N,SPIN,SPIN,R,,Y,24,USP3,30
-352,Mayur Patel,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
-353,Ramesh Kumar,India,N,N,SPIN,SPIN,L,,Y,24,USP3,30
-354,Chris Green,Australia,Y,Y,AR,SPIN,R,,Y,25,AL4,75
-355,Dunith Wellalage,Sri Lanka,Y,Y,AR,SPIN,L,,Y,25,AL4,100
-356,Eathan Bosch,South Africa,Y,Y,AR,PACE,R,,Y,25,AL4,75
-357,Jason Smith,South Africa,Y,Y,AR,PACE,R,,Y,25,AL4,75
-358,Zak Foulkes,New Zealand,Y,Y,AR,PACE,R,,Y,25,AL4,100
-359,George Linde,South Africa,Y,Y,AR,SPIN,L,,Y,25,AL4,125
-360,Billy Stanlake,Australia,Y,Y,PACE,PACE,L,,Y,26,FA4,125
-361,Dushmantha Chameera,Sri Lanka,Y,Y,PACE,PACE,R,,Y,26,FA4,100
-362,Kwena Maphaka,South Africa,Y,Y,PACE,PACE,L,,Y,26,FA4,75
-363,Lizaad Williams,South Africa,Y,Y,PACE,PACE,L,,Y,26,FA4,75
-364,Aarya Desai,India,N,N,BAT,SPIN,L,,Y,27,UBA4,30
-365,Adarsh Singh,India,N,N,BAT,,R,,Y,27,UBA4,30
-366,Danish Malewar,India,N,N,BAT,SPIN,R,,Y,27,UBA4,30
-367,Parth Choudhary,India,N,N,BAT,,R,,Y,27,UBA4,30
-368,Rohan Kunnummal,India,N,N,BAT,SPIN,R,,Y,27,UBA4,30
-369,Sachin Yadav,India,N,N,BAT,SPIN,L,,Y,27,UBA4,30
-370,Salman Nizar,India,N,N,BAT,,L,,Y,27,UBA4,30
-371,Aman Bhadoriya,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
-372,Arjun Azad,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
-373,Aryaman Singh,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
-374,Maxwell Swaminathan,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
-375,Pugazhendi Akash,India,N,N,AR,SPIN,L,,Y,28,UAL4,30
-376,Ritik Tada,India,N,N,AR,PACE,R,,Y,28,UAL4,30
-377,Sunny Sandhu,India,N,N,AR,PACE,R,,Y,28,UAL4,30
-378,Anshuman Hooda,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
-379,Arbind Rai,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
-380,Atif Mushtaq,India,N,N,PACE,PACE,L,,Y,29,UFA4,30
-381,Ishant Bhardwaj,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
-382,JJ Basson,South Africa,Y,N,PACE,PACE,L,,Y,29,UFA4,30
-383,Rakshan Readdi,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
-384,Vidwath Kaverappa,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
-385,Blair Tickner,New Zealand,Y,Y,PACE,PACE,R,,Y,30,FA5,100
-386,Jayden Seales,West Indies,Y,Y,PACE,PACE,L,,Y,30,FA5,150
-387,Matthew Potts,England,Y,Y,PACE,PACE,R,,Y,30,FA5,75
-388,Reece Topley,England,Y,Y,PACE,PACE,R,,Y,30,FA5,75
-389,Richard Gleeson,England,Y,Y,PACE,PACE,R,,Y,30,FA5,150
-390,Hasan Mahmud,Bangladesh,Y,Y,PACE,PACE,R,,Y,30,FA5,75
-391,Nahid Rana,Bangladesh,Y,Y,PACE,PACE,R,,Y,30,FA5,200
-392,Anirudh Singh,India,N,N,BAT,SPIN,R,,Y,31,UBA5,30
-393,Anmol Sharma,India,N,N,BAT,SPIN,R,,Y,31,UBA5,30
-394,Matthew de Villiers,South Africa,Y,N,BAT,,R,,Y,31,UBA5,30
-395,Musaif Ajaz,India,N,N,BAT,SPIN,R,,Y,31,UBA5,30
-396,Atharva Ankolekar,India,N,N,AR,SPIN,L,,Y,32,UAL5,30
-397,Daksh Kamra,India,N,N,AR,SPIN,R,,Y,32,UAL5,30
-398,Dev Lakra,India,N,N,AR,PACE,R,,Y,32,UAL5,30
-399,Eden Apple Tom,India,N,N,AR,PACE,R,,Y,32,UAL5,30
-400,Jordan Thompson,England,Y,N,AR,PACE,L,,Y,32,UAL5,50
-401,Madhav Singh Pathania,India,N,N,AR,SPIN,L,,Y,32,UAL5,30
-402,Sairaj Patil,India,N,N,AR,PACE,R,,Y,32,UAL5,30
-403,Divansh Rawat,India,N,N,PACE,PACE,R,,Y,33,UFA5,50
-404,Ganesh Suthar,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
-405,Jitender Rana,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
-406,Lalit Yadav,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
-407,Manit Jasrotia,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
-408,Dheeraj Kumar,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
-409,S Sooraj Varma,India,N,N,BAT,,R,,Y,34,UBA6,30
-410,Shubham Khajuria,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
-411,Sumeir Zaveri,India,N,N,BAT,PACE,R,,Y,34,UBA6,30
-412,Yash Bhatia,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
-413,Swastik Chhikara,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
-414,Abhinav Tejrana,India,N,N,BAT,SPIN,L,,Y,34,UBA6,30
-415,Aman Khan,India,N,N,AR,PACE,R,,Y,35,UAL6,30
-416,Atit Sheth,India,N,N,AR,PACE,R,,Y,35,UAL6,30
-417,Chiragvir Dhindsa,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
-418,Hrithik Shokeen,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
-419,Mayank Rawat,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
-420,Praveen Dubey,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
-421,Tanush Kotian,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
-422,Ajay Yadav,India,N,N,PACE,PACE,L,,Y,36,UFA6,30
-423,Gideon Peters,South Africa,Y,N,PACE,PACE,R,,Y,36,UFA6,30
-424,Harsh Tanna,India,N,N,PACE,PACE,L,,Y,36,UFA6,30
-425,Irfan Umair,India,N,N,PACE,PACE,L,,Y,36,UFA6,30
-426,Sayed Irfan Aftab,India,N,N,PACE,PACE,R,,Y,36,UFA6,30
-427,Sunil Kumar,India,N,N,PACE,PACE,R,,Y,36,UFA6,30
-428,Divyansh Joshi,India,N,N,AR,PACE,R,,Y,37,UAL7,30
-429,Kartik Siddhu,India,N,N,AR,SPIN,R,,Y,37,UAL7,30
-430,R Rajkumar,India,N,N,AR,PACE,R,,Y,37,UAL7,30
-431,Rajandeep Singh,India,N,N,AR,PACE,R,,Y,37,UAL7,30
-432,Sammar Gajjar,India,N,N,AR,SPIN,L,,Y,37,UAL7,30
-433,Shubhang Hegde,India,N,N,AR,SPIN,L,,Y,37,UAL7,30
-434,Vanshaj Sharma,India,N,N,AR,SPIN,L,,Y,37,UAL7,30
-435,Amshi de Silva,USA,Y,N,AR,PACE,R,,Y,38,UAL8,40
-436,Aryan Pandey,India,N,N,AR,PACE,R,,Y,38,UAL8,30
-437,Ashwanth Valthapa,India,N,N,AR,SPIN,L,,Y,38,UAL8,30
-438,Harsh Tyagi,India,N,N,AR,SPIN,L,,Y,38,UAL8,30
-439,Luckyraj Vaghela,India,N,N,AR,PACE,R,,Y,38,UAL8,30
-440,Mopada Ravikiran,India,N,N,AR,SPIN,R,,Y,38,UAL8,30
-441,Rohit Kumar,India,N,N,AR,PACE,R,,Y,38,UAL8,30
-442,Ankit Dabas,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
-443,Irfan ul-Haq,India,N,N,AR,PACE,R,,Y,39,UAL9,30
-444,Jitender Pal,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
-445,Jonty Sidhu,India,N,N,AR,SPIN,L,,Y,39,UAL9,30
-446,Pavan Shankar,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
-447,Rohan Rana,India,N,N,AR,PACE,R,,Y,39,UAL9,30
-448,Siddhant Bansal,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
-449,Sumit Sharma,India,N,N,AR,PACE,R,,Y,39,UAL9,30
-450,Utkarsh Singh,India,N,N,AR,SPIN,L,,Y,39,UAL9,30
-451,Shamim Hossain,Bangladesh,Y,Y,BAT,SPIN,L,,Y,40,BA2,75
-452,Jordan Hermann,South Africa,Y,Y,BAT,SPIN,L,,Y,40,BA2,75
-453,Tim Robinson,New Zealand,Y,Y,BAT,,R,,Y,40,BA2,75
-454,Bevon Jacobs,New Zealand,Y,Y,BAT,PACE,R,,Y,40,BA2,200
-455,Daryl Mitchell,New Zealand,Y,Y,BAT,PACE,R,,Y,40,BA2,200
-456,Pathum Nissanka,Sri Lanka,Y,Y,BAT,,R,,Y,40,BA2,75
-457,Pavan Rathnayake,Sri Lanka,Y,Y,BAT,,R,,Y,40,BA2,75
-458,Tawhid Hridoy,Bangladesh,Y,Y,BAT,,R,,Y,40,BA2,75
+258,Keemo Paul,West Indies,Y,Y,AR,PACE,R,,Y,11,AL2,150
+259,Kuldeep Sen,India,N,Y,PACE,PACE,R,,Y,12,FA2,75
+260,Shivam Mavi,India,N,Y,PACE,PACE,R,,Y,12,FA2,75
+261,Aaryavir Sehwag,India,N,N,BAT,SPIN,R,,Y,13,UBA2,30
+262,Abhinav Manohar,India,N,N,BAT,SPIN,R,,Y,13,UBA2,30
+263,Ashwin Hebbar,India,N,N,BAT,PACE,R,,Y,13,UBA2,30
+264,Atharva Taide,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
+265,Balasubramaniam Sachin,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
+266,Kodimela Himateja,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
+267,Shikhar Mohan,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
+268,Vihaan Malhotra,India,N,N,BAT,SPIN,L,,Y,13,UBA2,30
+269,Emanjot Singh Chahal,India,N,N,AR,SPIN,R,,Y,14,UAL2,30
+270,Karan Lal,India,N,N,AR,SPIN,R,,Y,14,UAL2,30
+271,Mangesh Yadav,India,N,N,AR,PACE,L,,Y,14,UAL2,30
+272,Md Kounain Quraishi,India,N,N,AR,SPIN,R,,Y,14,UAL2,30
+273,Nachiket Bhute,India,N,N,AR,PACE,R,,Y,14,UAL2,30
+274,Samant Jakhar,India,N,N,AR,PACE,R,,Y,14,UAL2,30
+275,Sanvir Singh,India,N,N,AR,PACE,R,,Y,14,UAL2,30
+276,Yudhvir Singh,India,N,N,AR,PACE,R,,Y,14,UAL2,30
+277,Andries Gous,USA,Y,N,WK,,R,,Y,15,UWK2,50
+278,Aryan Juyal,India,N,N,WK,,R,,Y,15,UWK2,30
+279,Harvansh Pangalia,India,N,N,WK,,L,,Y,15,UWK2,30
+280,Harvik Desai,India,N,N,WK,,R,,Y,15,UWK2,30
+281,Kunal Chandela,India,N,N,WK,SPIN,R,,Y,15,UWK2,30
+282,Kunal Singh Rathore,India,N,N,WK,,L,,Y,15,UWK2,30
+283,Robin Minz,India,N,N,WK,,L,,Y,15,UWK2,30
+284,Chetan Sakariya,India,N,N,PACE,PACE,L,,Y,16,UFA2,30
+285,Harsh Raj,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
+286,Ishant Sharma,India,N,N,PACE,PACE,R,,Y,16,UFA2,50
+287,M Nidheesh,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
+288,Rishabh Rajput,India,N,N,PACE,PACE,L,,Y,16,UFA2,30
+289,Safvan Patel,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
+290,Simarjeet Singh,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
+291,Vivek Shelar,India,N,N,PACE,PACE,R,,Y,16,UFA2,30
+292,Amit Kumar,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
+293,Jhathavedh Subramanyan,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
+294,Karthik B Nair,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
+295,Mohit Rathee,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
+296,Rahul Bhutra,India,N,N,SPIN,SPIN,L,,Y,17,USP2,30
+297,Rohan Bhutra,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
+298,Vignesh Puthur,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
+299,Vishal Nishad,India,N,N,SPIN,SPIN,R,,Y,17,USP2,30
+300,Daniel Sams,Australia,Y,Y,AR,PACE,R,,Y,18,AL3,150
+301,Matthew Forde,West Indies,Y,Y,AR,PACE,R,,Y,18,AL3,125
+302,Mohammad Nabi,Afghanistan,Y,Y,AR,SPIN,R,,Y,18,AL3,100
+303,Nqobani Mokoena,South Africa,Y,Y,AR,PACE,R,,Y,18,AL3,75
+304,Adam Milne,New Zealand,Y,Y,PACE,PACE,R,,Y,19,FA3,200
+305,Blessing Muzarabani,Zimbabwe,Y,Y,PACE,PACE,R,,Y,19,FA3,75
+306,Dilshan Madushanka,Sri Lanka,Y,Y,PACE,PACE,R,,Y,19,FA3,75
+307,Fazalhaq Farooqi,Afghanistan,Y,Y,PACE,PACE,R,,Y,19,FA3,200
+308,Gerald Coetzee,South Africa,Y,Y,PACE,PACE,R,,Y,19,FA3,200
+309,Ottneil Baartman,South Africa,Y,Y,PACE,PACE,R,,Y,19,FA3,100
+310,Umesh Yadav,India,N,Y,PACE,PACE,R,,Y,19,FA3,100
+311,Ajay Mandal,India,N,N,BAT,SPIN,L,,Y,20,UBA3,30
+312,Aman Mokhade,India,N,N,BAT,SPIN,R,,Y,20,UBA3,30
+313,Ankit Kumar,India,N,N,BAT,PACE,R,,Y,20,UBA3,30
+314,Anmolpreet Singh,India,N,N,BAT,SPIN,R,,Y,20,UBA3,30
+315,Jay Jain,India,N,N,BAT,SPIN,L,,Y,20,UBA3,30
+316,Manan Vohra,India,N,N,BAT,,R,,Y,20,UBA3,30
+317,Paul Walter,England,Y,N,BAT,PACE,L,,Y,20,UBA3,50
+318,Arjun Rajput,India,N,N,AR,SPIN,L,,Y,21,UAL3,30
+319,Ayush Vartak,India,N,N,AR,PACE,R,,Y,21,UAL3,30
+320,Deepesh Devendran,India,N,N,AR,PACE,R,,Y,21,UAL3,30
+321,Kartik Yadav,India,N,N,AR,SPIN,L,,Y,21,UAL3,30
+322,Mohit Ulva,India,N,N,AR,PACE,R,,Y,21,UAL3,30
+323,R S Ambrish,India,N,N,AR,PACE,L,,Y,21,UAL3,30
+324,Tripuresh Singh,India,N,N,AR,PACE,R,,Y,21,UAL3,30
+325,Abhishek Pathak,India,N,N,WK,SPIN,R,,Y,22,UWK3,30
+326,Aditya Raval,India,N,N,WK,,R,,Y,22,UWK3,30
+327,Ashish Siwach,India,N,N,WK,,R,,Y,22,UWK3,30
+328,Athish SR,India,N,N,WK,,L,,Y,22,UWK3,30
+329,Dinesh Bana,India,N,N,WK,,R,,Y,22,UWK3,30
+330,Hardik Tamore,India,N,N,WK,,R,,Y,22,UWK3,30
+331,Rituraj Sharma,India,N,N,WK,,L,,Y,22,UWK3,30
+332,Jakeem Pollard,West Indies,Y,N,PACE,PACE,L,,Y,23,UFA3,40
+333,KM Asif,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
+334,Kuldip Yadav,India,N,N,PACE,PACE,L,,Y,23,UFA3,30
+335,Navpreet Singh,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
+336,Pranav Ragavendra,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
+337,Sahil Bhaskar,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
+338,Sayan Ghosh,India,N,N,PACE,PACE,R,,Y,23,UFA3,30
+339,Aniket Rahal,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
+340,Jassinder Singh,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
+341,Jikku Bright,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
+342,Jishan Adil,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
+343,Khairullah Nikmal,Afghanistan,Y,N,SPIN,SPIN,R,,Y,24,USP3,30
+344,Mayur Patel,India,N,N,SPIN,SPIN,R,,Y,24,USP3,30
+345,Ramesh Kumar,India,N,N,SPIN,SPIN,L,,Y,24,USP3,30
+346,Chris Green,Australia,Y,Y,AR,SPIN,R,,Y,25,AL4,75
+347,Dunith Wellalage,Sri Lanka,Y,Y,AR,SPIN,L,,Y,25,AL4,100
+348,Eathan Bosch,South Africa,Y,Y,AR,PACE,R,,Y,25,AL4,75
+349,Jason Smith,South Africa,Y,Y,AR,PACE,R,,Y,25,AL4,75
+350,Zak Foulkes,New Zealand,Y,Y,AR,PACE,R,,Y,25,AL4,100
+351,George Linde,South Africa,Y,Y,AR,SPIN,L,,Y,25,AL4,125
+352,Billy Stanlake,Australia,Y,Y,PACE,PACE,L,,Y,26,FA4,125
+353,Kwena Maphaka,South Africa,Y,Y,PACE,PACE,L,,Y,26,FA4,75
+354,Lizaad Williams,South Africa,Y,Y,PACE,PACE,L,,Y,26,FA4,75
+355,Aarya Desai,India,N,N,BAT,SPIN,L,,Y,27,UBA4,30
+356,Adarsh Singh,India,N,N,BAT,,R,,Y,27,UBA4,30
+357,Danish Malewar,India,N,N,BAT,SPIN,R,,Y,27,UBA4,30
+358,Parth Choudhary,India,N,N,BAT,,R,,Y,27,UBA4,30
+359,Rohan Kunnummal,India,N,N,BAT,SPIN,R,,Y,27,UBA4,30
+360,Sachin Yadav,India,N,N,BAT,SPIN,L,,Y,27,UBA4,30
+361,Salman Nizar,India,N,N,BAT,,L,,Y,27,UBA4,30
+362,Aman Bhadoriya,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
+363,Arjun Azad,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
+364,Aryaman Singh,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
+365,Maxwell Swaminathan,India,N,N,AR,SPIN,R,,Y,28,UAL4,30
+366,Pugazhendi Akash,India,N,N,AR,SPIN,L,,Y,28,UAL4,30
+367,Ritik Tada,India,N,N,AR,PACE,R,,Y,28,UAL4,30
+368,Sunny Sandhu,India,N,N,AR,PACE,R,,Y,28,UAL4,30
+369,Anshuman Hooda,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
+370,Arbind Rai,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
+371,Atif Mushtaq,India,N,N,PACE,PACE,L,,Y,29,UFA4,30
+372,Ishant Bhardwaj,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
+373,JJ Basson,South Africa,Y,N,PACE,PACE,L,,Y,29,UFA4,30
+374,Rakshan Readdi,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
+375,Vidwath Kaverappa,India,N,N,PACE,PACE,R,,Y,29,UFA4,30
+376,Blair Tickner,New Zealand,Y,Y,PACE,PACE,R,,Y,30,FA5,100
+377,Jayden Seales,West Indies,Y,Y,PACE,PACE,L,,Y,30,FA5,150
+378,Matthew Potts,England,Y,Y,PACE,PACE,R,,Y,30,FA5,75
+379,Reece Topley,England,Y,Y,PACE,PACE,R,,Y,30,FA5,75
+380,Hasan Mahmud,Bangladesh,Y,Y,PACE,PACE,R,,Y,30,FA5,75
+381,Anirudh Singh,India,N,N,BAT,SPIN,R,,Y,31,UBA5,30
+382,Anmol Sharma,India,N,N,BAT,SPIN,R,,Y,31,UBA5,30
+383,Matthew de Villiers,South Africa,Y,N,BAT,,R,,Y,31,UBA5,30
+384,Musaif Ajaz,India,N,N,BAT,SPIN,R,,Y,31,UBA5,30
+385,Atharva Ankolekar,India,N,N,AR,SPIN,L,,Y,32,UAL5,30
+386,Daksh Kamra,India,N,N,AR,SPIN,R,,Y,32,UAL5,30
+387,Dev Lakra,India,N,N,AR,PACE,R,,Y,32,UAL5,30
+388,Eden Apple Tom,India,N,N,AR,PACE,R,,Y,32,UAL5,30
+389,Jordan Thompson,England,Y,N,AR,PACE,L,,Y,32,UAL5,50
+390,Madhav Singh Pathania,India,N,N,AR,SPIN,L,,Y,32,UAL5,30
+391,Sairaj Patil,India,N,N,AR,PACE,R,,Y,32,UAL5,30
+392,Divansh Rawat,India,N,N,PACE,PACE,R,,Y,33,UFA5,50
+393,Ganesh Suthar,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
+394,Jitender Rana,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
+395,Lalit Yadav,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
+396,Manit Jasrotia,India,N,N,PACE,PACE,R,,Y,33,UFA5,30
+397,Dheeraj Kumar,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
+398,S Sooraj Varma,India,N,N,BAT,,R,,Y,34,UBA6,30
+399,Shubham Khajuria,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
+400,Sumeir Zaveri,India,N,N,BAT,PACE,R,,Y,34,UBA6,30
+401,Yash Bhatia,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
+402,Swastik Chhikara,India,N,N,BAT,SPIN,R,,Y,34,UBA6,30
+403,Abhinav Tejrana,India,N,N,BAT,SPIN,L,,Y,34,UBA6,30
+404,Aman Khan,India,N,N,AR,PACE,R,,Y,35,UAL6,30
+405,Atit Sheth,India,N,N,AR,PACE,R,,Y,35,UAL6,30
+406,Chiragvir Dhindsa,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
+407,Hrithik Shokeen,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
+408,Mayank Rawat,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
+409,Praveen Dubey,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
+410,Tanush Kotian,India,N,N,AR,SPIN,R,,Y,35,UAL6,30
+411,Ajay Yadav,India,N,N,PACE,PACE,L,,Y,36,UFA6,30
+412,Gideon Peters,South Africa,Y,N,PACE,PACE,R,,Y,36,UFA6,30
+413,Harsh Tanna,India,N,N,PACE,PACE,L,,Y,36,UFA6,30
+414,Irfan Umair,India,N,N,PACE,PACE,L,,Y,36,UFA6,30
+415,Sayed Irfan Aftab,India,N,N,PACE,PACE,R,,Y,36,UFA6,30
+416,Sunil Kumar,India,N,N,PACE,PACE,R,,Y,36,UFA6,30
+417,Divyansh Joshi,India,N,N,AR,PACE,R,,Y,37,UAL7,30
+418,Kartik Siddhu,India,N,N,AR,SPIN,R,,Y,37,UAL7,30
+419,R Rajkumar,India,N,N,AR,PACE,R,,Y,37,UAL7,30
+420,Rajandeep Singh,India,N,N,AR,PACE,R,,Y,37,UAL7,30
+421,Sammar Gajjar,India,N,N,AR,SPIN,L,,Y,37,UAL7,30
+422,Shubhang Hegde,India,N,N,AR,SPIN,L,,Y,37,UAL7,30
+423,Vanshaj Sharma,India,N,N,AR,SPIN,L,,Y,37,UAL7,30
+424,Amshi de Silva,USA,Y,N,AR,PACE,R,,Y,38,UAL8,40
+425,Aryan Pandey,India,N,N,AR,PACE,R,,Y,38,UAL8,30
+426,Ashwanth Valthapa,India,N,N,AR,SPIN,L,,Y,38,UAL8,30
+427,Harsh Tyagi,India,N,N,AR,SPIN,L,,Y,38,UAL8,30
+428,Luckyraj Vaghela,India,N,N,AR,PACE,R,,Y,38,UAL8,30
+429,Mopada Ravikiran,India,N,N,AR,SPIN,R,,Y,38,UAL8,30
+430,Rohit Kumar,India,N,N,AR,PACE,R,,Y,38,UAL8,30
+431,Ankit Dabas,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
+432,Irfan ul-Haq,India,N,N,AR,PACE,R,,Y,39,UAL9,30
+433,Jitender Pal,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
+434,Jonty Sidhu,India,N,N,AR,SPIN,L,,Y,39,UAL9,30
+435,Pavan Shankar,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
+436,Rohan Rana,India,N,N,AR,PACE,R,,Y,39,UAL9,30
+437,Siddhant Bansal,India,N,N,AR,SPIN,R,,Y,39,UAL9,30
+438,Sumit Sharma,India,N,N,AR,PACE,R,,Y,39,UAL9,30
+439,Utkarsh Singh,India,N,N,AR,SPIN,L,,Y,39,UAL9,30
+440,Shamim Hossain,Bangladesh,Y,Y,BAT,SPIN,L,,Y,40,BA2,75
+441,Jordan Hermann,South Africa,Y,Y,BAT,SPIN,L,,Y,40,BA2,75
+442,Tim Robinson,New Zealand,Y,Y,BAT,,R,,Y,40,BA2,75
+443,Bevon Jacobs,New Zealand,Y,Y,BAT,PACE,R,,Y,40,BA2,200
+444,Daryl Mitchell,New Zealand,Y,Y,BAT,PACE,R,,Y,40,BA2,200
+445,Pathum Nissanka,Sri Lanka,Y,Y,BAT,,R,,Y,40,BA2,75
+446,Pavan Rathnayake,Sri Lanka,Y,Y,BAT,,R,,Y,40,BA2,75
+447,Tawhid Hridoy,Bangladesh,Y,Y,BAT,,R,,Y,40,BA2,75

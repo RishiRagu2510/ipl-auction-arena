@@ -204,7 +204,7 @@ export async function skipAuction(
   { db, engine }: AuctionDeps,
   leagueId: string,
   userId: string,
-  mode: 'set' | 'tournament',
+  mode: 'player' | 'set' | 'tournament',
 ): Promise<void> {
   await creatorSettings(db, leagueId, userId);
   const r = await engine.skip(leagueId, mode);

@@ -1,7 +1,7 @@
 // The app's job handlers (worker role).
-import { roomOfSeason } from '@arena/auction';
+import { finishedRoom } from '@arena/auction';
 import { purgeOldAnalytics } from '@arena/identity';
-import { heldSeasons, purgeOldChat } from '@arena/league';
+import { auctionSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
 import { type FinishDeps, finishAuction } from '../services/finish';
 import {
@@ -73,9 +73,16 @@ export function appHandlers(
       if (deps.reminders) await sendDueReminders({ db, ...deps.reminders });
     },
     'auction.retry-held': async () => {
-      for (const seasonId of await heldSeasons(db)) {
-        const roomId = await roomOfSeason(db, seasonId);
-        if (roomId) await finishAuction(deps, roomId);
+      // Also auctions that are over but whose finish ran out of retries. One league's problem does
+      // not stop the others.
+      for (const seasonId of await auctionSeasons(db)) {
+        const roomId = await finishedRoom(db, seasonId);
+        if (!roomId) continue;
+        try {
+          await finishAuction(deps, roomId);
+        } catch (e) {
+          console.error(`[auction] finish of ${roomId} failed again: ${(e as Error).message}`);
+        }
       }
     },
   };

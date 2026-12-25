@@ -107,7 +107,9 @@ async function catalogPlayers(db: SqlClient) {
 function isAuctionSetCsv(csv: string): boolean {
   const lines = csv.split(/\r?\n/).slice(0, 3);
   return lines.some((l) =>
-    l.startsWith('Set,Player Name,Role,Country,Base Price,Status,Origin,Batting Hand,Bowling Style'),
+    l.startsWith(
+      'Set,Player Name,Role,Country,Base Price,Status,Origin,Batting Hand,Bowling Style',
+    ),
   );
 }
 
@@ -439,6 +441,30 @@ export async function findPlayers(db: SqlClient, q: string): Promise<AdminPlayer
     bowlingStyle: r.bowling_style,
     currentIplTeam: r.current_ipl_team,
   }));
+}
+
+export async function updatePlayer(
+  db: SqlClient,
+  playerId: number,
+  patch: { name: string; role: PlayerRow['role']; auctionSet: number; basePriceLakh: number },
+): Promise<void> {
+  const bowlingStyle =
+    patch.role === 'PACE' || patch.role === 'SPIN'
+      ? patch.role
+      : patch.role === 'AR'
+        ? 'PACE'
+        : null;
+  await db.query(
+    `UPDATE catalog.players
+        SET name = $2,
+            display_name_override = NULL,
+            role = $3,
+            bowling_style = COALESCE(bowling_style, $4),
+            auction_set = $5,
+            base_price_lakh = $6
+      WHERE id = $1`,
+    [playerId, patch.name, patch.role, bowlingStyle, patch.auctionSet, patch.basePriceLakh],
+  );
 }
 
 async function setPlayer(

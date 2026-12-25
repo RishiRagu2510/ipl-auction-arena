@@ -101,8 +101,13 @@ export function RoomPage() {
       setAnnounce(text);
       if (toFeed) setFeed((f) => [{ id: ++lineId.current, text }, ...f].slice(0, 14));
     };
+    const apiOrigin = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
+    const wsUrl = apiOrigin
+      ? `${apiOrigin.replace(/^http/, 'ws')}/ws`
+      : `${scheme}://${window.location.host}/ws`;
     const c = new RoomConnection({
-      url: `${scheme}://${window.location.host}/ws`,
+      url: wsUrl,
+      pingMs: 15_000,
       seat: async () => (await api.seat(leagueId)).seatToken,
       onStatus: setStatus,
       onEvent: (e: ServerEvent) => {
@@ -130,6 +135,7 @@ export function RoomPage() {
             say('You entered the room.');
             break;
           case 'lot.opened':
+            refreshPlayers();
             refreshPlayers();
             say(
               `Now: ${e.payload.player.name}, base ${formatLakh(e.payload.player.basePrice)}. Set ${e.payload.player.auctionSet}, ${setName(e.payload.player.setCode)}.`,
@@ -397,7 +403,7 @@ export function RoomPage() {
         <div
           className={`flex flex-col gap-6 ${
             view.phase === 'AUCTION' || view.lot
-              ? 'lg:grid lg:grid-cols-[3fr_2fr] lg:items-start'
+              ? 'lg:grid lg:grid-cols-[3fr_2fr] lg:grid-rows-[auto_1fr] lg:items-start'
               : ''
           }`}
         >
@@ -405,6 +411,7 @@ export function RoomPage() {
             {view.phase === 'AUCTION' || view.lot ? (
               <LotPanel
                 view={view}
+                players={auctionPlayers.data?.players}
                 teams={teamList}
                 myFranchise={myFranchise}
                 live={live}
@@ -413,6 +420,7 @@ export function RoomPage() {
                 isCreator={Boolean(l?.isCreator)}
                 onPause={() => conn.current?.send('auction.pause', {})}
                 onResume={() => conn.current?.send('auction.resume', {})}
+                onSkipPlayer={() => conn.current?.send('auction.skip_player', {})}
                 onSkipSet={() => conn.current?.send('auction.skip_set', {})}
                 onSkipToTournament={() => conn.current?.send('auction.skip_to_tournament', {})}
                 sound={sound}
@@ -462,7 +470,8 @@ export function RoomPage() {
                   <p className="text-ink-muted">Waiting for the creator to start the auction.</p>
                   {l ? (
                     <span className="rounded-full bg-night-800 px-3 py-1 text-xs font-medium text-ink-muted ring-1 ring-night-700">
-                      {l.franchises.filter((f) => f.owner).length}/{l.franchises.length} owners joined
+                      {l.franchises.filter((f) => f.owner).length}/{l.franchises.length} owners
+                      joined
                     </span>
                   ) : null}
                 </div>
@@ -535,7 +544,7 @@ export function RoomPage() {
               ))}
             </div>
           ) : null}
-          <div className="order-3 flex flex-col gap-6 lg:order-none lg:col-start-1">
+          <div className="order-3 flex flex-col gap-3 lg:order-none lg:col-start-1">
             <div className={mobileTab === 'CHAT' ? 'block' : 'hidden lg:block'}>
               <ChatPanel
                 leagueId={leagueId}

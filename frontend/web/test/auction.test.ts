@@ -251,3 +251,11 @@ describe('skipping (docs/adr/0064)', () => {
     expect(apply(between, ev(13, 'auction.skipped', { mode: 'set', lots: 7 }))).toEqual(between);
   });
 });
+
+describe('entering the room after the auction ended', () => {
+  it('shows that it is over, not "next player coming up"', () => {
+    const state = { leagueId: LOT, seasonNo: 1, phase: 'AUCTION' as const, franchises, lot: null };
+    expect(fromSnapshot(10, { ...state, finished: true }).finished).toBe(true);
+    expect(fromSnapshot(10, state).finished).toBe(false);
+  });
+});

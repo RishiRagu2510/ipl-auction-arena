@@ -1,7 +1,7 @@
 // The admin API (P1-14; README "Admin page"; docs/adr/0027). Everything under /api/admin needs
 // an admin (ADMIN_EMAILS) whose sign-in is under 12 hours old; the check runs before the body is
 // read, so a non-admin gets 403 whatever they send. Every change writes an audit row.
-import { findPlayers, planImport, saveImport } from '@arena/catalog';
+import { findPlayers, planImport, saveImport, updatePlayer } from '@arena/catalog';
 import {
   AdminAnalyticsResponse,
   AdminPlayersResponse,
@@ -10,6 +10,7 @@ import {
   AdminUsersResponse,
   AuditResponse,
   BanRequest,
+  EditPlayerRequest,
   ErrorResponse,
   ImportPreview,
   ImportRequest,
@@ -157,8 +158,8 @@ export function adminRoutes(api: FastifyInstance, deps: AdminDeps & { auth: Auth
     {
       schema: {
         tags,
-        summary: 'Find accounts by email, name or id',
-        querystring: AdminSearchQuery,
+        summary: 'Find accounts by email, name or id, or list all accounts',
+        querystring: z.strictObject({ q: z.string().trim().max(100).default('') }),
         response: { 200: AdminUsersResponse, ...errors },
       },
     },
@@ -247,6 +248,22 @@ export function adminRoutes(api: FastifyInstance, deps: AdminDeps & { auth: Auth
     },
   );
 
+  app.post(
+    '/players/:playerId/edit',
+    {
+      schema: {
+        tags,
+        summary: 'Edit a player name, role, set number, and base price',
+        params: PlayerParams,
+        body: EditPlayerRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await updatePlayer(db, req.params.playerId, req.body);
+      return reply.status(204).send(null);
+    },
+  );
   app.post(
     '/imports',
     {

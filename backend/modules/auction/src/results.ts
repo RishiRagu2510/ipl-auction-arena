@@ -91,6 +91,18 @@ export async function auctionOutcome(
 }
 
 /** The room of a season's auction. */
+/** The season's auction room once its auction is over; null while it runs. */
+export async function finishedRoom(db: SqlClient, seasonId: string): Promise<string | null> {
+  return (
+    (
+      await db.query<{ id: string }>(
+        'SELECT id FROM auction.rooms WHERE season_id = $1 AND finished_at IS NOT NULL',
+        [seasonId],
+      )
+    ).rows[0]?.id ?? null
+  );
+}
+
 export async function roomOfSeason(db: SqlClient, seasonId: string): Promise<string | null> {
   return (
     (

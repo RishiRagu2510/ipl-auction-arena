@@ -18,6 +18,10 @@ import {
   CreateLeagueResponse,
   ErrorResponse,
   FranchisesResponse,
+  HandBowlerRequest,
+  HandPickRequest,
+  HandTossRequest,
+  HandView,
   HistorySeasonsResponse,
   JoinLeagueRequest,
   JoinLeagueResponse,
@@ -47,10 +51,6 @@ import {
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
-  HandBowlerRequest,
-  HandPickRequest,
-  HandTossRequest,
-  HandView,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
@@ -124,17 +124,17 @@ import { assertNameAllowed, withNames } from '../services/chat';
 import { historySeasons, seasonHistory } from '../services/history';
 import {
   finishSeason,
+  handView,
   liveView,
   matchesView,
   pauseMatches,
   pressReady,
   startMatches,
   submitCall,
-  handView,
   submitHandBowler,
+  submitLineup,
   submitPick,
   submitToss,
-  submitLineup,
 } from '../services/matches';
 import { retentionView, submitPicks } from '../services/retention';
 import { scorecard, trophyCabinet } from '../services/scorecard';
@@ -1194,7 +1194,13 @@ export function apiRoutes(
       },
     },
     async (req, reply) => {
-      await submitToss(matches, req.params.id, req.params.matchNo, await player(auth, db, req), req.body);
+      await submitToss(
+        matches,
+        req.params.id,
+        req.params.matchNo,
+        await player(auth, db, req),
+        req.body,
+      );
       return reply.status(204).send(null);
     },
   );
@@ -1210,7 +1216,13 @@ export function apiRoutes(
       },
     },
     async (req, reply) => {
-      await submitPick(matches, req.params.id, req.params.matchNo, await player(auth, db, req), req.body);
+      await submitPick(
+        matches,
+        req.params.id,
+        req.params.matchNo,
+        await player(auth, db, req),
+        req.body,
+      );
       return reply.status(204).send(null);
     },
   );

@@ -274,6 +274,8 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           if (c.type === 'auction.pause') return pauseAuction(auction, room.leagueId, room.userId);
           if (c.type === 'auction.resume')
             return resumeAuction(auction, room.leagueId, room.userId);
+          if (c.type === 'auction.skip_player')
+            return skipAuction(auction, room.leagueId, room.userId, 'player');
           if (c.type === 'auction.skip_set')
             return skipAuction(auction, room.leagueId, room.userId, 'set');
           if (c.type === 'auction.skip_to_tournament')

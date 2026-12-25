@@ -3,6 +3,7 @@
 import type { SeasonTable } from '@arena/contracts';
 import { Card, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
 import { overs, STAGE_WORDS } from './lineup';
@@ -120,81 +121,125 @@ function Bracket({ v, name }: { v: SeasonTable; name: (id: number) => string }) 
 }
 
 function Caps({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
+  const [tab, setTab] = useState<'orange' | 'sixes' | 'purple' | 'mvp'>('orange');
   // Strike rate and economy are for display only; the caps are decided on whole numbers.
   const sr = (runs: number, balls: number) => (balls ? ((100 * runs) / balls).toFixed(1) : '–');
   const econ = (runs: number, balls: number) => (balls ? ((6 * runs) / balls).toFixed(2) : '–');
-  return (
-    <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:pb-0">
-      <div
-        className="w-[85vw] max-w-sm shrink-0 snap-start rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700 md:w-auto md:max-w-none"
-        data-testid="orange-cap"
-      >
-        <h3 className="mb-2 text-sm font-bold text-ink">Orange Cap (runs)</h3>
-        {v.orangeCap.length ? (
-          <ol className="flex flex-col divide-y divide-night-700/50">
-            {v.orangeCap.map((p, idx) => (
-              <li
-                key={p.playerId}
-                className={`flex items-center justify-between gap-2 py-1.5 ${p.holder ? 'font-semibold' : ''}`}
-              >
-                <div className="min-w-0">
-                  <span className="mr-1.5 text-xs text-ink-faint">{idx + 1}.</span>
-                  <span className="text-ink">{p.name}</span>{' '}
-                  <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span>
-                  {p.holder ? (
-                    <span className="ml-1.5 rounded bg-gold-400/20 px-1.5 py-0.5 text-[10px] font-bold text-gold-300">
-                      CAP
-                    </span>
-                  ) : null}
-                </div>
-                <span className="shrink-0 text-right text-xs tabular-nums text-ink-muted">
-                  <span className="font-bold text-gold-300">{p.runs}</span> ({p.balls}b · SR{' '}
-                  {sr(p.runs, p.balls)})
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-ink-faint">No runs yet.</p>
-        )}
-      </div>
-      <Race
-        testId="most-sixes"
-        title="Most Sixes"
-        rows={v.mostSixes}
-        name={name}
-        line={(p) => `${p.sixes} sixes off ${p.balls} balls`}
-        empty="No sixes yet."
-      />
-      <Race
-        testId="mvp"
-        title="MVP (points)"
-        rows={v.mvp}
-        name={name}
-        line={(p) => `${(p.mvpTenths / 10).toFixed(1)} points`}
-        empty="No points yet."
-      />
-      <div
-        className="w-[85vw] max-w-sm shrink-0 snap-start rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700 md:w-auto md:max-w-none"
-        data-testid="purple-cap"
-      >
-        <h3 className="mb-2 text-sm font-bold text-ink">Purple Cap (wickets)</h3>
-        {v.purpleCap.length ? (
-          <ol className="flex flex-col divide-y divide-night-700/50">
-            {v.purpleCap.map((p) => (
-              <li key={p.playerId} className={`py-1.5 ${p.holder ? 'font-semibold' : ''}`}>
-                {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
-                {p.wickets} wickets in {overs(p.ballsBowled)} overs (econ{' '}
-                {econ(p.runsConceded, p.ballsBowled)})
-                {p.holder ? <span className="ml-1 text-xs text-gold-400">cap</span> : null}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-ink-faint">No wickets yet.</p>
-        )}
-      </div>
+  const orangeCard = (
+    <div className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700" data-testid="orange-cap">
+      <h3 className="mb-2 text-sm font-bold text-ink">Orange Cap (runs)</h3>
+      {v.orangeCap.length ? (
+        <ol className="flex flex-col divide-y divide-night-700/50">
+          {v.orangeCap.map((p, idx) => (
+            <li
+              key={p.playerId}
+              className={`flex items-center justify-between gap-2 py-1.5 ${p.holder ? 'font-semibold' : ''}`}
+            >
+              <div className="min-w-0">
+                <span className="mr-1.5 text-xs text-ink-faint">{idx + 1}.</span>
+                <span className="text-ink">{p.name}</span>{' '}
+                <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span>
+                {p.holder ? (
+                  <span className="ml-1.5 rounded bg-gold-400/20 px-1.5 py-0.5 text-[10px] font-bold text-gold-300">
+                    CAP
+                  </span>
+                ) : null}
+              </div>
+              <span className="shrink-0 text-right text-xs tabular-nums text-ink-muted">
+                <span className="font-bold text-gold-300">{p.runs}</span> ({p.balls}b · SR{' '}
+                {sr(p.runs, p.balls)})
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-ink-faint">No runs yet.</p>
+      )}
     </div>
+  );
+  const sixesCard = (
+    <Race
+      testId="most-sixes"
+      title="Most Sixes"
+      rows={v.mostSixes}
+      name={name}
+      line={(p) => `${p.sixes} sixes off ${p.balls} balls`}
+      empty="No sixes yet."
+    />
+  );
+  const mvpCard = (
+    <Race
+      testId="mvp"
+      title="MVP (points)"
+      rows={v.mvp}
+      name={name}
+      line={(p) => `${(p.mvpTenths / 10).toFixed(1)} points`}
+      empty="No points yet."
+    />
+  );
+  const purpleCard = (
+    <div className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700" data-testid="purple-cap">
+      <h3 className="mb-2 text-sm font-bold text-ink">Purple Cap (wickets)</h3>
+      {v.purpleCap.length ? (
+        <ol className="flex flex-col divide-y divide-night-700/50">
+          {v.purpleCap.map((p) => (
+            <li key={p.playerId} className={`py-1.5 ${p.holder ? 'font-semibold' : ''}`}>
+              {p.name} <span className="text-xs text-ink-faint">{name(p.franchiseId)}</span> ·{' '}
+              {p.wickets} wickets in {overs(p.ballsBowled)} overs (econ{' '}
+              {econ(p.runsConceded, p.ballsBowled)})
+              {p.holder ? <span className="ml-1 text-xs text-gold-400">cap</span> : null}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-ink-faint">No wickets yet.</p>
+      )}
+    </div>
+  );
+  const tabs: Array<{ id: typeof tab; label: string }> = [
+    { id: 'orange', label: 'Orange Cap' },
+    { id: 'sixes', label: 'Most Sixes' },
+    { id: 'purple', label: 'Purple Cap' },
+    { id: 'mvp', label: 'MVP' },
+  ];
+  return (
+    <>
+      <div className="flex flex-col gap-3 md:hidden">
+        <div
+          className="grid grid-cols-4 gap-1 rounded-xl bg-night-900 p-1 ring-1 ring-night-700"
+          role="tablist"
+          aria-label="Season leaders"
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                tab === t.id ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'orange'
+          ? orangeCard
+          : tab === 'sixes'
+            ? sixesCard
+            : tab === 'purple'
+              ? purpleCard
+              : mvpCard}
+      </div>
+      <div className="hidden md:grid md:grid-cols-2 md:gap-4">
+        {orangeCard}
+        {sixesCard}
+        {mvpCard}
+        {purpleCard}
+      </div>
+    </>
   );
 }
 
@@ -262,7 +307,23 @@ const UNIT: Partial<Record<SeasonTable['awards'][number]['award'], string>> = {
 function Awards({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
   return (
     <div data-testid="awards">
-      <h3 className="mb-1 font-semibold">Awards</h3>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Awards</h3>
+        <button
+          type="button"
+          onClick={() => {
+            const lines = v.awards.map((a) => {
+              const who = a.name ? `${a.name} (${name(a.franchiseId)})` : name(a.franchiseId);
+              const val = a.value !== null ? ` · ${a.value} ${UNIT[a.award] ?? ''}` : '';
+              return `${AWARD_WORDS[a.award]}: ${who}${val}`;
+            });
+            void navigator.clipboard?.writeText(lines.join('\n'));
+          }}
+          className="rounded-md bg-night-800 px-2 py-0.5 text-[11px] font-medium text-ink-muted ring-1 ring-night-700 hover:text-ink"
+        >
+          Copy
+        </button>
+      </div>
       <ul className="flex flex-col gap-0.5">
         {v.awards.map((a) => (
           <li key={`${a.award}-${a.playerId ?? a.franchiseId}`}>

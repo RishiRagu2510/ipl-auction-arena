@@ -392,7 +392,7 @@ export class AuctionEngine {
    * The creator skips the rest of the open lot's set, or every lot left (docs/adr/0064). The open
    * lot closes as usual first; the skipped lots go unsold as the next lot would open.
    */
-  async skip(leagueId: string, mode: 'set' | 'tournament'): Promise<SkipResult> {
+  async skip(leagueId: string, mode: 'player' | 'set' | 'tournament'): Promise<SkipResult> {
     return (await this.run(SKIP, this.keys(leagueId), [leagueId, this.keep, mode])) as SkipResult;
   }
 

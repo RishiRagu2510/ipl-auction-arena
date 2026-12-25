@@ -176,7 +176,6 @@ function Accounts() {
   const users = useQuery({
     queryKey: ['admin', 'users', q],
     queryFn: () => api.admin.users(q),
-    enabled: q.length > 0,
   });
   return (
     <div className="flex flex-col gap-4">
@@ -293,19 +292,24 @@ function Players() {
   const [problem, setProblem] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [name, setName] = useState('');
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRole, setEditRole] = useState<'BAT' | 'WK' | 'AR' | 'PACE' | 'SPIN'>('BAT');
+  const [editSet, setEditSet] = useState('1');
+  const [editPrice, setEditPrice] = useState('30');
   const act = async (fn: () => Promise<unknown>) => {
     setProblem(null);
     try {
       await fn();
       setRenaming(null);
+      setEditing(null);
       await qc.invalidateQueries({ queryKey: ['admin'] });
     } catch (e) {
       setProblem(problemOf(e));
     }
   };
 
-  const formatBasePrice = (lakh: number) =>
-    lakh >= 100 ? `₹${lakh / 100} Cr` : `₹${lakh} L`;
+  const formatBasePrice = (lakh: number) => (lakh >= 100 ? `₹${lakh / 100} Cr` : `₹${lakh} L`);
 
   const sets = (() => {
     const list = players.data?.players ?? [];
@@ -366,7 +370,70 @@ function Players() {
                       Shown as "{p.shownAs}"{p.hidden ? ' · hidden from future pools' : ''}
                       {p.listed ? '' : ' · not in the latest players.csv'}
                     </p>
-                    {renaming === p.playerId ? (
+                    {editing === p.playerId ? (
+                      <form
+                        className="mt-3 flex flex-wrap items-end gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void act(() =>
+                            api.admin.editPlayer(p.playerId, {
+                              name: editName.trim(),
+                              role: editRole,
+                              auctionSet: Number(editSet),
+                              basePriceLakh: Number(editPrice),
+                            }),
+                          );
+                        }}
+                      >
+                        <TextField
+                          label="Name"
+                          value={editName}
+                          minLength={2}
+                          maxLength={60}
+                          required
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="min-w-40 flex-1"
+                        />
+                        <label className="flex flex-col gap-1 text-xs font-medium text-ink-muted">
+                          Role
+                          <select
+                            value={editRole}
+                            onChange={(e) =>
+                              setEditRole(e.target.value as 'BAT' | 'WK' | 'AR' | 'PACE' | 'SPIN')
+                            }
+                            className="rounded-xl bg-night-900 px-3 py-2 text-sm text-ink ring-1 ring-night-700"
+                          >
+                            {(['BAT', 'WK', 'AR', 'PACE', 'SPIN'] as const).map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <TextField
+                          label="Set"
+                          type="number"
+                          min={1}
+                          required
+                          value={editSet}
+                          onChange={(e) => setEditSet(e.target.value)}
+                          className="w-20"
+                        />
+                        <TextField
+                          label="Price (L)"
+                          type="number"
+                          min={30}
+                          required
+                          value={editPrice}
+                          onChange={(e) => setEditPrice(e.target.value)}
+                          className="w-24"
+                        />
+                        <Button type="submit">Save</Button>
+                        <Button variant="secondary" onClick={() => setEditing(null)}>
+                          Cancel
+                        </Button>
+                      </form>
+                    ) : renaming === p.playerId ? (
                       <form
                         className="mt-3 flex flex-wrap items-end gap-2"
                         onSubmit={(e) => {
@@ -398,6 +465,18 @@ function Players() {
                             Hide (show as "Player {p.playerId}")
                           </Button>
                         )}
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setEditing(p.playerId);
+                            setEditName(p.name);
+                            setEditRole(p.role);
+                            setEditSet(String(p.auctionSet));
+                            setEditPrice(String(p.basePriceLakh));
+                          }}
+                        >
+                          Edit
+                        </Button>
                         <Button
                           variant="secondary"
                           onClick={() => {
@@ -465,25 +544,47 @@ function Import() {
   };
   return (
     <div className="flex flex-col gap-4">
-      <fieldset className="flex flex-wrap gap-4">
-        <legend className="mb-2 text-sm font-semibold">Which file?</legend>
-        {(['players', 'teams'] as const).map((k) => (
-          <label key={k} className="flex items-center gap-2">
-            <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
-            {k}.csv
-          </label>
-        ))}
-      </fieldset>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Choose the file (nothing changes until you press Apply)
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          data-testid="import-file"
-          onChange={(e) => void onFile(e.target.files?.[0])}
-          className="text-ink-muted"
-        />
-      </label>
+      <Card>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-xs font-semibold uppercase tracking-wider text-ink-faint">
+            Which file?
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {(['players', 'teams'] as const).map((k) => (
+              <label
+                key={k}
+                className={`cursor-pointer rounded-xl px-4 py-2 text-sm font-semibold ring-1 transition ${
+                  kind === k
+                    ? 'bg-gold-400 text-night-950 ring-gold-400'
+                    : 'bg-night-900 text-ink-muted ring-night-700 hover:text-ink'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="kind"
+                  checked={kind === k}
+                  onChange={() => setKind(k)}
+                  className="sr-only"
+                />
+                {k}.csv
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label className="mt-4 flex cursor-pointer flex-col gap-2 rounded-xl border border-dashed border-night-600 bg-night-900/60 p-4 text-sm font-medium text-ink transition hover:border-gold-400/60">
+          <span>Choose CSV file</span>
+          <span className="text-xs font-normal text-ink-faint">
+            Nothing changes until you press Apply.
+          </span>
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            data-testid="import-file"
+            onChange={(e) => void onFile(e.target.files?.[0])}
+            className="mt-1 text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-night-800 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-night-700"
+          />
+        </label>
+      </Card>
       {busy ? <Loading label="Working" /> : null}
       {problem ? <Alert tone="error">{problem}</Alert> : null}
       {done ? (

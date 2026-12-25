@@ -143,26 +143,24 @@ async function roomSocket(leagueId: string, cookie: string): Promise<Socket> {
 }
 
 describe('the trade window (docs/adr/0065)', () => {
-  it('opens after the auction with two or more human owners, for 48 hours; not with one', async () => {
+  it('opens after the auction for 48 hours, also with one human owner', async () => {
     const before = Date.now();
     const many = await afterAuction('Opens');
     expect(await status(many.seasonId)).toBe('TRADES');
     expect(many.deadline).toBeGreaterThanOrEqual(before + TRADE_WINDOW_MS);
     expect(TRADE_WINDOW_MS).toBe(48 * 3600 * 1000);
     const alone = await afterAuction('Alone', { humans: 1 });
-    expect(alone.deadline).toBeNull();
-    expect(await status(alone.seasonId)).toBe('AUCTION'); // the caller moves it on, as before
+    expect(alone.deadline).toBeGreaterThanOrEqual(before + TRADE_WINDOW_MS);
+    expect(await status(alone.seasonId)).toBe('TRADES');
   });
 
-  it("shows the human owners' squads and purses; a swap moves contracts and purses", async () => {
+  it('shows every squad and purses; a swap moves contracts and purses', async () => {
     const t = await afterAuction('Swap');
     const v = await view(t.creator, t.seasonId);
     expect(v.status).toBe('OPEN');
     expect(v.myFranchise).toBe(CREATOR);
     expect(v.squads.map((s: { franchiseId: number }) => s.franchiseId)).toEqual([
-      FRIEND,
-      THIRD,
-      CREATOR,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
     ]);
     const purseOf = (vv: typeof v, f: number) =>
       vv.squads.find((s: { franchiseId: number }) => s.franchiseId === f).purse as number;
@@ -210,13 +208,14 @@ describe('the trade window (docs/adr/0065)', () => {
     socket.ws.close();
   });
 
-  it('refuses bots, the same team, players not in the squads, and squads outside 18 to 25', async () => {
+  it('a bot answers at once; refuses the same team, players not in the squads, and squads outside 18 to 25', async () => {
     const t = await afterAuction('Refuse');
     const code = async (r: Promise<{ status: number; body: { error: { code: string } } }>) =>
       (await r).body.error.code;
-    expect(await code(offer(t.creator, t.seasonId, 9, [id(CREATOR, 6)], [id(9, 6)]))).toBe(
-      'TRADE_PARTNER_NOT_HUMAN',
-    );
+    // Without GEMINI_API_KEY a bot accepts any legal offer.
+    expect(
+      (await offer(t.creator, t.seasonId, 9, [id(CREATOR, 8)], [id(9, 8)])).body,
+    ).toMatchObject({ status: 'ACCEPTED' });
     expect(
       await code(offer(t.creator, t.seasonId, CREATOR, [id(CREATOR, 6)], [id(CREATOR, 7)])),
     ).toBe('TRADE_SAME_TEAM');

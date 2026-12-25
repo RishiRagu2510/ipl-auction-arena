@@ -37,14 +37,20 @@ export function prompt(v: HandView, name: (id: number) => string): string {
       ? 'You won the toss. Bat or bowl first?'
       : `Waiting for ${v.toss.winner ? name(v.toss.winner) : 'the winner'} to choose…`;
   if (v.myTurn === 'BAT')
-    return v.myPick !== null ? `You picked ${v.myPick}. Waiting for the bowler…` : 'Pick 1 to 6 to bat.';
+    return v.myPick !== null
+      ? `You picked ${v.myPick}. Waiting for the bowler…`
+      : 'Pick 1 to 6 to bat.';
   if (v.myTurn === 'BOWL')
-    return v.myPick !== null ? `You picked ${v.myPick}. Waiting for the batter…` : 'Pick 1 to 6 to bowl.';
+    return v.myPick !== null
+      ? `You picked ${v.myPick}. Waiting for the batter…`
+      : 'Pick 1 to 6 to bowl.';
   return 'Live hand cricket.';
 }
 
 export function tossLine(v: HandView, name: (id: number) => string): string | null {
   if (!v.toss.coin || !v.toss.winner) return null;
   const w = name(v.toss.winner);
-  return v.toss.choseTo ? `${w} won the toss and chose to ${v.toss.choseTo.toLowerCase()}.` : `${w} won the toss.`;
+  return v.toss.choseTo
+    ? `${w} won the toss and chose to ${v.toss.choseTo.toLowerCase()}.`
+    : `${w} won the toss.`;
 }

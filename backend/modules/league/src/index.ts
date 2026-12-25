@@ -26,8 +26,8 @@ export {
 export { EXTRA_BLOCKED_WORDS, MILD_ALLOWED_WORDS } from './chat-names';
 export type { NewContract, SeasonRow } from './contracts';
 export {
+  auctionSeasons,
   completeAuctionSeason,
-  heldSeasons,
   holdSeason,
   seasonById,
   writeContracts,

@@ -25,7 +25,10 @@ export function HandMatchCard({
   const [busy, setBusy] = useState(false);
   const [bowler, setBowler] = useState<number | null>(null);
   const [tab, setTab] = useState<'LIVE' | 'SCORECARD'>('LIVE');
-  const [timeline, setTimeline] = useState<Array<{ ball: number; text: string; title: string }>>([]);
+  const [seenOver, setSeenOver] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<
+    Array<{ ball: number; innings: number; over: number; text: string; title: string }>
+  >([]);
   const [now, setNow] = useState(Date.now());
   const id = useId();
   useEffect(() => {
@@ -33,21 +36,32 @@ export function HandMatchCard({
     return () => clearInterval(t);
   }, []);
   const v = q.data;
+  const curInnings = v?.next?.innings;
+  useEffect(() => {
+    if (curInnings !== undefined) {
+      setTimeline((prev) => (prev.length && prev[0]?.innings !== curInnings ? [] : prev));
+    }
+  }, [curInnings]);
   useEffect(() => {
     if (!v?.lastBall || v.ball === 0) return;
     const lb = v.lastBall;
+    const inn = v.next?.innings ?? 1;
+    const ov = v.next?.over ?? 0;
     setTimeline((prev) => {
       if (prev.some((x) => x.ball === v.ball)) return prev;
+      const base = prev.length && prev[0]?.innings !== inn ? [] : prev;
       return [
-        ...prev,
+        ...base,
         {
           ball: v.ball,
+          innings: inn,
+          over: ov,
           text: lb.text === 'OUT' ? 'W' : String(lb.bat ?? lb.text),
           title: `Bat ${lb.bat ?? '–'} · Bowl ${lb.bowl ?? '–'} → ${lb.text}`,
         },
       ].slice(-12);
     });
-  }, [v?.ball, v?.lastBall]);
+  }, [v?.ball, v?.lastBall, v?.next?.innings, v?.next?.over]);
   if (!v) return <p className="text-sm text-ink-muted">Loading hand cricket…</p>;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : 0;
   const run = async (fn: () => Promise<unknown>) => {
@@ -65,6 +79,8 @@ export function HandMatchCard({
   const n = v.next;
   const buttons = pickButtons(v);
   const tLine = tossLine(v, name);
+  const overKey = n && n.legalInOver === 0 && n.over > 0 ? `${n.innings}-${n.over}` : null;
+  const showOverPopup = overKey !== null && seenOver !== overKey;
 
   return (
     <div
@@ -108,7 +124,7 @@ export function HandMatchCard({
         </div>
       ) : null}
 
-      {!n && v.innings.length ? (
+      {(tab === 'SCORECARD' || !n) && v.innings.length ? (
         <div className="flex flex-col gap-3">
           {(tab === 'SCORECARD' ? v.innings : v.innings.slice(-1)).map((inn, idx) => (
             <div
@@ -135,7 +151,9 @@ export function HandMatchCard({
                           className={`py-1 pr-2 font-semibold ${b.out ? 'text-ink-muted' : 'text-ink'}`}
                         >
                           {b.name}
-                          {b.out ? <span className="ml-1.5 text-[10px] text-ink-faint">out</span> : null}
+                          {b.out ? (
+                            <span className="ml-1.5 text-[10px] text-ink-faint">out</span>
+                          ) : null}
                         </td>
                         <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
                           {b.runs}
@@ -187,7 +205,25 @@ export function HandMatchCard({
           ))}
         </div>
       ) : null}
-      {n ? (
+      {showOverPopup && n ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`End of Over ${n.over}`}
+        >
+          <div className="w-full max-w-xs rounded-2xl bg-night-900 p-5 text-center ring-1 ring-gold-400/40 shadow-2xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gold-300">
+              Innings {n.innings}
+            </p>
+            <h3 className="mt-1 text-xl font-bold text-ink">End of Over {n.over}</h3>
+            <Button className="mt-4 w-full" onClick={() => setSeenOver(overKey)}>
+              Continue
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {tab === 'LIVE' && n ? (
         <div className="overflow-x-auto rounded-lg bg-night-900/70 p-2.5 text-xs ring-1 ring-night-700">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-ink-muted">
             <span>
@@ -203,7 +239,9 @@ export function HandMatchCard({
                 </span>
               ) : null}
             </span>
-            <span>Bowler: <strong className="text-ink">{n.bowler.name}</strong></span>
+            <span>
+              Bowler: <strong className="text-ink">{n.bowler.name}</strong>
+            </span>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -215,27 +253,30 @@ export function HandMatchCard({
               </tr>
             </thead>
             <tbody className="divide-y divide-night-700/50">
-              {(tab === 'SCORECARD' && v.innings[n.innings - 1]?.batting?.length
-                ? (v.innings[n.innings - 1]?.batting ?? [])
-                : [n.striker, n.nonStriker].map((b) => ({ ...b, out: false }))
-              ).map((b) => (
-                <tr key={b.playerId}>
-                  <td
-                    className={`py-1 pr-2 font-semibold ${b.out ? 'text-ink-muted' : 'text-ink'}`}
-                  >
-                    {b.name}
-                    {b.playerId === n.striker.playerId ? (
-                      <span className="text-gold-400">*</span>
-                    ) : null}
-                    {b.out ? <span className="ml-1.5 text-[10px] text-ink-faint">out</span> : null}
-                  </td>
-                  <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">{b.runs}</td>
-                  <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.balls}</td>
-                  <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                    {b.balls ? ((b.runs * 100) / b.balls).toFixed(1) : '0.0'}
-                  </td>
-                </tr>
-              ))}
+              {[n.striker, n.nonStriker]
+                .map((b) => ({ ...b, out: false }))
+                .map((b) => (
+                  <tr key={b.playerId}>
+                    <td
+                      className={`py-1 pr-2 font-semibold ${b.out ? 'text-ink-muted' : 'text-ink'}`}
+                    >
+                      {b.name}
+                      {b.playerId === n.striker.playerId ? (
+                        <span className="text-gold-400">*</span>
+                      ) : null}
+                      {b.out ? (
+                        <span className="ml-1.5 text-[10px] text-ink-faint">out</span>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
+                      {b.runs}
+                    </td>
+                    <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.balls}</td>
+                    <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
+                      {b.balls ? ((b.runs * 100) / b.balls).toFixed(1) : '0.0'}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
           <table className="mt-2 w-full text-left text-xs">
@@ -250,31 +291,29 @@ export function HandMatchCard({
             </thead>
             <tbody className="divide-y divide-night-700/50">
               {(v.innings[n.innings - 1]?.bowling?.length ?? 0) > 0 ? (
-                (tab === 'SCORECARD'
-                  ? (v.innings[n.innings - 1]?.bowling ?? [])
-                  : (v.innings[n.innings - 1]?.bowling ?? [])
-                      .filter((b) => b.legalBalls > 0 || b.runs > 0 || b.wickets > 0)
-                      .slice(-2)
-                ).map((b) => (
-                  <tr key={b.playerId}>
-                    <td className="py-1 pr-2 font-semibold text-ink">
-                      {b.name}
-                      {b.playerId === n.bowler.playerId ? (
-                        <span className="text-gold-400">*</span>
-                      ) : null}
-                    </td>
-                    <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                      {oversOf(b.legalBalls)}
-                    </td>
-                    <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.runs}</td>
-                    <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
-                      {b.wickets}
-                    </td>
-                    <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                      {b.legalBalls ? ((b.runs * 6) / b.legalBalls).toFixed(2) : '0.00'}
-                    </td>
-                  </tr>
-                ))
+                (v.innings[n.innings - 1]?.bowling ?? [])
+                  .filter((b) => b.legalBalls > 0 || b.runs > 0 || b.wickets > 0)
+                  .slice(-2)
+                  .map((b) => (
+                    <tr key={b.playerId}>
+                      <td className="py-1 pr-2 font-semibold text-ink">
+                        {b.name}
+                        {b.playerId === n.bowler.playerId ? (
+                          <span className="text-gold-400">*</span>
+                        ) : null}
+                      </td>
+                      <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
+                        {oversOf(b.legalBalls)}
+                      </td>
+                      <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.runs}</td>
+                      <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
+                        {b.wickets}
+                      </td>
+                      <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
+                        {b.legalBalls ? ((b.runs * 6) / b.legalBalls).toFixed(2) : '0.00'}
+                      </td>
+                    </tr>
+                  ))
               ) : (
                 <>
                   <tr>
@@ -321,25 +360,30 @@ export function HandMatchCard({
           <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
             Timeline
           </span>
-          {timeline.map((item) => (
-            <span
-              key={item.ball}
-              title={item.title}
-              className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 font-mono text-[11px] font-bold ${
-                item.text === 'W' || item.text === 'OUT'
-                  ? 'bg-bad/20 text-bad ring-1 ring-bad/40'
-                  : item.text === '6'
-                    ? 'bg-gold-400/20 text-gold-300 ring-1 ring-gold-400/40'
-                    : item.text === '4'
-                      ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
-                      : item.text === 'No-ball'
-                        ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                        : 'bg-night-900 text-ink-muted ring-1 ring-night-700'
-              }`}
-            >
-              {item.text === 'No-ball' ? 'NB' : item.text === 'OUT' ? 'W' : item.text}
-            </span>
-          ))}
+          {timeline.map((item, idx) => {
+            const newOver = idx > 0 && timeline[idx - 1]?.over !== item.over;
+            return (
+              <span
+                key={item.ball}
+                title={item.title}
+                className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 font-mono text-[11px] font-bold ${
+                  newOver ? 'ml-2 ' : ''
+                }${
+                  item.text === 'W' || item.text === 'OUT'
+                    ? 'bg-bad/20 text-bad ring-1 ring-bad/40'
+                    : item.text === '6'
+                      ? 'bg-gold-400/20 text-gold-300 ring-1 ring-gold-400/40'
+                      : item.text === '4'
+                        ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+                        : item.text === 'No-ball'
+                          ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                          : 'bg-night-900 text-ink-muted ring-1 ring-night-700'
+                }`}
+              >
+                {item.text === 'No-ball' ? 'NB' : item.text === 'OUT' ? 'W' : item.text}
+              </span>
+            );
+          })}
         </div>
       ) : null}
 
@@ -428,7 +472,7 @@ export function HandMatchCard({
           </div>
         </div>
       ) : null}
-      {!n && v.innings.length ? (
+      {(tab === 'SCORECARD' || !n) && v.innings.length ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-good/10 px-3.5 py-2.5 ring-1 ring-good/30">
           <p className="font-bold text-good">
             {v.innings.length === 2

@@ -4,6 +4,8 @@
 export type { CalibrationRow } from './calibration';
 export { calibrationTable } from './calibration';
 export { scorecardProblems } from './check';
+export type { HandBall, HandBowlerCall, HandInput, HandPick, HandState } from './hand';
+export { coinToss, handPick, playHand, tossChoice } from './hand';
 export type { PlayerLine } from './lines';
 export { matchLines } from './lines';
 export type {
@@ -26,8 +28,6 @@ export type {
   TeamSheet,
 } from './match';
 export { INTENT_CALLS, simulateMatch, simulateUntil } from './match';
-export type { HandBall, HandBowlerCall, HandInput, HandPick, HandState } from './hand';
-export { coinToss, handPick, playHand, tossChoice } from './hand';
 export type { RatingModel } from './model';
 export { APPROVED_MODEL, adjustedWeight, NEUTRAL_MODEL } from './model';
 export type { SeededRandom } from './random';

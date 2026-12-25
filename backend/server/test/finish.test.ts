@@ -10,7 +10,7 @@ import { AuctionWorker } from '../src/auction/worker';
 import { serverSettings } from '../src/config/env';
 import { type Db, openDb } from '../src/db/client';
 import { appHandlers } from '../src/jobs/handlers';
-import { startAuction } from '../src/services/auction';
+import { skipAuction, startAuction } from '../src/services/auction';
 import { finishAuction } from '../src/services/finish';
 import { roomState } from '../src/services/room-state';
 import { RoomEvents } from '../src/ws/room-events';
@@ -97,8 +97,9 @@ const contracts = async (leagueId: string) =>
       price: number;
       source: string;
       is_overseas: boolean;
+      traded_from: number | null;
     }>(
-      'SELECT c.franchise_id, c.player_id, c.price, c.source, p.is_overseas FROM league.contracts c JOIN catalog.players p ON p.id = c.player_id WHERE c.league_id = $1 AND c.to_season IS NULL',
+      'SELECT c.franchise_id, c.player_id, c.price, c.source, c.traded_from, p.is_overseas FROM league.contracts c JOIN catalog.players p ON p.id = c.player_id WHERE c.league_id = $1 AND c.to_season IS NULL',
       [leagueId],
     )
   ).rows;
@@ -151,7 +152,7 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
       if (k > 2000) throw new Error('runaway');
     }
     const se = await season(leagueId);
-    expect([se.status, se.held]).toEqual(['LEAGUE_STAGE', null]);
+    expect([se.status, se.held]).toEqual(['TRADES', null]);
 
     const cs = await contracts(leagueId);
     const roomId = (await roomOfSeason(db, se.id)) as string;
@@ -168,12 +169,16 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
       (r) =>
         `${r.player_id}:${r.franchise_id}:${r.price}:${r.round === 2 ? 'ACCELERATED' : 'AUCTION'}`,
     );
+    // Bots' own trades when the window opens: at most two swaps; undone here to check the sales.
+    const swapped = cs.filter((c) => c.source === 'TRADE');
+    expect([0, 2, 4]).toContain(swapped.length);
+    const soldIds = new Set(top.map((x) => x.split(':')[0]));
     const sales = cs
-      .filter((c) => c.source !== 'FILL')
-      .map((c) => `${c.player_id}:${c.franchise_id}:${c.price}:${c.source}`);
-    expect(sales.sort()).toEqual(top.sort());
+      .filter((c) => soldIds.has(c.player_id))
+      .map((c) => `${c.player_id}:${c.traded_from ?? c.franchise_id}:${c.price}`);
+    expect(sales.sort()).toEqual(top.map((x) => x.split(':').slice(0, 3).join(':')).sort());
     // Fills: real players nobody bought, at base price.
-    const fills = cs.filter((c) => c.source === 'FILL');
+    const fills = cs.filter((c) => !soldIds.has(c.player_id));
     for (const f of fills) {
       const lot = (
         await db.query<{ status: string; base_price: number }>(
@@ -196,9 +201,13 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
     );
 
     // The room now shows the league stage from the contracts; the live auction is gone from Valkey.
-    expect(await server.valkey.exists(`${prefix}:auc:${leagueId}:state`)).toBe(0);
+    // The finish tells the room, clears Valkey and records usage just after the season moves.
+    await until(
+      async () => (await server.valkey.exists(`${prefix}:auc:${leagueId}:state`)) === 0,
+      10_000,
+    );
     const state = await roomState(db, leagueId, server.engine);
-    expect(state?.phase).toBe('LEAGUE_STAGE');
+    expect(state?.phase).toBe('TRADES');
     expect(state?.franchises.map((f) => f.squadSize)).toEqual(
       [...Array(10).keys()].map((i) => cs.filter((c) => c.franchise_id === i + 1).length),
     );
@@ -208,7 +217,11 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
         string[],
       ][]
     ).map(([, f]) => JSON.parse(f[1] as string).type);
-    expect(tail[0]).toBe('season.phase');
+    expect(tail.slice(0, 2)).toEqual(['trades.opened', 'season.phase']);
+    await until(
+      async () => (await db.query('SELECT 1 FROM identity.analytics_events')).rows.length > 0,
+      10_000,
+    );
     const usage = await db.query<{ event: string; props: object }>(
       `SELECT e.event, e.props FROM identity.analytics_events e
          JOIN identity.user_profiles p ON p.analytics_id::text = e.pseudo_user WHERE p.user_id = $1`,
@@ -258,6 +271,34 @@ describe('edge cases (auctions stepped by hand)', () => {
   }
   const deps = () => ({ db, engine: manual.engine, roomEvents: manual.events });
 
+  it('Skip to tournament with nobody sold: the squads are filled and the trade window opens', async () => {
+    const creator = await user();
+    const { leagueId } = await createLeague({ db, attempts: noAttempts }, creator, {
+      name: `Skip ${++n}`,
+      password: 'room password',
+      franchiseId: 1,
+    });
+    // As in production: the server's own worker, ledger and finish job.
+    const d = { db, engine: server.engine, timing: { timerMs: 60_000, gapMs: 60_000 } };
+    await startAuction(d, leagueId, creator);
+    await skipAuction(d, leagueId, creator, 'tournament');
+    await until(async () => (await season(leagueId)).status === 'TRADES', 30_000);
+    const cs = await contracts(leagueId);
+    for (let f = 1; f <= 10; f++) expect(cs.filter((c) => c.franchise_id === f)).toHaveLength(18);
+    expect(cs.filter((c) => c.franchise_id === 1).every((c) => c.source === 'FILL')).toBe(true);
+    expect((await roomState(db, leagueId, server.engine))?.phase).toBe('TRADES');
+  }, 60_000);
+
+  it('an auction left unfinished (its job ran out of retries): the room says it is over, and the retry finishes it', async () => {
+    const { leagueId } = await emptyAuction();
+    expect(await season(leagueId)).toMatchObject({ status: 'AUCTION', held: null });
+    const stuck = await roomState(db, leagueId, manual.engine);
+    expect(stuck).toMatchObject({ phase: 'AUCTION', finished: true, lot: null });
+    await appHandlers(deps())['auction.retry-held']?.([]);
+    expect((await season(leagueId)).status).toBe('TRADES');
+    expect(await roomState(db, leagueId, manual.engine)).not.toHaveProperty('finished');
+  }, 60_000);
+
   it('a lot the ledger has not written yet: the finish waits (fails, to be retried)', async () => {
     const { leagueId, roomId } = await emptyAuction();
     await db.query(
@@ -293,7 +334,7 @@ describe('edge cases (auctions stepped by hand)', () => {
     );
     expect(await finishAuction(deps(), roomId)).toBe('finished');
     const now = await season(leagueId);
-    expect([now.status, now.held]).toEqual(['LEAGUE_STAGE', null]);
+    expect([now.status, now.held]).toEqual(['TRADES', null]);
     const cs = await contracts(leagueId);
     const sizes = [...Array(10).keys()].map(
       (i) => cs.filter((c) => c.franchise_id === i + 1).length,
@@ -331,9 +372,9 @@ describe('edge cases (auctions stepped by hand)', () => {
     await appHandlers({ db, engine: manual.engine, roomEvents: manual.events })[
       'auction.retry-held'
     ]?.([]);
-    expect((await season(leagueId)).status).toBe('LEAGUE_STAGE');
+    expect((await season(leagueId)).status).toBe('TRADES');
     const cs = await contracts(leagueId);
     for (let f = 1; f <= 10; f++) expect(cs.filter((c) => c.franchise_id === f).length).toBe(18);
-    expect(cs.every((c) => c.source === 'FILL')).toBe(true);
+    expect(cs.every((c) => c.source === 'FILL' || c.source === 'TRADE')).toBe(true);
   }, 60_000);
 });

@@ -82,7 +82,7 @@ export function TradesCard({
         <h2 className="mb-2 text-lg font-bold">Trade window</h2>
         <p className="mb-2 text-sm text-ink-muted">
           Before season {seasonNo} starts, swap players with other owners. Each player keeps his
-          price, so purses change by the difference. Bots do not trade.
+          price, so purses change by the difference. Bots answer at once.
         </p>
         {v.status === 'OPEN' && deadline ? (
           <p className="mb-4 text-sm text-ink-muted">

@@ -4,8 +4,9 @@
 import { maxBid, nextBid } from '@arena/rules';
 import { Button, FranchiseBadge, TextField } from '@arena/ui';
 import { Gavel, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatLakh } from '../client';
+import { useWatchlist } from './watchlist';
 import { ArenaPanel } from './arena-panel';
 import { countdownCue, sounds } from './sound';
 import type { AuctionView } from './state';
@@ -99,6 +100,7 @@ const ROLE_WORDS = {
 
 export function LotPanel({
   view,
+  players,
   teams,
   myFranchise,
   live,
@@ -107,6 +109,7 @@ export function LotPanel({
   isCreator,
   onPause,
   onResume,
+  onSkipPlayer,
   onSkipSet,
   onSkipToTournament,
   sound,
@@ -118,6 +121,7 @@ export function LotPanel({
   onRtmRaise,
 }: {
   view: AuctionView;
+  players?: Array<{ franchiseId: number | null; player: { role: string } }> | undefined;
   teams: Team[];
   myFranchise: number | null;
   live: boolean;
@@ -126,6 +130,7 @@ export function LotPanel({
   isCreator: boolean;
   onPause: () => void;
   onResume: () => void;
+  onSkipPlayer?: () => void;
   onSkipSet?: () => void;
   onSkipToTournament?: () => void;
   sound: boolean;
@@ -158,6 +163,21 @@ export function LotPanel({
     lot?.stage === 'TWICE' ? 'Going twice' : lot?.stage === 'ONCE' ? 'Going once' : null;
   // Skipping cannot be undone, so the creator confirms first (owner decision, docs/adr/0064).
   // Skip set needs a player on the block and is not offered in the unsold round.
+  const watchlist = useWatchlist();
+  const [customCr, setCustomCr] = useState('');
+  const prevSetRef = useRef<number | null>(null);
+  const [newSetBanner, setNewSetBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const s = lot?.player.auctionSet ?? null;
+    if (s !== null && prevSetRef.current !== null && s !== prevSetRef.current && lot) {
+      setNewSetBanner(`New Set: Set ${s} · ${setName(lot.player.setCode)}`);
+      const t = setTimeout(() => setNewSetBanner(null), 4000);
+      prevSetRef.current = s;
+      return () => clearTimeout(t);
+    }
+    if (s !== null) prevSetRef.current = s;
+  }, [lot?.player.auctionSet, lot?.player.setCode]);
   const [confirmSkip, setConfirmSkip] = useState<'set' | 'tournament' | null>(null);
   const skip = skipOptions(view, isCreator);
   const canSkipSet = Boolean(skip.set && onSkipSet);
@@ -215,13 +235,21 @@ export function LotPanel({
                 </Button>
               )}
               {canSkipSet ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => setConfirmSkip('set')}
-                  aria-expanded={confirmSkip === 'set'}
-                >
-                  Skip set
-                </Button>
+                <>
+                  <Button
+                    variant="ghost"
+                    onClick={() => onSkipPlayer?.()}
+                  >
+                    Skip player
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => setConfirmSkip('set')}
+                    aria-expanded={confirmSkip === 'set'}
+                  >
+                    Skip set
+                  </Button>
+                </>
               ) : null}
               {canSkipAll ? (
                 <Button
@@ -237,6 +265,11 @@ export function LotPanel({
         </div>
       </div>
 
+      {newSetBanner ? (
+        <div className="mb-3 rounded-xl bg-gold-400/15 px-3 py-2 text-xs font-semibold text-gold-300 ring-1 ring-gold-400/40">
+          {newSetBanner}
+        </div>
+      ) : null}
       {asking ? (
         <div
           className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-night-800 px-4 py-3 ring-1 ring-night-600"
@@ -316,6 +349,11 @@ export function LotPanel({
               <span className="rounded-md bg-night-800 px-2 py-0.5 text-ink-muted ring-1 ring-night-700">
                 Base {formatLakh(lot.player.basePrice)}
               </span>
+              {watchlist.has(lot.player.playerId) ? (
+                <span className="rounded-md bg-gold-400/15 px-2 py-0.5 font-semibold text-gold-300 ring-1 ring-gold-400/40">
+                  ★ Shortlisted
+                </span>
+              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-night-800/70 p-4 ring-1 ring-night-700">
@@ -379,16 +417,45 @@ export function LotPanel({
             />
           ) : null}
           <div className="flex flex-col gap-2">
-            <Button
-              className="min-h-14 text-lg"
-              disabled={option.reason !== null || option.amount === null}
-              onClick={() => option.amount !== null && onBid(option.amount)}
-              aria-keyshortcuts="B"
-              data-testid="bid-button"
-            >
+            <div className="flex gap-2">
+              <Button
+                className="min-h-14 flex-1 text-lg"
+                disabled={option.reason !== null || option.amount === null}
+                onClick={() => option.amount !== null && onBid(option.amount)}
+                aria-keyshortcuts="B"
+                data-testid="bid-button"
+              >
               <Gavel size={20} aria-hidden="true" />
               {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}
-            </Button>
+              </Button>
+            </div>
+            {option.reason === null && option.amount !== null ? (
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const lakh = Math.round(Number(customCr) * 100);
+                  if (Number.isFinite(lakh) && lakh >= (option.amount ?? 0)) {
+                    onBid(lakh);
+                    setCustomCr('');
+                  }
+                }}
+              >
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  min={((option.amount ?? 0) / 100).toFixed(2)}
+                  placeholder="Custom ₹ Cr (e.g. 12.5)"
+                  value={customCr}
+                  onChange={(e) => setCustomCr(e.target.value)}
+                  className="w-full rounded-xl bg-night-900 px-3 py-2 text-sm text-ink placeholder:text-ink-faint ring-1 ring-night-700 focus:outline-none focus:ring-gold-400"
+                />
+                <Button type="submit" variant="secondary" className="shrink-0 px-4 py-2 text-sm">
+                  Bid
+                </Button>
+              </form>
+            ) : null}
             <p className="text-sm text-ink-muted" aria-live="polite">
               {option.reason
                 ? option.reason + (/[.…!?]$/.test(option.reason) ? '' : '.')
@@ -410,6 +477,68 @@ export function LotPanel({
                 </div>
               </div>
             ) : null}
+            {me ? (
+              (() => {
+                const maxSafe = Math.max(0, me.purse - 30 * Math.max(0, 18 - (me.squadSize + 1)));
+                const suggestedMax = Math.min(
+                  maxSafe,
+                  Math.max(
+                    lot.player.basePrice,
+                    Math.round(((maxSafe / Math.max(1, 18 - me.squadSize)) * 1.5) / 25) * 25,
+                  ),
+                );
+                const cur = lot.current?.amount ?? lot.player.basePrice;
+                const blocked =
+                  me.squadSize >= 25 || (lot.player.isOverseas && me.overseas >= 8);
+                const verdict = blocked
+                  ? { label: 'Skip', cls: 'bg-rose-500/15 text-rose-300 ring-rose-500/40' }
+                  : cur <= suggestedMax
+                    ? { label: 'Good value', cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40' }
+                    : { label: 'Overpaying', cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/40' };
+                const buzz =
+                  lot.current === null
+                    ? null
+                    : lot.current.amount >= 1000
+                      ? '🔥 Bidding war! Crossed ₹10 Cr.'
+                      : lot.current.amount >= lot.player.basePrice * 3
+                        ? '⚡ Hot property — 3x+ base price!'
+                        : lot.current.amount === lot.player.basePrice
+                          ? '💎 Opening bid at base price.'
+                          : null;
+                return (
+                  <div className="mt-2 rounded-xl bg-night-800/40 px-3 py-2 text-xs text-ink-muted ring-1 ring-night-700/60">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="font-semibold text-gold-300">AI Squad Coach</span>
+                      <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${verdict.cls}`}>
+                        {verdict.label}
+                      </span>
+                    </div>
+                    <p>
+                      {me.squadSize >= 25
+                        ? 'Squad is full (25/25).'
+                        : lot.player.isOverseas && me.overseas >= 8
+                          ? 'Overseas limit reached (8/8) — skip overseas players.'
+                          : me.squadSize < 18
+                            ? `Need ${18 - me.squadSize} more player${18 - me.squadSize === 1 ? '' : 's'} for min 18 · ${lot.player.name} adds ${lot.player.isOverseas ? 'an overseas' : 'a domestic'} ${ROLE_WORDS[lot.player.role] ?? lot.player.role} · Suggested max: ${formatLakh(suggestedMax)}.`
+                            : `Min 18 reached (${me.squadSize}/25) · ${7 - Math.max(0, me.squadSize - 18)} optional slots left · Suggested max: ${formatLakh(suggestedMax)}.`}
+                    </p>
+                    {buzz ? <p className="mt-1 font-medium text-ink">{buzz}</p> : null}
+                    {players ? (
+                      <p className="mt-1 text-[11px] text-ink-faint">
+                        {(['BAT', 'WK', 'AR', 'PACE', 'SPIN'] as const)
+                          .map((r) => {
+                            const n = players.filter(
+                              (p) => p.franchiseId === myFranchise && p.player.role === r,
+                            ).length;
+                            return `${r} ${n}`;
+                          })
+                          .join(' · ')}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })()
+            ) : null}
           </div>
           <ArenaPanel
             key={lot.lotId}
@@ -419,10 +548,41 @@ export function LotPanel({
           />
         </div>
       ) : view.finished ? (
-        <p className="py-6 text-lg">
-          The auction is over.
-          {view.fills ? ` ${view.fills} places were filled from unsold players.` : ''}
-        </p>
+        <div className="space-y-3 py-4">
+          <p className="text-lg">
+            The auction is over.
+            {view.fills ? ` ${view.fills} places were filled from unsold players.` : ''}
+          </p>
+          {me ? (
+            <div className="rounded-xl bg-night-800/60 p-3 text-xs ring-1 ring-night-700/80">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="font-semibold text-gold-300">Post-Auction Squad Summary</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(
+                      `IPL Auction Squad: ${me.squadSize}/25 players · ${me.overseas}/8 OS · ${formatLakh(me.purse)} left`,
+                    )
+                  }
+                  className="rounded-md bg-night-700 px-2 py-0.5 text-[11px] font-medium text-ink hover:bg-night-600"
+                >
+                  Copy
+                </button>
+              </div>
+              <p className="text-ink-muted">
+                Squad: <span className="font-semibold text-ink">{me.squadSize}/25</span> · Overseas:{' '}
+                <span className="font-semibold text-ink">{me.overseas}/8</span> · Remaining purse:{' '}
+                <span className="font-semibold text-gold-300">{formatLakh(me.purse)}</span> · Grade:{' '}
+                <span className="font-semibold text-ink">
+                  {me.squadSize >= 18 && me.purse >= 0 ? 'A (Ready for Season)' : 'B (Needs Depth)'}
+                </span>
+              </p>
+            </div>
+          ) : null}
+          <p className="text-sm text-ink-muted" role="status">
+            Filling the squads. The trade window opens here by itself in a few seconds.
+          </p>
+        </div>
       ) : (
         <div className="flex flex-col gap-4 py-2">
           {view.last
@@ -531,6 +691,7 @@ function RtmBox({
   onRaise,
 }: {
   view: AuctionView;
+  players?: Array<{ franchiseId: number | null; player: { role: string } }> | undefined;
   teams: Team[];
   myFranchise: number | null;
   onDecide: (use: boolean) => void;

@@ -137,7 +137,8 @@ export async function findUsers(
   emails: Set<string>,
   q: string,
 ): Promise<AdminUser[]> {
-  const like = `%${q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const trimmed = q.trim();
+  const like = `%${trimmed.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const { rows } = await db.query<{
     id: string;
     email: string | null;
@@ -145,14 +146,21 @@ export async function findUsers(
     reason: string | null;
     banned_at: Date | null;
   }>(
-    `SELECT u.id, u.email, p.display_name AS name, b.reason, b.banned_at
-       FROM identity.users u
-       LEFT JOIN identity.user_profiles p ON p.user_id = u.id
-       LEFT JOIN identity.user_bans b ON b.user_id = u.id
-      WHERE u.deleted_at IS NULL
-        AND (lower(u.email) LIKE $1 OR lower(p.display_name) LIKE $1 OR u.id::text = $2)
-      ORDER BY u.email LIMIT 20`,
-    [like, q.trim()],
+    trimmed
+      ? `SELECT u.id, u.email, p.display_name AS name, b.reason, b.banned_at
+           FROM identity.users u
+           LEFT JOIN identity.user_profiles p ON p.user_id = u.id
+           LEFT JOIN identity.user_bans b ON b.user_id = u.id
+          WHERE u.deleted_at IS NULL
+            AND (lower(u.email) LIKE $1 OR lower(p.display_name) LIKE $1 OR u.id::text = $2)
+          ORDER BY u.email LIMIT 50`
+      : `SELECT u.id, u.email, p.display_name AS name, b.reason, b.banned_at
+           FROM identity.users u
+           LEFT JOIN identity.user_profiles p ON p.user_id = u.id
+           LEFT JOIN identity.user_bans b ON b.user_id = u.id
+          WHERE u.deleted_at IS NULL
+          ORDER BY u.created_at DESC LIMIT 100`,
+    trimmed ? [like, trimmed] : [],
   );
   return rows.map((r) => ({
     userId: r.id,

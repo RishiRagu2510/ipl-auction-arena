@@ -9,7 +9,7 @@ export function createAuthClient(o: { base?: string; fetch?: typeof fetch } = {}
     try {
       res = await doFetch(`${base}/api/auth${path}`, {
         method: 'POST',
-        credentials: 'same-origin',
+        credentials: base ? 'include' : 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });

@@ -33,6 +33,7 @@ export async function roomState(db: Db, leagueId: string, engine?: AuctionEngine
         rtmCards: f.rtmCards,
       })),
       lot: live.lot,
+      ...(live.status === 'FINISHED' ? { finished: true as const } : {}),
     };
   }
   return {

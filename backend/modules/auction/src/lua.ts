@@ -170,7 +170,7 @@ if seen < num(get('priceSeq')) then return reject('STALE_BID') end
 local price, base = num(get('price')), num(get('base'))
 local expected = base
 if price > 0 then expected = price + incr(price) end
-if amount ~= expected then
+if amount < expected then
   if price == 0 and amount < base then return reject('BELOW_BASE_PRICE') end
   return reject('NOT_NEXT_INCREMENT')
 end
@@ -407,7 +407,10 @@ if status == 'PAUSED' then return 'paused' end
 if status ~= 'RUNNING' then return status or 'none' end
 local total = num(get('total'))
 local to = total
-if mode == 'set' then
+if mode == 'player' then
+  if get('between') == '1' then return 'closed' end
+  to = num(get('lot'))
+elseif mode == 'set' then
   if get('round') == '2' then return 'round' end
   if get('between') == '1' then return 'closed' end
   local lot = num(get('lot'))

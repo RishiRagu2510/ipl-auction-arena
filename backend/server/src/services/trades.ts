@@ -1,5 +1,5 @@
 // The trade window on the server (owner decisions, 20 December 2026; docs/adr/0065). After each
-// season's auction, when at least two franchises have a human owner, the season waits in TRADES:
+// season's auction, when a franchise has a human owner, the season waits in TRADES:
 // owners offer players for players, the other owner accepts or declines, and the creator starts
 // the season (or it starts by itself 48 hours after the window opened; a once-a-minute sweep).
 // Each player keeps his contract price; purses follow (the season purse less the players' prices).
@@ -27,6 +27,7 @@ import { checkTrade, type TradeError, type TradePlayer } from '@arena/rules';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import type { RoomEvents } from '../ws/room-events';
+import { geminiEvaluateTrade } from './gemini';
 import { roomState } from './room-state';
 
 export interface TradesDeps {
@@ -51,8 +52,8 @@ const ERROR: Record<TradeError, ErrorCode> = {
 };
 
 /**
- * Called as the auction finishes, inside its transaction: opens the trade window when two or more
- * franchises have a human owner (only humans trade). Returns the deadline, or null when there is
+ * Called as the auction finishes, inside its transaction: opens the trade window when at least
+ * one franchise has a human owner. Returns the deadline, or null when there is
  * no window (the caller moves the season straight to the league stage).
  */
 export async function openTradesIfAny(
@@ -61,7 +62,7 @@ export async function openTradesIfAny(
   seasonId: string,
   now = Date.now(),
 ): Promise<number | null> {
-  if ((await humanOwners(tx, leagueId)).size < 2) return null;
+  if ((await humanOwners(tx, leagueId)).size < 1) return null;
   const deadline = now + TRADE_WINDOW_MS;
   return (await openTradeWindow(tx, seasonId, deadline)) ? deadline : null;
 }
@@ -104,7 +105,6 @@ export async function tradesView(db: Db, seasonId: string, userId: string): Prom
   const s = await seasonOrFail(db, seasonId);
   const mine = await memberFranchise(db, s.leagueId, userId);
   if (mine === null) throw new HttpError('NOT_A_MEMBER');
-  const humans = await humanOwners(db, s.leagueId);
   const { byFranchise } = await squadsOf(db, s.leagueId);
   const trades = await seasonTrades(db, seasonId);
   // Prices of players in finished trades are their prices when traded: the contract price, which
@@ -143,7 +143,7 @@ export async function tradesView(db: Db, seasonId: string, userId: string): Prom
     deadline: s.deadline,
     seasonPurse: s.purse,
     myFranchise: mine,
-    squads: [...humans.keys()]
+    squads: [...byFranchise.keys()]
       .sort((a, b) => a - b)
       .map((f) => ({
         franchiseId: f,
@@ -191,8 +191,7 @@ export async function offerTrade(
     if (from === null) throw new HttpError('NOT_A_MEMBER');
     if (!isOpen(s)) throw new HttpError('TRADES_CLOSED');
     if (req.toFranchiseId === from) throw new HttpError('TRADE_SAME_TEAM');
-    if (!(await humanOwners(tx, s.leagueId)).has(req.toFranchiseId))
-      throw new HttpError('TRADE_PARTNER_NOT_HUMAN');
+    const isBot = !(await humanOwners(tx, s.leagueId)).has(req.toFranchiseId);
     await checkNow(tx, s, from, req.toFranchiseId, req.give, req.take);
     const t = await insertTrade(tx, {
       seasonId,
@@ -203,7 +202,28 @@ export async function offerTrade(
       take: req.take,
       createdBy: userId,
     });
-    return { s, t };
+    if (isBot) {
+      const info = await playersById(tx, [...t.give, ...t.take]);
+      const sum = (ids: readonly number[]) =>
+        ids.reduce((s, id) => s + (info.get(id)?.basePrice ?? 0), 0);
+      const accept = await geminiEvaluateTrade({
+        giveNames: t.give.map((id) => info.get(id)?.name ?? `Player ${id}`),
+        takeNames: t.take.map((id) => info.get(id)?.name ?? `Player ${id}`),
+        giveTotalLakh: sum(t.give),
+        takeTotalLakh: sum(t.take),
+      });
+      if (accept) {
+        await moveContracts(tx, s.leagueId, s.seasonNo, [
+          ...t.give.map((playerId) => ({ playerId, from: t.fromFranchise, to: t.toFranchise })),
+          ...t.take.map((playerId) => ({ playerId, from: t.toFranchise, to: t.fromFranchise })),
+        ]);
+        await decideTrade(tx, t.tradeId, 'ACCEPTED');
+        await voidTradesWith(tx, s.seasonId, [...t.give, ...t.take]);
+      } else {
+        await decideTrade(tx, t.tradeId, 'DECLINED');
+      }
+    }
+    return { s, t, isBot };
   });
   await d.events.publish(made.s.leagueId, 'trade.offered', {
     tradeId: made.t.tradeId,
@@ -266,6 +286,47 @@ export async function answerTrade(
       await d.events.publish(s.leagueId, 'trade.updated', { tradeId: id, status: 'VOID' });
   } else await d.events.publish(s.leagueId, 'trade.updated', { tradeId, status });
   return { status };
+}
+
+/**
+ * Proposes and executes up to 2 legal 1-for-1 trades between bot franchises when TRADES opens.
+ */
+export async function runBotTrades(tx: Sql, seasonId: string): Promise<void> {
+  const s = await tradeSeason(tx, seasonId, true);
+  if (!s || !isOpen(s)) return;
+  const humans = await humanOwners(tx, s.leagueId);
+  const { byFranchise } = await squadsOf(tx, s.leagueId);
+  const bots = [...byFranchise].filter(([f, squad]) => !humans.has(f) && squad.length > 0);
+  for (const [i, j] of [
+    [0, 1],
+    [2, 3],
+  ] as const) {
+    const [from, fromSquad] = bots[i] ?? [];
+    const [to, toSquad] = bots[j] ?? [];
+    const give = fromSquad?.[0]?.playerId;
+    const take = toSquad?.[0]?.playerId;
+    if (from === undefined || to === undefined || give === undefined || take === undefined) return;
+    try {
+      await checkNow(tx, s, from, to, [give], [take]);
+    } catch (e) {
+      if (e instanceof HttpError) continue; // not a legal trade: this pair makes none
+      throw e;
+    }
+    const t = await insertTrade(tx, {
+      seasonId,
+      leagueId: s.leagueId,
+      fromFranchise: from,
+      toFranchise: to,
+      give: [give],
+      take: [take],
+      createdBy: s.creatorId,
+    });
+    await moveContracts(tx, s.leagueId, s.seasonNo, [
+      { playerId: give, from, to },
+      { playerId: take, from: to, to: from },
+    ]);
+    await decideTrade(tx, t.tradeId, 'ACCEPTED');
+  }
 }
 
 /**

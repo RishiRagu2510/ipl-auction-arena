@@ -62,6 +62,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
       seasonNo: SeasonNo,
       phase: SeasonPhase,
       franchises: z.array(FranchiseState).max(10),
+      /** The auction is over and its squads are being saved (the season is still in AUCTION). */
+      finished: z.literal(true).optional(),
       lot: z
         .strictObject({
           lotId: LotId,
@@ -312,6 +314,7 @@ export const ClientCommand = z.discriminatedUnion('type', [
   command('auction.start', z.strictObject({})),
   command('auction.pause', z.strictObject({})),
   command('auction.resume', z.strictObject({})),
+  command('auction.skip_player', z.strictObject({})),
   command('auction.skip_set', z.strictObject({})),
   command('auction.skip_to_tournament', z.strictObject({})),
 ]);

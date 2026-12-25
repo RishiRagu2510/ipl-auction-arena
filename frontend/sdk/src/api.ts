@@ -17,8 +17,13 @@ import {
   CompleteProfileRequest,
   CreateLeagueRequest,
   CreateLeagueResponse,
+  EditPlayerRequest,
   type ErrorCode,
   FranchisesResponse,
+  HandBowlerRequest,
+  HandPickRequest,
+  HandTossRequest,
+  HandView,
   HistorySeasonsResponse,
   ImportPreview,
   ImportRequest,
@@ -50,10 +55,6 @@ import {
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
-  HandBowlerRequest,
-  HandPickRequest,
-  HandTossRequest,
-  HandView,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
@@ -102,7 +103,7 @@ export function createApi(o: ApiOptions = {}) {
   ): Promise<z.infer<S>> {
     const res = await doFetch(`${base}/api${path}`, {
       method,
-      credentials: 'same-origin',
+      credentials: base ? 'include' : 'same-origin',
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -261,6 +262,15 @@ export function createApi(o: ApiOptions = {}) {
           null,
           RenamePlayerRequest.parse({ name }),
         ),
+      editPlayer: (
+        playerId: number,
+        body: {
+          name: string;
+          role: 'BAT' | 'WK' | 'AR' | 'PACE' | 'SPIN';
+          auctionSet: number;
+          basePriceLakh: number;
+        },
+      ) => call('POST', `/admin/players/${playerId}/edit`, null, EditPlayerRequest.parse(body)),
       previewImport: (b: z.infer<typeof ImportRequest>) =>
         call('POST', '/admin/imports', ImportPreview, ImportRequest.parse(b)),
       applyImport: (importId: string) => call('POST', `/admin/imports/${importId}/apply`, null),

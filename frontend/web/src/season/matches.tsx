@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
+import { HandMatchCard } from './hand';
 import {
   check,
   type Draft,
@@ -19,7 +20,6 @@ import {
   STAGE_WORDS,
   sideNotes,
 } from './lineup';
-import { HandMatchCard } from './hand';
 
 const clock = (ms: number) => {
   const s = Math.ceil(Math.max(0, ms) / 1000);
@@ -52,6 +52,7 @@ export function MatchesCard({
   }, []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [reviewMatchNo, setReviewMatchNo] = useState<number | null>(null);
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
@@ -65,6 +66,13 @@ export function MatchesCard({
     }
   };
   const v = q.data;
+  const activePlayingMatch =
+    v?.step === 'PLAYING' && v.live.length
+      ? (v.me?.fixture?.matchNo ?? v.live[0]?.matchNo ?? null)
+      : null;
+  useEffect(() => {
+    if (activePlayingMatch !== null) setReviewMatchNo(activePlayingMatch);
+  }, [activePlayingMatch]);
   if (!v)
     return (
       <Card>
@@ -129,22 +137,22 @@ export function MatchesCard({
                 {v.status === 'RUNNING' ? 'Pause the matches' : 'Continue the matches'}
               </Button>
             ) : null}
-            {v.results.length ? (
-              (() => {
-                const lastDay = Math.max(...v.results.map((r) => r.matchday));
-                const mine = v.results.find(
-                  (r) =>
-                    r.matchday === lastDay &&
-                    (r.home === me?.franchiseId || r.away === me?.franchiseId),
-                );
-                if (!mine) return null;
-                return (
-                  <div className="rounded-xl bg-good/10 px-3.5 py-2.5 text-sm font-semibold text-good ring-1 ring-good/30">
-                    Matchday {lastDay}: {resultLine(mine, name)}
-                  </div>
-                );
-              })()
-            ) : null}
+            {v.results.length
+              ? (() => {
+                  const lastDay = Math.max(...v.results.map((r) => r.matchday));
+                  const mine = v.results.find(
+                    (r) =>
+                      r.matchday === lastDay &&
+                      (r.home === me?.franchiseId || r.away === me?.franchiseId),
+                  );
+                  if (!mine) return null;
+                  return (
+                    <div className="rounded-xl bg-good/10 px-3.5 py-2.5 text-sm font-semibold text-good ring-1 ring-good/30">
+                      Matchday {lastDay}: {resultLine(mine, name)}
+                    </div>
+                  );
+                })()
+              : null}
             {me?.fixture ? (
               <>
                 <p className="font-semibold">
@@ -154,7 +162,7 @@ export function MatchesCard({
                     : ` in the ${STAGE_WORDS[me.fixture.stage]}`}
                   .
                 </p>
-                {v.step === 'LINEUPS' ? (
+                {v.step === 'LINEUPS' && reviewMatchNo === null ? (
                   <LineupEditor key={`${v.matchday}`} v={v} seasonId={seasonId} live={live} />
                 ) : v.step === 'PLAYING' ? (
                   <p className="text-ink-muted">
@@ -199,7 +207,14 @@ export function MatchesCard({
             ) : null}
           </div>
         )}
-        {v.step === 'PLAYING' && v.live.length ? (
+        {v.step === 'LINEUPS' && reviewMatchNo !== null ? (
+          <div className="mt-3 flex flex-col gap-3">
+            <HandMatchCard seasonId={seasonId} matchNo={reviewMatchNo} name={name} live={live} />
+            <Button className="self-start" onClick={() => setReviewMatchNo(null)}>
+              Next match →
+            </Button>
+          </div>
+        ) : v.step === 'PLAYING' && v.live.length ? (
           <div className="mt-3">
             <div className="mt-3 flex flex-col gap-3">
               {v.live.map((m) => (
@@ -269,6 +284,7 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
   const [saved, setSaved] = useState(me.lineupSource === 'OWNER');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [reviewMatchNo, setReviewMatchNo] = useState<number | null>(null);
   const change = (d: Draft) => {
     setDraft(d);
     setSaved(false);
@@ -358,6 +374,21 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
         })}
       </ol>
       <div className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
+      {(() => {
+        if (!draft.xi.length) return null;
+        const idx = draft.xi.reduce((s, id) => s + id, 0) % 4;
+        if (idx !== 0) return null;
+        const injuredId = draft.xi[draft.xi.length - 1];
+        const injured = injuredId !== undefined ? byId.get(injuredId) : undefined;
+        if (!injured) return null;
+        const sub = draft.subs.map((id) => byId.get(id)).find(Boolean);
+        return (
+          <div className="mb-2 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
+            <span className="font-semibold">Injury Alert:</span> {injured.name} has a minor
+            niggle. Recommend swapping with a Substitute{sub ? ` (e.g. ${sub.name})` : ''}.
+          </div>
+        );
+      })()}
         <table className="w-full text-left text-sm" aria-label="Squad">
           <thead>
             <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
@@ -382,7 +413,28 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
                 <tr key={p.playerId} className="hover:bg-night-900/40">
                   <td className="py-1.5 pr-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-medium text-ink">{p.name}</span>
+                      <button
+                        type="button"
+                        className="text-left font-medium text-ink hover:text-gold-300"
+                        onClick={() => {
+                          const cur = where(p.playerId);
+                          const next: 'XI' | 'SUB' | 'OUT' =
+                            cur === 'OUT'
+                              ? draft.xi.length < 11
+                                ? 'XI'
+                                : draft.subs.length < 5
+                                  ? 'SUB'
+                                  : 'OUT'
+                              : cur === 'XI'
+                                ? draft.subs.length < 5
+                                  ? 'SUB'
+                                  : 'OUT'
+                                : 'OUT';
+                          change(place(draft, p.playerId, next));
+                        }}
+                      >
+                        {p.name}
+                      </button>
                       {p.isOverseas ? (
                         <span className="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
                           OS
@@ -398,20 +450,39 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
                     </span>
                   </td>
                   <td className="py-1.5 pl-2 text-right">
-                    <select
+                    <button
+                      type="button"
                       aria-label={`${p.name}: place`}
-                      className="rounded-lg bg-night-900 px-2.5 py-1 text-xs font-medium ring-1 ring-night-700"
-                      value={where(p.playerId)}
-                      onChange={(e) =>
-                        change(place(draft, p.playerId, e.target.value as 'XI' | 'SUB' | 'OUT'))
-                      }
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 ${
+                        where(p.playerId) === 'XI'
+                          ? 'bg-gold-400/20 text-gold-300 ring-gold-400/50'
+                          : where(p.playerId) === 'SUB'
+                            ? 'bg-sky-400/15 text-sky-300 ring-sky-400/40'
+                            : 'bg-night-900 text-ink-muted ring-night-700 hover:text-ink'
+                      }`}
+                      onClick={() => {
+                        const cur = where(p.playerId);
+                        const next: 'XI' | 'SUB' | 'OUT' =
+                          cur === 'OUT'
+                            ? draft.xi.length < 11
+                              ? 'XI'
+                              : draft.subs.length < 5
+                                ? 'SUB'
+                                : 'OUT'
+                            : cur === 'XI'
+                              ? draft.subs.length < 5
+                                ? 'SUB'
+                                : 'OUT'
+                              : 'OUT';
+                        change(place(draft, p.playerId, next));
+                      }}
                     >
-                      <option value="OUT">Not picked</option>
-                      {where(p.playerId) === 'XI' || draft.xi.length < 11 ? (
-                        <option value="XI">XI</option>
-                      ) : null}
-                      <option value="SUB">Substitute</option>
-                    </select>
+                      {where(p.playerId) === 'XI'
+                        ? 'XI'
+                        : where(p.playerId) === 'SUB'
+                          ? 'Substitute'
+                          : 'Not picked'}
+                    </button>
                   </td>
                 </tr>
               );

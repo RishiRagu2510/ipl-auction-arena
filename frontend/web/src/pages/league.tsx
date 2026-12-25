@@ -5,7 +5,7 @@ import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card, FranchiseBadge, TextField } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, DoorOpen, History } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
 import { SettingsCard } from '../league/settings';
@@ -25,6 +25,27 @@ export function LeaguePage() {
   const teams = useFranchises();
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const prevOwners = useRef<Map<number, string> | null>(null);
+  useEffect(() => {
+    const list = league.data?.franchises;
+    if (!list) return;
+    const next = new Map<number, string>();
+    for (const f of list) if (f.owner) next.set(f.franchiseId, f.owner.displayName);
+    if (prevOwners.current) {
+      for (const [id, name] of next) {
+        if (!prevOwners.current.has(id)) {
+          const team = teams.data?.find((t) => t.franchiseId === id)?.name ?? '';
+          setMessage({ tone: 'success', text: `${name} joined${team ? ` (${team})` : ''}.` });
+        }
+      }
+      for (const [id, name] of prevOwners.current) {
+        if (!next.has(id)) {
+          setMessage({ tone: 'success', text: `${name} left the league.` });
+        }
+      }
+    }
+    prevOwners.current = next;
+  }, [league.data?.franchises]);
 
   if (league.isPending) return <Loading />;
   if (league.error || !league.data) {
@@ -92,6 +113,16 @@ export function LeaguePage() {
               >
                 <Copy size={16} aria-hidden="true" /> Copy
               </Button>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  navigator.clipboard
+                    ?.writeText(`${window.location.origin}/leagues?join=${l.roomCode}`)
+                    .then(() => setMessage({ tone: 'success', text: 'Invite link copied.' }))
+                }
+              >
+                <Copy size={16} aria-hidden="true" /> Copy link
+              </Button>
               <Link
                 to={`/league/${leagueId}/history`}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-gold-400 ring-1 ring-gold-400/60 hover:bg-gold-400/10"
@@ -115,9 +146,7 @@ export function LeaguePage() {
                 <li
                   key={f.franchiseId}
                   className={`flex items-center gap-2.5 rounded-xl px-3 py-2 ring-1 ${
-                    f.isYou
-                      ? 'bg-gold-400/10 ring-gold-400/50'
-                      : 'bg-night-800/70 ring-night-700'
+                    f.isYou ? 'bg-gold-400/10 ring-gold-400/50' : 'bg-night-800/70 ring-night-700'
                   }`}
                 >
                   {t ? (

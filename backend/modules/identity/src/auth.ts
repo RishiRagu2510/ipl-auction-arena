@@ -36,6 +36,9 @@ export function createAuth(c: AuthConfig) {
       // Always check the origin of signed-in requests (cross-site request forgery). Better Auth
       // turns this off by itself under a test runner; we keep it on so tests prove it (ADR 0024).
       disableOriginCheck: false,
+      ...(c.baseURL.startsWith('https://')
+        ? { useSecureCookies: true, defaultCookieAttributes: { sameSite: 'none', secure: true } }
+        : {}),
     },
     user: { modelName: 'identity.users', fields: { emailVerified: 'email_verified', ...at } },
     session: {
@@ -49,6 +52,7 @@ export function createAuth(c: AuthConfig) {
       },
     },
     account: {
+      storeStateStrategy: 'database',
       modelName: 'identity.accounts',
       fields: {
         userId: 'user_id',

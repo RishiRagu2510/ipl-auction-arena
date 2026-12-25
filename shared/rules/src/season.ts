@@ -32,7 +32,7 @@ export interface RetentionPick {
 }
 
 export interface RetentionRules {
-  /** League setting mini_max_retentions (default 5). */
+  /** League setting mini_max_retentions (default 6). */
   miniMaxRetentions: number;
   /** False in season 1, when nobody has a squad. */
   hasPriorSquads: boolean;

@@ -5,7 +5,7 @@ import { Alert, Button, Card, FranchiseBadge, TextField } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Crown } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
 import { useFranchises } from '../queries';
 import { Loading, Title } from '../shell';
@@ -115,9 +115,7 @@ export function LeaguesPage() {
         <div className={mobileTab === 'CREATE' ? 'block' : 'hidden md:block'}>
           <CreateLeague />
         </div>
-        <div
-          className={`flex flex-col gap-6 ${mobileTab === 'JOIN' ? 'flex' : 'hidden md:flex'}`}
-        >
+        <div className={`flex flex-col gap-6 ${mobileTab === 'JOIN' ? 'flex' : 'hidden md:flex'}`}>
           <JoinLeague />
           <div className="hidden rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700 md:block">
             <h3 className="mb-2 text-sm font-bold text-ink">How auction rooms work</h3>
@@ -195,7 +193,8 @@ function CreateLeague() {
 function JoinLeague() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [roomCode, setRoomCode] = useState('');
+  const [params] = useSearchParams();
+  const [roomCode, setRoomCode] = useState(() => (params.get('join') ?? '').toUpperCase());
   const [password, setPassword] = useState('');
   const [free, setFree] = useState<number[] | null>(null);
   const [franchiseId, setFranchiseId] = useState<number | null>(null);

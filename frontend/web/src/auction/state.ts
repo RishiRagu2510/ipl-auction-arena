@@ -67,7 +67,7 @@ export function fromSnapshot(seq: number, s: RoomState): AuctionView {
     newSet: null,
     currentSet: s.lot?.player.auctionSet ?? null,
     accelerated: false,
-    finished: false,
+    finished: s.finished ?? false,
     fills: 0,
     preloaded: {},
   };

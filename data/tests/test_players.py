@@ -20,7 +20,7 @@ def test_committed_players_csv_is_valid() -> None:
 def test_committed_players_csv_totals() -> None:
     rows = real_rows()
     count = lambda col, val: sum(r[col] == val for r in rows)  # noqa: E731
-    assert count("is_overseas", "Y") == 132  # Sunil Narine included (owner-approved correction)
+    assert count("is_overseas", "Y") == 124
     assert count("is_capped", "Y") == 188  # 186 Capped plus 2 Associate
     assert {r["auction_set"] for r in rows} == {str(n) for n in range(1, 41)}
     assert all(r["in_2027_pool"] == "Y" and r["current_ipl_team"] == "" for r in rows)

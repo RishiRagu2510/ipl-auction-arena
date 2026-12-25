@@ -11,7 +11,7 @@ export const QUEUES = {
   'identity.cleanup': { retryLimit: 3, retryDelay: 60, expireInSeconds: 300, heartbeatSeconds: 30 },
   /** Finishes a season's auction once its ledger is complete (P1-10); retried until then. */
   'auction.finish': { retryLimit: 30, retryDelay: 2, expireInSeconds: 300, heartbeatSeconds: 30 },
-  /** Hourly: seasons held for short squads try to finish again (owner decision). */
+  /** Hourly and at start: finished auctions whose season has not moved on try again. */
   'auction.retry-held': {
     retryLimit: 1,
     retryDelay: 60,

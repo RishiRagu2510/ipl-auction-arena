@@ -144,6 +144,19 @@ export async function startServer(
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  const corsOrigin = env.CORS_ORIGIN?.replace(/\/$/, '');
+  if (corsOrigin) {
+    app.addHook('onRequest', async (req, reply) => {
+      if (req.headers.origin === corsOrigin) {
+        reply.header('Access-Control-Allow-Origin', corsOrigin);
+        reply.header('Access-Control-Allow-Credentials', 'true');
+        reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+        reply.header('Vary', 'Origin');
+      }
+      if (req.method === 'OPTIONS') return reply.status(204).send();
+    });
+  }
   app.setErrorHandler((e, req, reply) => {
     if (hasZodFastifySchemaValidationErrors(e)) {
       const r = replyFor('VALIDATION_FAILED');
@@ -300,6 +313,7 @@ export async function startServer(
     metrics.addProbe(archiverProbe(db));
     await boss.schedule('identity.cleanup', '17 * * * *'); // every hour
     await boss.schedule('auction.retry-held', '41 * * * *'); // every hour
+    await boss.send('auction.retry-held', {}); // and now: auctions left unfinished before a restart
     await boss.schedule('chat.purge', '23 3 * * *'); // daily: chat is kept 30 days
     await boss.schedule('analytics.purge', '37 3 * * *'); // daily: usage events are kept 12 months
     await boss.schedule('retention.sweep', '* * * * *'); // every minute: no window outlives its deadline

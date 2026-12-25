@@ -5,6 +5,7 @@ import type { AuctionPlayersResponse, Role } from '@arena/contracts';
 import { FranchiseBadge } from '@arena/ui';
 import { type KeyboardEvent, useId, useRef, useState } from 'react';
 import { formatLakh } from '../client';
+import { useWatchlist } from './watchlist';
 import type { Team } from './panel';
 import { setName } from './state';
 
@@ -58,7 +59,11 @@ export function playersFor(
 ): { set: number; code: string; players: Entry[] }[] {
   const q = f.query.trim().toLowerCase();
   const groups: { set: number; code: string; players: Entry[] }[] = [];
-  for (const e of [...players].sort((a, b) => a.lotNo - b.lotNo)) {
+  for (const e of [...players].sort((a, b) =>
+    a.player.auctionSet !== b.player.auctionSet
+      ? a.player.auctionSet - b.player.auctionSet
+      : a.player.name.localeCompare(b.player.name),
+  )) {
     if (tabOf(e) !== tab) continue;
     if (q && !e.player.name.toLowerCase().includes(q)) continue;
     if (f.role !== 'ALL' && e.player.role !== f.role) continue;
@@ -82,6 +87,8 @@ export function PlayersList({
   myFranchise: number | null;
 }) {
   const [tab, setTab] = useState<Tab>('UPCOMING');
+  const watchlist = useWatchlist();
+  const [shortlistedOnly, setShortlistedOnly] = useState(false);
   const [filter, setFilter] = useState<Filter>({ query: '', role: 'ALL', overseasOnly: false });
   const id = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -89,7 +96,8 @@ export function PlayersList({
   const counts = Object.fromEntries(
     TABS.map((t) => [t.id, players.filter((p) => tabOf(p) === t.id).length]),
   ) as Record<Tab, number>;
-  const groups = playersFor(players, tab, filter);
+  const shown = shortlistedOnly ? players.filter((p) => watchlist.has(p.player.playerId)) : players;
+  const groups = playersFor(shown, tab, filter);
   const team = (fid: number | null) => teams.find((t) => t.franchiseId === fid);
 
   // Arrow keys move between the tabs (WAI-ARIA tabs pattern).
@@ -167,6 +175,15 @@ export function PlayersList({
           />
           Overseas only
         </label>
+        <label className="flex items-center gap-2 text-sm text-ink-muted">
+          <input
+            type="checkbox"
+            checked={shortlistedOnly}
+            onChange={(e) => setShortlistedOnly(e.target.checked)}
+            className="size-5 accent-gold-400"
+          />
+          ★ Shortlisted
+        </label>
       </div>
       <div
         role="tabpanel"
@@ -215,6 +232,16 @@ export function PlayersList({
                         >
                           <td className="py-1.5 pr-2">
                             <div className="flex items-center gap-1.5">
+                              {tab === 'UPCOMING' ? (
+                                <button
+                                  type="button"
+                                  aria-label={watchlist.has(e.player.playerId) ? `Remove ${e.player.name} from shortlist` : `Shortlist ${e.player.name}`}
+                                  onClick={() => watchlist.toggle(e.player.playerId)}
+                                  className={`mr-1 text-sm ${watchlist.has(e.player.playerId) ? 'text-gold-300' : 'text-ink-faint hover:text-gold-300'}`}
+                                >
+                                  {watchlist.has(e.player.playerId) ? '★' : '☆'}
+                                </button>
+                              ) : null}
                               <span className="font-medium text-ink">{e.player.name}</span>
                               {e.player.isOverseas ? (
                                 <span className="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
@@ -248,13 +275,13 @@ export function PlayersList({
                                   {e.franchiseId === myFranchise ? (
                                     <span className="text-xs text-gold-300">You</span>
                                   ) : null}
-                                  <span className="font-semibold tabular-nums text-gold-300">
+                                  <span className="whitespace-nowrap font-semibold tabular-nums text-gold-300">
                                     {formatLakh(e.price ?? 0)}
                                     {e.rtm ? ' (RTM)' : ''}
                                   </span>
                                 </>
                               ) : (
-                                <span className="tabular-nums text-ink-muted">
+                                <span className="whitespace-nowrap tabular-nums text-ink-muted">
                                   {formatLakh(e.player.basePrice)}
                                 </span>
                               )}

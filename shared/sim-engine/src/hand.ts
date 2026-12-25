@@ -44,23 +44,25 @@ export interface HandInput {
 export interface HandState {
   done: boolean;
   result?: MatchResult;
-  next?: {
-    innings: 1 | 2;
-    over: number;
-    legalInOver: number;
-    batting: number;
-    fielding: number;
-    striker: number;
-    nonStriker: number;
-    bowler: number;
-    bowlerCalled: boolean;
-    bowlerOptions: number[];
-    freeHit: boolean;
-    batAllowed: HandPick[];
-    bowlAllowed: HandPick[];
-    batNoBallStreak: number;
-    bowlNoBallStreak: number;
-  } | undefined;
+  next?:
+    | {
+        innings: 1 | 2;
+        over: number;
+        legalInOver: number;
+        batting: number;
+        fielding: number;
+        striker: number;
+        nonStriker: number;
+        bowler: number;
+        bowlerCalled: boolean;
+        bowlerOptions: number[];
+        freeHit: boolean;
+        batAllowed: HandPick[];
+        bowlAllowed: HandPick[];
+        batNoBallStreak: number;
+        bowlNoBallStreak: number;
+      }
+    | undefined;
   innings: InningsResult[];
   lastEvent?: (BallEvent & { penalty?: number }) | undefined;
 }

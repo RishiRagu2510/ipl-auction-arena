@@ -85,10 +85,10 @@ export async function holdSeason(
   ]);
 }
 
-export async function heldSeasons(db: SqlClient): Promise<string[]> {
+export async function auctionSeasons(db: SqlClient): Promise<string[]> {
   return (
     await db.query<{ id: string }>(
-      `SELECT id FROM league.seasons WHERE status = 'AUCTION' AND held IS NOT NULL`,
+      `SELECT id FROM league.seasons WHERE status = 'AUCTION'`,
     )
   ).rows.map((r) => r.id);
 }

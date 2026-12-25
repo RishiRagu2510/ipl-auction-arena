@@ -16,6 +16,7 @@ export {
   renamePlayer,
   restorePlayer,
   saveImport,
+  updatePlayer,
 } from './import';
 export type { CatalogPlayer, FranchiseInfo, PoolEntry, RoleRatings } from './players';
 export {
