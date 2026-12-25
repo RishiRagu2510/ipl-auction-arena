@@ -104,4 +104,26 @@ describe('hand cricket', () => {
     }
     expect(coinToss(7)).toMatch(/HEADS|TAILS/);
   });
+
+  it('every finished match passes the scorecard checks: missed balls, penalties, Super Overs', () => {
+    let penalties = 0;
+    let superOvers = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      let streak = 0;
+      const s = fill(base([], { seed }), (n, a) => {
+        const bat = handPick(seed, n * 2, a.bat);
+        const bowl = handPick(seed, n * 2 + 1, a.bowl);
+        const missBowl = streak < 2 && (seed * 7 + n) % 19 === 0;
+        streak = missBowl ? streak + 1 : 0;
+        return { bat: (seed + n) % 9 === 0 ? null : bat, bowl: missBowl ? null : bowl };
+      });
+      const m = s.result;
+      if (!m) throw new Error('no result');
+      expect(scorecardProblems(m)).toEqual([]);
+      if (m.innings.some((i) => i.penalty)) penalties++;
+      if (m.superOvers.length) superOvers++;
+    }
+    expect(penalties).toBeGreaterThan(0);
+    expect(superOvers).toBeGreaterThan(0);
+  });
 });

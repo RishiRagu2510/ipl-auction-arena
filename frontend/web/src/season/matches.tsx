@@ -70,6 +70,11 @@ export function MatchesCard({
     v?.step === 'PLAYING' && v.live.length
       ? (v.me?.fixture?.matchNo ?? v.live[0]?.matchNo ?? null)
       : null;
+  // Next match: back to the matchday, which the server may have moved on already.
+  const nextMatch = () => {
+    setReviewMatchNo(null);
+    void qc.invalidateQueries({ queryKey: ['matches', seasonId] });
+  };
   useEffect(() => {
     if (activePlayingMatch !== null) setReviewMatchNo(activePlayingMatch);
   }, [activePlayingMatch]);
@@ -208,11 +213,15 @@ export function MatchesCard({
           </div>
         )}
         {v.step === 'LINEUPS' && reviewMatchNo !== null ? (
-          <div className="mt-3 flex flex-col gap-3">
-            <HandMatchCard seasonId={seasonId} matchNo={reviewMatchNo} name={name} live={live} />
-            <Button className="self-start" onClick={() => setReviewMatchNo(null)}>
-              Next match →
-            </Button>
+          <div className="mt-3">
+            <HandMatchCard
+              seasonId={seasonId}
+              matchNo={reviewMatchNo}
+              name={name}
+              live={live}
+              onNext={nextMatch}
+              closable
+            />
           </div>
         ) : v.step === 'PLAYING' && v.live.length ? (
           <div className="mt-3">
@@ -224,6 +233,7 @@ export function MatchesCard({
                   matchNo={m.matchNo}
                   name={name}
                   live={live}
+                  onNext={nextMatch}
                 />
               ))}
             </div>
@@ -374,21 +384,21 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
         })}
       </ol>
       <div className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
-      {(() => {
-        if (!draft.xi.length) return null;
-        const idx = draft.xi.reduce((s, id) => s + id, 0) % 4;
-        if (idx !== 0) return null;
-        const injuredId = draft.xi[draft.xi.length - 1];
-        const injured = injuredId !== undefined ? byId.get(injuredId) : undefined;
-        if (!injured) return null;
-        const sub = draft.subs.map((id) => byId.get(id)).find(Boolean);
-        return (
-          <div className="mb-2 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
-            <span className="font-semibold">Injury Alert:</span> {injured.name} has a minor
-            niggle. Recommend swapping with a Substitute{sub ? ` (e.g. ${sub.name})` : ''}.
-          </div>
-        );
-      })()}
+        {(() => {
+          if (!draft.xi.length) return null;
+          const idx = draft.xi.reduce((s, id) => s + id, 0) % 4;
+          if (idx !== 0) return null;
+          const injuredId = draft.xi[draft.xi.length - 1];
+          const injured = injuredId !== undefined ? byId.get(injuredId) : undefined;
+          if (!injured) return null;
+          const sub = draft.subs.map((id) => byId.get(id)).find(Boolean);
+          return (
+            <div className="mb-2 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
+              <span className="font-semibold">Injury Alert:</span> {injured.name} has a minor
+              niggle. Recommend swapping with a Substitute{sub ? ` (e.g. ${sub.name})` : ''}.
+            </div>
+          );
+        })()}
         <table className="w-full text-left text-sm" aria-label="Squad">
           <thead>
             <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">

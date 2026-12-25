@@ -1180,7 +1180,7 @@ export function apiRoutes(
         response: { 200: HandView, ...errors },
       },
     },
-    async (req) => handView(db, req.params.id, req.params.matchNo, await player(auth, db, req)),
+    async (req) => handView(matches, req.params.id, req.params.matchNo, await player(auth, db, req)),
   );
   app.post(
     '/seasons/:id/hand/:matchNo/toss',

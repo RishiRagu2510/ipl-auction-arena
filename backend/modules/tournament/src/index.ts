@@ -38,6 +38,7 @@ export {
   playerTotals,
   readyFranchises,
   resultSummaries,
+  resumeHands,
   saveHand,
   saveLineup,
   saveLive,

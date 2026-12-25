@@ -1,0 +1,54 @@
+// One owner plays a hand cricket match to its end and presses Next match: the result is saved and
+// the next matchday's lineup opens. Throwaway example.test account. Uses short steps
+// (DEV_LINEUP_MS, DEV_READY_MS of about 15 to 20 seconds) so a matchday comes round quickly.
+import { expect, test } from '@playwright/test';
+import { codes, signUp } from '../test/e2e-steps';
+
+test('hand cricket: play a match, then Next match opens the next matchday', async ({
+  page,
+}, info) => {
+  test.skip(!codes, 'needs DEV_EMAIL_LOG');
+  test.skip(info.project.name !== 'chrome', 'one browser is enough');
+  test.setTimeout(400_000);
+  const run = Date.now().toString(36);
+  await signUp(page, `hand.${run}@example.test`, 'Hand');
+  await page.getByLabel('League name').fill(`Hand ${run}`);
+  await page.getByLabel('Room password', { exact: true }).first().fill('hand password');
+  await page.getByRole('button', { name: 'Create league' }).click();
+  await expect(page).toHaveURL(/\/league\/[0-9a-f-]+$/);
+  await page.goto(`${page.url()}/room`);
+  await page.getByRole('button', { name: 'Start the auction' }).click();
+  await page.getByRole('button', { name: 'Skip to tournament' }).click();
+  await page
+    .getByTestId('skip-confirm')
+    .getByRole('button', { name: 'Skip to the tournament' })
+    .click();
+  await page.getByRole('button', { name: 'Start the season' }).click({ timeout: 40_000 });
+  await page.getByRole('button', { name: 'Yes, start the season' }).click();
+  await page.getByRole('button', { name: 'Start the matches' }).click();
+  await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 120_000 });
+  const step = page.getByTestId('matches-step');
+  await expect(step).toContainText('being played');
+  const day = Number(/Matchday (\d+)/.exec((await step.textContent()) ?? '')?.[1]);
+  const next = page.getByRole('button', { name: 'Next match' });
+  const press = (name: string) => page.getByRole('button', { name, exact: true });
+  for (let i = 0; i < 2000 && !(await next.isVisible()); i++) {
+    for (const b of [press('Continue'), press('Heads'), press('Bat first')])
+      if (await b.isVisible()) await b.click({ timeout: 2000 }).catch(() => {});
+    const pick = page.getByTestId('hand-picks').locator('button:enabled');
+    const n = await pick.count();
+    if (n)
+      await pick
+        .nth(i % n)
+        .click({ timeout: 2000 })
+        .catch(() => {});
+  }
+  await expect(next).toHaveCount(1);
+  await expect(page.getByText('The match is over.')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('over.png'), fullPage: true });
+  await next.click();
+  await expect(next).toHaveCount(0);
+  await expect(step).toContainText(new RegExp(`Matchday ${day + 1} of`));
+  await expect(page.getByTestId('results')).toContainText(`Matchday ${day}`);
+  await page.screenshot({ path: info.outputPath('next.png'), fullPage: true });
+});

@@ -493,6 +493,19 @@ export async function saveHand(db: SqlClient, tournamentId: string, m: HandMatch
   );
 }
 
+/** The matches go on after a pause: every open step gets this much time again. */
+export async function resumeHands(
+  db: SqlClient,
+  tournamentId: string,
+  deadline: number,
+): Promise<void> {
+  await db.query(
+    `UPDATE tournament.hand SET deadline = $2
+      WHERE tournament_id = $1 AND status <> 'DONE' AND deadline IS NOT NULL`,
+    [tournamentId, new Date(deadline)],
+  );
+}
+
 export async function dueHand(db: SqlClient): Promise<string[]> {
   const { rows } = await db.query<{ season_id: string }>(
     `SELECT DISTINCT t.season_id FROM tournament.hand h

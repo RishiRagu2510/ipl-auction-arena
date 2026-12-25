@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { LiveView, MatchesView, MatchSummary, SeasonTable } from '@arena/contracts';
+import type { HandView, LiveView, MatchesView, MatchSummary, SeasonTable } from '@arena/contracts';
 import {
   formatNrr,
   mostSixes,
@@ -23,7 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Running, startServer } from '../src/app';
 import { serverSettings } from '../src/config/env';
 import { readSeasonArchive } from '../src/services/archive';
-import { matchSeed } from '../src/services/matches';
+import { advance, matchSeed } from '../src/services/matches';
 import { hashSeed } from '../src/services/table';
 import { localStore } from '../src/storage/object-store';
 import { httpClient } from './support/client';
@@ -614,4 +614,104 @@ describe('the tactical match center (P4-05)', () => {
     // The matchday ends after the tactical match and the next one starts.
     await until(seasonId, creator, (x) => x.matchday > md || x.status === 'DONE', 20_000);
   }, 200_000);
+});
+
+describe('hand cricket', () => {
+  it('the result played is the one stored, and the next matchday opens; an unsaved result is picked up', async () => {
+    const { seasonId, creator } = await leagueStage('Hand', false);
+    await call('POST', `/api/seasons/${seasonId}/matches/start`, creator);
+    for (const how of ['pick', 'missed', 'stuck'] as const) {
+      const v = await until(
+        seasonId,
+        creator,
+        (x) => x.step === 'READY' && Boolean(x.me?.fixture) && !x.me?.isReady,
+        90_000,
+      );
+      const matchNo = v.me?.fixture?.matchNo as number;
+      await call('POST', `/api/seasons/${seasonId}/ready`, creator, { mode: 'TACTICAL' });
+      const path = `/api/seasons/${seasonId}/hand/${matchNo}`;
+      const hand = async () => (await call('GET', path, creator)).body as HandView;
+      const row = (set: string) =>
+        app.db.query(
+          `UPDATE tournament.hand h SET ${set} FROM tournament.tournaments t
+            WHERE t.id = h.tournament_id AND t.season_id = $1 AND h.match_no = $2`,
+          [seasonId, matchNo],
+        );
+      let h = await hand();
+      for (let i = 0; h.status !== 'DONE'; i++) {
+        if (i > 900) throw new Error('the match did not finish');
+        if (h.myTurn === 'CALL') await call('POST', `${path}/toss`, creator, { call: 'HEADS' });
+        else if (h.myTurn === 'CHOOSE')
+          await call('POST', `${path}/toss`, creator, { choseTo: 'BAT' });
+        else if (how === 'missed' || i % 10 === 5)
+          await row("deadline = now() - interval '1 second'"); // the 7 seconds ran out
+        else {
+          const allowed = h.next?.allowed ?? [];
+          const pick = allowed[i % allowed.length];
+          const r = await call('POST', `${path}/pick`, creator, { ball: h.ball, pick });
+          expect(r.status).toBe(204);
+        }
+        h = await hand();
+      }
+      if (how === 'stuck') {
+        // As left by the version before this fix: over, but the result was never stored.
+        const t = `(SELECT id FROM tournament.tournaments WHERE season_id = $1)`;
+        for (const table of ['results', 'player_lines'])
+          await app.db.query(
+            `DELETE FROM tournament.${table} WHERE tournament_id = ${t} AND match_no = $2`,
+            [seasonId, matchNo],
+          );
+        await app.db.query(
+          `UPDATE tournament.live SET status = 'LIVE', innings = 1, over = 3, batting = 6, fielding = 1,
+                  deadline = now() WHERE tournament_id = ${t} AND match_no = $2`,
+          [seasonId, matchNo],
+        );
+        await app.db.query(
+          `UPDATE tournament.stage SET status = 'RUNNING', matchday = $2, step = 'PLAYING',
+                  deadline = now() + interval '1 hour' WHERE tournament_id = ${t}`,
+          [seasonId, v.matchday],
+        );
+        await advance({ db: app.db, events: app.roomEvents, boss: app.boss }, seasonId);
+      }
+      const after = await until(seasonId, creator, (x) => x.matchday > v.matchday, 5_000);
+      const r = after.results.find((x) => x.matchNo === matchNo) as MatchSummary;
+      for (const inn of h.innings) {
+        const side = inn.franchiseId === r.home ? r.homeScore : r.awayScore;
+        expect(side).toEqual({ runs: inn.runs, wickets: inn.wickets, balls: inn.legalBalls });
+      }
+      expect([r.homeCovered, r.awayCovered]).toEqual([false, false]);
+    }
+  }, 170_000);
+
+  it('a match being played is not overwritten by the simulator, however long it takes', async () => {
+    const { seasonId, creator } = await leagueStage('Slow hand', false);
+    await call('POST', `/api/seasons/${seasonId}/matches/start`, creator);
+    const v = await until(
+      seasonId,
+      creator,
+      (x) => x.step === 'READY' && Boolean(x.me?.fixture),
+      60_000,
+    );
+    const matchNo = v.me?.fixture?.matchNo as number;
+    await call('POST', `/api/seasons/${seasonId}/ready`, creator, { mode: 'TACTICAL' });
+    await call('GET', `/api/seasons/${seasonId}/hand/${matchNo}`, creator);
+    await app.db.query(
+      `UPDATE tournament.stage SET deadline = now() - interval '1 second'
+        WHERE tournament_id = (SELECT id FROM tournament.tournaments WHERE season_id = $1)`,
+      [seasonId],
+    );
+    const d = { db: app.db, events: app.roomEvents, boss: app.boss };
+    await advance(d, seasonId);
+    let now = await view(seasonId, creator);
+    expect([now.matchday, now.step]).toEqual([v.matchday, 'PLAYING']);
+    // Left alone for five minutes: the simulator finishes it, so the league never stalls.
+    await app.db.query(
+      `UPDATE tournament.hand SET deadline = now() - interval '6 minutes'
+        WHERE tournament_id = (SELECT id FROM tournament.tournaments WHERE season_id = $1)`,
+      [seasonId],
+    );
+    await advance(d, seasonId);
+    now = await view(seasonId, creator);
+    expect(now.matchday).toBeGreaterThan(v.matchday);
+  }, 90_000);
 });

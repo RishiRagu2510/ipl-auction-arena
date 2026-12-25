@@ -64,7 +64,7 @@ export interface HandState {
       }
     | undefined;
   innings: InningsResult[];
-  lastEvent?: (BallEvent & { penalty?: number }) | undefined;
+  lastEvent?: BallEvent | undefined;
 }
 
 const ALL_PICKS: HandPick[] = [1, 2, 3, 4, 6];
@@ -123,8 +123,10 @@ export function playHand(input: HandInput): HandState {
   const sheetOf = (fid: number) => (fid === input.home.franchiseId ? input.home : input.away);
 
   let ballIdx = 0;
-  const allEvents: BallEvent[] = [];
-  let lastEvent: (BallEvent & { penalty?: number }) | undefined;
+  const matchEvents: BallEvent[] = [];
+  // Where the balls being played are recorded: the match, or the current Super Over.
+  let events = matchEvents;
+  let lastEvent: BallEvent | undefined;
 
   const playInnings = (
     inningsNo: 1 | 2,
@@ -168,6 +170,7 @@ export function playHand(input: HandInput): HandState {
     let runs = 0;
     let wickets = 0;
     let legalBalls = 0;
+    let penalties = 0;
     const extras = { wides: 0, noballs: 0, byes: 0, legbyes: 0 };
     const fow: InningsResult['fallOfWickets'] = [];
     let freeHit = false;
@@ -203,6 +206,7 @@ export function playHand(input: HandInput): HandState {
               wickets,
               legalBalls,
               extras,
+              ...(penalties ? { penalty: penalties } : {}),
               batting: [...batLines.values()],
               bowling: [...bowlLines.values()],
               fallOfWickets: fow,
@@ -248,7 +252,7 @@ export function playHand(input: HandInput): HandState {
           extras.noballs += 1;
           if (batPick) extras.byes += batPick;
           bLine.noballs += 1;
-          bLine.runs += extraRuns;
+          bLine.runs += 1; // the batter's number is byes, which are not the bowler's
           sLine.balls += 1;
           const ev: BallEvent = {
             innings: inningsNo,
@@ -261,7 +265,7 @@ export function playHand(input: HandInput): HandState {
             extras: { wides: 0, noballs: 1, byes: batPick ?? 0, legbyes: 0 },
             freeHit,
           };
-          allEvents.push(ev);
+          events.push(ev);
           lastEvent = ev;
           freeHit = true;
           continue;
@@ -277,7 +281,8 @@ export function playHand(input: HandInput): HandState {
           const before = runs;
           runs = Math.max(0, runs - 5);
           const penalty = before - runs;
-          const ev: BallEvent & { penalty?: number } = {
+          penalties += penalty;
+          const ev: BallEvent = {
             innings: inningsNo,
             over,
             kind: 'LEGAL',
@@ -289,7 +294,7 @@ export function playHand(input: HandInput): HandState {
             freeHit,
             ...(penalty ? { penalty } : {}),
           };
-          allEvents.push(ev);
+          events.push(ev);
           lastEvent = ev;
           freeHit = false;
           continue;
@@ -312,7 +317,7 @@ export function playHand(input: HandInput): HandState {
             freeHit: false,
             wicket: { kind: 'bowled', playerOut: striker, bowlerCredited: true },
           };
-          allEvents.push(ev);
+          events.push(ev);
           lastEvent = ev;
           if (wickets < maxWickets && nextBatterIdx < order.length) {
             striker = order[nextBatterIdx++] as number;
@@ -338,7 +343,7 @@ export function playHand(input: HandInput): HandState {
           extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0 },
           freeHit,
         };
-        allEvents.push(ev);
+        events.push(ev);
         lastEvent = ev;
         freeHit = false;
         if (batPick % 2 === 1) {
@@ -359,6 +364,7 @@ export function playHand(input: HandInput): HandState {
         wickets,
         legalBalls,
         extras,
+        ...(penalties ? { penalty: penalties } : {}),
         batting: [...batLines.values()],
         bowling: [...bowlLines.values()],
         fallOfWickets: fow,
@@ -397,6 +403,7 @@ export function playHand(input: HandInput): HandState {
     let winner: number | null = null;
     for (let k = 1; winner === null && k <= MAX_SUPER_OVERS; k++) {
       const batsSecond = batsFirst === first ? second : first;
+      events = [];
       const so1 = playInnings(1, batsFirst, batsSecond, 1, 2);
       if (!so1.done) {
         return {
@@ -417,7 +424,7 @@ export function playHand(input: HandInput): HandState {
       }
       superOvers.push({
         innings: [so1.result, so2.result],
-        events: [],
+        events,
       });
       if (so2.result.runs > so1.result.runs) winner = batsSecond;
       else if (so1.result.runs > so2.result.runs) winner = batsFirst;
@@ -439,7 +446,7 @@ export function playHand(input: HandInput): HandState {
       seed: input.seed,
       toss: input.toss,
       innings: [i1.result, i2.result],
-      events: allEvents,
+      events: matchEvents,
       impact: [],
       superOvers,
       result: outcome,

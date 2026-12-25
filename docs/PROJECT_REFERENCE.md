@@ -56,12 +56,10 @@ not exist, so after the last player (or Skip to tournament) the season stayed in
 
 **Likely bugs, from reading the code**
 
-1. Hand cricket's clock moves only when a browser requests the match. `dueHand` (the worker's
-   query for overdue matches) is never called.
-2. If the last ball of a hand cricket match times out, `handView` marks it DONE without storing a
-   result.
-3. The bot-trade answer calls Gemini (up to 4 seconds) inside a database transaction.
-4. The admin player edit writes no audit row, though every admin action is meant to.
+1. Hand cricket's 7-second clock moves only when a browser requests the match; an untouched match
+   is simulated after 5 minutes (ADR 0067). `dueHand` is never called.
+2. The bot-trade answer calls Gemini (up to 4 seconds) inside a database transaction.
+3. The admin player edit writes no audit row, though every admin action is meant to.
 
 **Checks, run on a scratch copy**
 
@@ -79,7 +77,7 @@ not exist, so after the last player (or Skip to tournament) the season stayed in
 | Python tests | **Not run** (Python 3.14) |
 
 At the 20 December commit (`c4a08eb`), the rules, contracts, web and sim-lab tests all passed.
-Hand cricket has engine tests but no server or browser tests.
+Hand cricket has engine, server and browser tests since 26 December (ADR 0067).
 
 ## 4. Where things are
 

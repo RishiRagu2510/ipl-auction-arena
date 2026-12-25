@@ -53,6 +53,8 @@ export interface BallEvent {
   batRuns: number;
   extras: { wides: number; noballs: number; byes: number; legbyes: number };
   freeHit: boolean;
+  /** Hand cricket: runs taken off the total because the batter picked no number. */
+  penalty?: number;
   wicket?: { kind: string; playerOut: number; bowlerCredited: boolean };
 }
 
@@ -82,6 +84,8 @@ export interface InningsResult {
   wickets: number;
   legalBalls: number;
   extras: { wides: number; noballs: number; byes: number; legbyes: number };
+  /** Hand cricket: runs taken off the total for missed balls. */
+  penalty?: number;
   batting: BattingLine[];
   bowling: BowlingLine[];
   fallOfWickets: Array<{ wicket: number; runs: number; legalBalls: number; playerOut: number }>;

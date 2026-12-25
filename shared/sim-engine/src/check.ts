@@ -4,7 +4,12 @@
 import type { BallEvent, InningsResult, MatchResult } from './match';
 
 const runsOf = (e: BallEvent) =>
-  e.batRuns + e.extras.wides + e.extras.noballs + e.extras.byes + e.extras.legbyes;
+  e.batRuns +
+  e.extras.wides +
+  e.extras.noballs +
+  e.extras.byes +
+  e.extras.legbyes -
+  (e.penalty ?? 0);
 
 function inningsProblems(
   label: string,
@@ -23,7 +28,8 @@ function inningsProblems(
   if (runs !== inn.runs) p.push(`${label}: ${runs} runs ball by ball, ${inn.runs} in the total`);
   const ext = inn.extras;
   const batRuns = inn.batting.reduce((s, l) => s + l.runs, 0);
-  if (batRuns + ext.wides + ext.noballs + ext.byes + ext.legbyes !== inn.runs)
+  const penalty = inn.penalty ?? 0;
+  if (batRuns + ext.wides + ext.noballs + ext.byes + ext.legbyes - penalty !== inn.runs)
     p.push(`${label}: batters' runs and extras do not add up to the total`);
   const outs = inn.batting.filter((l) => l.out).length;
   if (outs !== inn.wickets) p.push(`${label}: ${outs} batters out, ${inn.wickets} wickets`);
@@ -34,7 +40,7 @@ function inningsProblems(
   const faced = inn.batting.reduce((s, l) => s + l.balls, 0);
   if (faced !== inn.legalBalls + ext.noballs) p.push(`${label}: balls faced do not add up`);
   const bowlRuns = inn.bowling.reduce((s, b) => s + b.runs, 0);
-  if (bowlRuns !== inn.runs - ext.byes - ext.legbyes)
+  if (bowlRuns !== inn.runs + penalty - ext.byes - ext.legbyes)
     p.push(`${label}: bowlers' runs do not add up`);
   const credited = events.filter((e) => e.wicket?.bowlerCredited).length;
   if (inn.bowling.reduce((s, b) => s + b.wickets, 0) !== credited)
@@ -98,7 +104,9 @@ export function scorecardProblems(m: MatchResult): string[] {
     if (last && r.kind === 'TIE') {
       const [a, b] = last.innings;
       const w = b.runs > a.runs ? b.franchiseId : a.franchiseId;
-      if (a.runs === b.runs || w !== r.winner) p.push('the Super Over winner is wrong');
+      // Hand cricket: still level after the last Super Over, a coin decides.
+      if (r.decidedBy === 'COIN' ? a.runs !== b.runs : a.runs === b.runs || w !== r.winner)
+        p.push('the Super Over winner is wrong');
     }
     m.superOvers.forEach((so, i) => {
       const [a, b] = so.innings;

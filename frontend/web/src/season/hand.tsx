@@ -12,11 +12,17 @@ export function HandMatchCard({
   matchNo,
   name,
   live,
+  onNext,
+  closable = false,
 }: {
   seasonId: string;
   matchNo: number;
   name: (franchiseId: number) => string;
   live: boolean;
+  /** Leaves this finished match for the next one. */
+  onNext: () => void;
+  /** The matchday has moved on: offer Next match however this match ended. */
+  closable?: boolean;
 }) {
   const qc = useQueryClient();
   const key = ['hand', seasonId, matchNo];
@@ -45,7 +51,7 @@ export function HandMatchCard({
   useEffect(() => {
     if (!v?.lastBall || v.ball === 0) return;
     const lb = v.lastBall;
-    const inn = v.next?.innings ?? 1;
+    const inn = v.next?.innings ?? v.innings.length;
     const ov = v.next?.over ?? 0;
     setTimeline((prev) => {
       if (prev.some((x) => x.ball === v.ball)) return prev;
@@ -61,7 +67,7 @@ export function HandMatchCard({
         },
       ].slice(-12);
     });
-  }, [v?.ball, v?.lastBall, v?.next?.innings, v?.next?.over]);
+  }, [v?.ball, v?.lastBall, v?.next?.innings, v?.next?.over, v?.innings.length]);
   if (!v) return <p className="text-sm text-ink-muted">Loading hand cricket…</p>;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : 0;
   const run = async (fn: () => Promise<unknown>) => {
@@ -361,7 +367,7 @@ export function HandMatchCard({
             Timeline
           </span>
           {timeline.map((item, idx) => {
-            const newOver = idx > 0 && timeline[idx - 1]?.over !== item.over;
+            const newOver = idx > 0 && idx % 6 === 0;
             return (
               <span
                 key={item.ball}
@@ -472,7 +478,7 @@ export function HandMatchCard({
           </div>
         </div>
       ) : null}
-      {(tab === 'SCORECARD' || !n) && v.innings.length ? (
+      {v.status === 'DONE' && v.innings.length ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-good/10 px-3.5 py-2.5 ring-1 ring-good/30">
           <p className="font-bold text-good">
             {v.innings.length === 2
@@ -493,10 +499,12 @@ export function HandMatchCard({
                 })()
               : 'Match complete'}
           </p>
-          <Button onClick={() => void qc.invalidateQueries({ queryKey: ['matches'] })}>
-            Next match
-          </Button>
+          <Button onClick={onNext}>Next match</Button>
         </div>
+      ) : closable ? (
+        <Button className="self-start" onClick={onNext}>
+          Next match
+        </Button>
       ) : null}
     </div>
   );
