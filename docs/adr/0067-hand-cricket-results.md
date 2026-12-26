@@ -22,3 +22,6 @@ played". The result was often never stored:
 - When a bowler misses twice in a row, the server picks the third ball, as the rules in `hand.ts` say.
 - Next match leaves the finished match and shows the next matchday. The winner is shown only once
   the match is over.
+- Owner request, later the same day: the live card's Bowlers table shows who bowled the last over and
+  who bowls this one, from the moment he is chosen. The server sends the last over's bowler at the end
+  of the innings being played. The highlighted bowler button is always the one bowling.

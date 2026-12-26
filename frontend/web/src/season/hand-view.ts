@@ -54,3 +54,17 @@ export function tossLine(v: HandView, name: (id: number) => string): string | nu
     ? `${w} won the toss and chose to ${v.toss.choseTo.toLowerCase()}.`
     : `${w} won the toss.`;
 }
+
+/** The live card's bowlers: who bowled the last over, then who bowls this one. */
+export function bowlersNow(v: Pick<HandView, 'innings' | 'next'>) {
+  const n = v.next;
+  if (!n) return [];
+  // The server puts the last over's bowler at the end of the innings being played.
+  const last = (v.innings[n.innings - 1]?.bowling ?? [])
+    .filter((b) => b.playerId !== n.bowler.playerId)
+    .at(-1);
+  return [
+    ...(last && n.over > 0 ? [{ ...last, current: false }] : []),
+    { ...n.bowler, current: true },
+  ];
+}

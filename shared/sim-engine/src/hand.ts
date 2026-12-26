@@ -54,6 +54,8 @@ export interface HandState {
         striker: number;
         nonStriker: number;
         bowler: number;
+        /** Who bowled the over before this one; none in the first over. */
+        lastBowler?: number;
         bowlerCalled: boolean;
         bowlerOptions: number[];
         freeHit: boolean;
@@ -220,6 +222,7 @@ export function playHand(input: HandInput): HandState {
               striker,
               nonStriker,
               bowler,
+              ...(lastBowler === undefined ? {} : { lastBowler }),
               bowlerCalled: Boolean(call),
               bowlerOptions: legalInOver === 0 ? options : [],
               freeHit,

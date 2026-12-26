@@ -48,7 +48,10 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   await page.screenshot({ path: info.outputPath('over.png'), fullPage: true });
   await next.click();
   await expect(next).toHaveCount(0);
-  await expect(step).toContainText(new RegExp(`Matchday ${day + 1} of`));
+  // The next matchday, or the one after when my team rests (bots' matchdays are played at once).
+  await expect
+    .poll(async () => Number(/Matchday (\d+)/.exec((await step.textContent()) ?? '')?.[1]))
+    .toBeGreaterThan(day);
   await expect(page.getByTestId('results')).toContainText(`Matchday ${day}`);
   await page.screenshot({ path: info.outputPath('next.png'), fullPage: true });
 });

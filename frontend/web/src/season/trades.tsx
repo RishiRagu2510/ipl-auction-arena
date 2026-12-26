@@ -354,8 +354,8 @@ function OfferForm({
         </select>
       </label>
       <div className="mb-4 grid grid-cols-1 gap-6 md:grid-cols-2">
-        {players(my, give, setGive, 'You give', 'trade-give')}
-        {players(their, take, setTake, `You get from ${team(partner)}`, 'trade-take')}
+        {players(my, give, setGive, `You give · Purse ${formatLakh(my?.purse ?? 0)}`, 'trade-give')}
+        {players(their, take, setTake, `You get from ${team(partner)} · Purse ${formatLakh(their?.purse ?? 0)}`, 'trade-take')}
       </div>
       {picked ? (
         <div className="mb-3 text-sm" aria-live="polite" data-testid="trade-preview">

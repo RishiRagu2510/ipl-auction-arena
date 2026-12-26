@@ -1501,7 +1501,7 @@ export async function handView(
       winner: h.tossWinner,
       choseTo: h.choseTo,
     },
-    innings: (state?.innings ?? []).map((i) => ({
+    innings: (state?.innings ?? []).map((i, k) => ({
       franchiseId: i.franchiseId,
       runs: i.runs,
       wickets: i.wickets,
@@ -1513,7 +1513,15 @@ export async function handView(
         balls: b.balls,
         out: Boolean(b.out),
       })),
-      bowling: i.bowling.map((b) => ({
+      // In the innings being played, whoever bowled the last over comes last (bowlersNow in the web
+      // app shows him beside the current bowler).
+      bowling: (n && k === n.innings - 1
+        ? [
+            ...i.bowling.filter((b) => b.playerId !== n.lastBowler),
+            ...i.bowling.filter((b) => b.playerId === n.lastBowler),
+          ]
+        : i.bowling
+      ).map((b) => ({
         playerId: b.playerId,
         name: nameOf(b.playerId),
         legalBalls: b.legalBalls,

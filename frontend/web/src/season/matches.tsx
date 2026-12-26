@@ -247,7 +247,7 @@ export function MatchesCard({
                   Matchday {day}
                   {day > v.leagueMatchdays ? ' · playoffs' : ''}
                 </h3>
-                <ul className="flex flex-col gap-1 text-sm">
+                <ul className="grid gap-2.5 text-sm sm:grid-cols-2">
                   {v.results
                     .filter((r) => r.matchday === day)
                     .map((r) => {
@@ -256,15 +256,16 @@ export function MatchesCard({
                         ...sideNotes(r, 'away', !isBot(r.away)).map((x) => `${name(r.away)}: ${x}`),
                       ];
                       return (
-                        <li key={r.matchNo} className="rounded-lg bg-night-800 px-3 py-2">
-                          <span className="mr-2 text-xs text-ink-faint">
+                        <li
+                          key={r.matchNo}
+                          className="flex flex-col gap-1 rounded-xl bg-night-800/70 p-3 ring-1 ring-night-700/80"
+                        >
+                          <span className="w-fit rounded bg-night-900 px-2 py-0.5 text-[11px] font-semibold text-gold-300 ring-1 ring-night-700">
                             {r.table ? `Table ${r.table}` : STAGE_WORDS[r.stage]}
                           </span>
-                          {resultLine(r, name)}
+                          <p className="font-medium text-ink">{resultLine(r, name)}</p>
                           {notes.length ? (
-                            <span className="ml-2 text-xs text-ink-faint">
-                              ({notes.join('; ')})
-                            </span>
+                            <p className="text-xs text-ink-faint">{notes.join('; ')}</p>
                           ) : null}
                         </li>
                       );
@@ -504,6 +505,47 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
         XI {draft.xi.length}/11 · substitutes {draft.subs.length}/5 · overseas in the XI{' '}
         {draft.xi.filter((id) => byId.get(id)?.isOverseas).length}/4
       </p>
+      {(() => {
+        const xiPlayers = draft.xi.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => Boolean(p));
+        const bench = [...byId.values()].filter((p) => !draft.xi.includes(p.playerId));
+        const wk = xiPlayers.filter((p) => p.role === 'WK').length;
+        const bowlers = xiPlayers.filter((p) => p.role === 'PACE' || p.role === 'SPIN' || p.role === 'AR').length;
+        const os = xiPlayers.filter((p) => p.isOverseas).length;
+        const batCount = xiPlayers.filter((p) => p.role === 'BAT' || p.role === 'WK' || p.role === 'AR').length;
+        const gaps: string[] = [];
+        if (wk === 0) {
+          const bWk = bench.find((p) => p.role === 'WK');
+          gaps.push(bWk ? `No WK in XI — add ${bWk.name}` : 'No specialist WK in XI');
+        }
+        if (bowlers < 5) {
+          const bBowl = bench.find((p) => p.role === 'PACE' || p.role === 'SPIN' || p.role === 'AR');
+          gaps.push(bBowl ? `Need ${5 - bowlers} more bowling option(s) — consider ${bBowl.name}` : `Need ${5 - bowlers} more bowling option(s)`);
+        }
+        if (batCount < 6) {
+          const bBat = bench.find((p) => p.role === 'BAT' || p.role === 'AR');
+          gaps.push(bBat ? `Thin batting — consider ${bBat.name}` : 'Thin batting depth');
+        }
+        if (os > 4) gaps.push('Too many overseas (>4)');
+        const score = Math.min(100, Math.max(40, 60 + Math.min(20, bowlers * 4) + (wk > 0 ? 10 : 0) + (batCount >= 6 ? 10 : 0) - (os > 4 ? 20 : 0)));
+        return (
+          <div className="mt-2 rounded-xl bg-night-800/50 p-3 text-xs text-ink-muted ring-1 ring-night-700/80">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="font-semibold text-gold-300">AI Strategist: XI Analysis</span>
+              <span className="rounded bg-night-900 px-2 py-0.5 font-semibold text-ink ring-1 ring-night-700">
+                Rating: {score}/100
+              </span>
+            </div>
+            <p>
+              Batters/AR: {batCount} · Bowling options: {bowlers} · WK: {wk} · OS: {os}/4
+            </p>
+            {gaps.length ? (
+              <p className="mt-1 text-amber-200">{gaps.join(' · ')}</p>
+            ) : (
+              <p className="mt-1 text-emerald-300">Balanced T20 XI — IPL rules & 5+ bowling options covered.</p>
+            )}
+          </div>
+        );
+      })()}
       {result.problems.length ? (
         <ul className="text-xs text-ink-muted">
           {result.problems.map((x) => (

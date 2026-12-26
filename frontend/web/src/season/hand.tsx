@@ -5,7 +5,7 @@ import { Alert, Button } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { api } from '../client';
-import { oversOf, pickButtons, prompt, scoreLine, tossLine } from './hand-view';
+import { bowlersNow, oversOf, pickButtons, prompt, scoreLine, tossLine } from './hand-view';
 
 export function HandMatchCard({
   seasonId,
@@ -29,7 +29,6 @@ export function HandMatchCard({
   const q = useQuery({ queryKey: key, queryFn: () => api.hand(seasonId, matchNo) });
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [bowler, setBowler] = useState<number | null>(null);
   const [tab, setTab] = useState<'LIVE' | 'SCORECARD'>('LIVE');
   const [seenOver, setSeenOver] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<
@@ -296,66 +295,29 @@ export function HandMatchCard({
               </tr>
             </thead>
             <tbody className="divide-y divide-night-700/50">
-              {(v.innings[n.innings - 1]?.bowling?.length ?? 0) > 0 ? (
-                (v.innings[n.innings - 1]?.bowling ?? [])
-                  .filter((b) => b.legalBalls > 0 || b.runs > 0 || b.wickets > 0)
-                  .slice(-2)
-                  .map((b) => (
-                    <tr key={b.playerId}>
-                      <td className="py-1 pr-2 font-semibold text-ink">
-                        {b.name}
-                        {b.playerId === n.bowler.playerId ? (
-                          <span className="text-gold-400">*</span>
-                        ) : null}
-                      </td>
-                      <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                        {oversOf(b.legalBalls)}
-                      </td>
-                      <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.runs}</td>
-                      <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
-                        {b.wickets}
-                      </td>
-                      <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                        {b.legalBalls ? ((b.runs * 6) / b.legalBalls).toFixed(2) : '0.00'}
-                      </td>
-                    </tr>
-                  ))
-              ) : (
-                <>
-                  <tr>
-                    <td className="py-1 pr-2 font-semibold text-ink">
-                      {n.bowler.name}
-                      <span className="text-gold-400">*</span>
-                    </td>
-                    <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                      {oversOf(n.bowler.legalBalls)}
-                    </td>
-                    <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                      {n.bowler.runs}
-                    </td>
-                    <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
-                      {n.bowler.wickets}
-                    </td>
-                    <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                      {n.bowler.legalBalls
-                        ? ((n.bowler.runs * 6) / n.bowler.legalBalls).toFixed(2)
-                        : '0.00'}
-                    </td>
-                  </tr>
-                  {n.bowlerOptions
-                    .filter((o) => o.playerId !== n.bowler.playerId)
-                    .slice(0, 1)
-                    .map((o) => (
-                      <tr key={o.playerId}>
-                        <td className="py-1 pr-2 text-ink-muted">{o.name}</td>
-                        <td className="px-2 py-1 text-right tabular-nums text-ink-faint">0.0</td>
-                        <td className="px-2 py-1 text-right tabular-nums text-ink-faint">0</td>
-                        <td className="px-2 py-1 text-right tabular-nums text-ink-faint">0</td>
-                        <td className="py-1 pl-2 text-right tabular-nums text-ink-faint">0.00</td>
-                      </tr>
-                    ))}
-                </>
-              )}
+              {bowlersNow(v).map((b) => (
+                <tr key={b.playerId}>
+                  <td
+                    className={`py-1 pr-2 font-semibold ${b.current ? 'text-ink' : 'text-ink-muted'}`}
+                  >
+                    {b.name}
+                    {b.current ? <span className="text-gold-400">*</span> : null}
+                    <span className="ml-1.5 text-[10px] font-normal text-ink-faint">
+                      {b.current ? 'this over' : 'last over'}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
+                    {oversOf(b.legalBalls)}
+                  </td>
+                  <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.runs}</td>
+                  <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
+                    {b.wickets}
+                  </td>
+                  <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
+                    {b.legalBalls ? ((b.runs * 6) / b.legalBalls).toFixed(2) : '0.00'}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -455,14 +417,13 @@ export function HandMatchCard({
           <span className="text-xs font-medium text-ink-muted">Bowler this over</span>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {n.bowlerOptions.map((o) => {
-              const selected = (bowler ?? n.bowler.playerId) === o.playerId;
+              const selected = n.bowler.playerId === o.playerId;
               return (
                 <button
                   key={o.playerId}
                   type="button"
                   disabled={busy || !live}
                   onClick={() => {
-                    setBowler(o.playerId);
                     void run(() => api.handBowler(seasonId, matchNo, o.playerId));
                   }}
                   className={`rounded-xl px-3 py-2 text-left text-xs font-semibold transition ring-1 ${

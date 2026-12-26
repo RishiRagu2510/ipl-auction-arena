@@ -638,7 +638,25 @@ describe('hand cricket', () => {
           [seasonId, matchNo],
         );
       let h = await hand();
+      let over = { key: '', bowler: 0, last: 0 };
       for (let i = 0; h.status !== 'DONE'; i++) {
+        // The last over's bowler is sent last, even once another is chosen for this over.
+        if (h.next) {
+          const n = h.next;
+          const key = `${n.innings}:${n.over}`;
+          if (key !== over.key)
+            over = { key, bowler: 0, last: over.key.startsWith(`${n.innings}:`) ? over.bowler : 0 };
+          over.bowler = n.bowler.playerId;
+          if (over.last && h.innings.length === n.innings)
+            expect(h.innings[n.innings - 1]?.bowling?.at(-1)?.playerId).toBe(over.last);
+          const other = n.bowlerOptions.find((o) => o.playerId !== n.bowler.playerId);
+          if (h.myTurn === 'BOWL' && other && n.over === 2 && !n.bowlerCalled) {
+            await call('POST', `${path}/bowler`, creator, { bowler: other.playerId });
+            h = await hand();
+            expect(h.next?.bowler.playerId).toBe(other.playerId);
+            continue;
+          }
+        }
         if (i > 900) throw new Error('the match did not finish');
         if (h.myTurn === 'CALL') await call('POST', `${path}/toss`, creator, { call: 'HEADS' });
         else if (h.myTurn === 'CHOOSE')
