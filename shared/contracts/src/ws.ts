@@ -278,6 +278,15 @@ export const ServerEvent = z.discriminatedUnion('type', [
   // The creator muted or unmuted a member (until: null = until unmuted). Clients show it to that member.
   event('chat.muted', z.strictObject({ userId: Uuid, until: EpochMs.nullable() })),
   event('chat.unmuted', z.strictObject({ userId: Uuid })),
+  // A quick match was offered, moved on or ended (docs/adr/0072); clients read it again.
+  event(
+    'quick.update',
+    z.strictObject({
+      host: FranchiseId,
+      guest: FranchiseId,
+      status: z.enum(['INVITED', 'PLAYING', 'DONE', 'ENDED']),
+    }),
+  ),
   // An owner's quick reaction: shown for a moment, never stored.
   event('reaction', z.strictObject({ franchiseId: FranchiseId, reaction: Reaction })),
   // The seat moved to a newer tab or device; this connection closes next (README "One live room").

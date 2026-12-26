@@ -570,14 +570,21 @@ describe('the accelerated round (P1-09)', () => {
       secondLots.add(s.lotId as string);
       await valkey.zrem(engine.dueKey, leagueId);
       if (again.length === 1) {
-        const b = await engine.bid(leagueId, {
-          franchiseId: 4,
-          amount: Number(s.base),
-          seenSeq: Number(s.priceSeq),
-          commandId: randomUUID(),
-          lotId: s.lotId as string,
-        });
-        expect(b.kind).toBe('accepted');
+        // The lots are drawn at random, so a franchise may already have its 8 overseas players:
+        // the first one that may still buy him bids.
+        let bought = false;
+        for (let f = 1; f <= 10 && !bought; f++) {
+          const b = await engine.bid(leagueId, {
+            franchiseId: f,
+            amount: Number(s.base),
+            seenSeq: Number(s.priceSeq),
+            commandId: randomUUID(),
+            lotId: s.lotId as string,
+          });
+          if (b.kind === 'rejected') expect(b.code).toBe('OVERSEAS_LIMIT');
+          else bought = true;
+        }
+        expect(bought).toBe(true);
       }
     }
     expect(again).toEqual(firstUnsold); // all of them, in the same order, once

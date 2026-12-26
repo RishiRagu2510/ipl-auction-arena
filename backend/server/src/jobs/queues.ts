@@ -36,6 +36,8 @@ export const QUEUES = {
   'matches.sweep': { retryLimit: 1, retryDelay: 30, expireInSeconds: 300, heartbeatSeconds: 30 },
   /** Every minute: session reminders that are due (P3-03). No retry: a claimed reminder is never sent twice. */
   'session.reminders': { retryLimit: 0, expireInSeconds: 120, heartbeatSeconds: 30 },
+  /** "Your turn" (docs/adr/0072). No retry: an alert is sent once or not at all. */
+  'alerts.send': { retryLimit: 0, expireInSeconds: 120, heartbeatSeconds: 30 },
 } as const satisfies Record<string, QueueOptions>;
 export type QueueName = keyof typeof QUEUES;
 

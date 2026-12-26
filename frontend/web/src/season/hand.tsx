@@ -1,4 +1,5 @@
 // A hand cricket match in the room: toss, 1-6 picks, bowler selection, and ball reveal.
+import type { HandView } from '@arena/contracts';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -22,28 +23,64 @@ import {
 import { matchShare } from './share';
 import { ShareLink } from './share-link';
 
+/** Where the card reads its match and sends its moves: a season match or a quick one. */
+export interface HandSource {
+  key: readonly unknown[];
+  title: string;
+  view: () => Promise<HandView>;
+  toss: (b: { call?: 'HEADS' | 'TAILS'; choseTo?: 'BAT' | 'BOWL' }) => Promise<unknown>;
+  pick: (ball: number, pick: number) => Promise<unknown>;
+  bowler: (playerId: number) => Promise<unknown>;
+}
+
+/** A season's match, played as hand cricket. */
 export function HandMatchCard({
   seasonId,
   matchNo,
+  ...rest
+}: Omit<Parameters<typeof HandCard>[0], 'source' | 'next'> & {
+  seasonId: string;
+  matchNo: number;
+}) {
+  return (
+    <HandCard
+      {...rest}
+      next="Next match"
+      source={{
+        key: ['hand', seasonId, matchNo],
+        title: `Match ${matchNo}`,
+        view: () => api.hand(seasonId, matchNo),
+        toss: (b) => api.handToss(seasonId, matchNo, b),
+        pick: (ball, pick) => api.handPick(seasonId, matchNo, ball, pick),
+        bowler: (id) => api.handBowler(seasonId, matchNo, id),
+      }}
+    />
+  );
+}
+
+export function HandCard({
+  source,
+  next,
   name,
   live,
   onNext,
   closable = false,
 }: {
-  seasonId: string;
-  matchNo: number;
+  source: HandSource;
+  /** What the button under a finished match says. */
+  next: string;
   name: (franchiseId: number) => string;
   live: boolean;
-  /** Leaves this finished match for the next one. */
+  /** Leaves this finished match. */
   onNext: () => void;
-  /** The matchday has moved on: offer Next match however this match ended. */
+  /** The matchday has moved on: offer that button however this match ended. */
   closable?: boolean;
 }) {
   const qc = useQueryClient();
-  const key = ['hand', seasonId, matchNo];
+  const { key } = source;
   const q = useQuery({
     queryKey: key,
-    queryFn: () => api.hand(seasonId, matchNo),
+    queryFn: source.view,
     // Two owners: when the time is up, ask again, and the server plays the ball without the late one.
     refetchInterval: (s) => {
       const h = s.state.data;
@@ -134,11 +171,11 @@ export function HandMatchCard({
   return (
     <div
       className="flex flex-col gap-3 rounded-xl bg-night-800 p-4 text-sm ring-1 ring-night-700"
-      data-testid={`hand-${matchNo}`}
+      data-testid={`hand-${v.matchNo}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-bold text-ink">
-          Match {v.matchNo}: {name(v.home)} v {name(v.away)}
+          {source.title}: {name(v.home)} v {name(v.away)}
         </p>
         <div className="flex items-center gap-2">
           <div className="flex gap-1 rounded-lg bg-night-900 p-0.5 ring-1 ring-night-700">
@@ -436,14 +473,14 @@ export function HandMatchCard({
         <div className="flex gap-2">
           <Button
             disabled={busy || !live}
-            onClick={() => run(() => api.handToss(seasonId, matchNo, { call: 'HEADS' }))}
+            onClick={() => run(() => source.toss({ call: 'HEADS' }))}
           >
             Heads
           </Button>
           <Button
             variant="secondary"
             disabled={busy || !live}
-            onClick={() => run(() => api.handToss(seasonId, matchNo, { call: 'TAILS' }))}
+            onClick={() => run(() => source.toss({ call: 'TAILS' }))}
           >
             Tails
           </Button>
@@ -454,14 +491,14 @@ export function HandMatchCard({
         <div className="flex gap-2">
           <Button
             disabled={busy || !live}
-            onClick={() => run(() => api.handToss(seasonId, matchNo, { choseTo: 'BAT' }))}
+            onClick={() => run(() => source.toss({ choseTo: 'BAT' }))}
           >
             Bat first
           </Button>
           <Button
             variant="secondary"
             disabled={busy || !live}
-            onClick={() => run(() => api.handToss(seasonId, matchNo, { choseTo: 'BOWL' }))}
+            onClick={() => run(() => source.toss({ choseTo: 'BOWL' }))}
           >
             Bowl first
           </Button>
@@ -477,7 +514,7 @@ export function HandMatchCard({
                 key={b.n}
                 variant={b.chosen ? 'primary' : 'secondary'}
                 disabled={!b.enabled || busy || !live}
-                onClick={() => run(() => api.handPick(seasonId, matchNo, v.ball, b.n))}
+                onClick={() => run(() => source.pick(v.ball, b.n))}
               >
                 {b.n}
               </Button>
@@ -498,7 +535,7 @@ export function HandMatchCard({
                   type="button"
                   disabled={busy || !live}
                   onClick={() => {
-                    void run(() => api.handBowler(seasonId, matchNo, o.playerId));
+                    void run(() => source.bowler(o.playerId));
                   }}
                   className={`rounded-xl px-3 py-2 text-left text-xs font-semibold transition ring-1 ${
                     selected
@@ -523,13 +560,13 @@ export function HandMatchCard({
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={onNext}>Next match</Button>
+            <Button onClick={onNext}>{next}</Button>
             <ShareLink text={matchShare(v, name, window.location.origin)} />
           </div>
         </div>
       ) : closable ? (
         <Button className="self-start" onClick={onNext}>
-          Next match
+          {next}
         </Button>
       ) : null}
     </div>

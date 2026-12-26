@@ -49,6 +49,9 @@ import {
   PlayerCareer,
   PublicConfigResponse,
   PushSubscriptionRequest,
+  QuickMatch,
+  QuickMatches,
+  QuickStartRequest,
   ReadyRequest,
   RenamePlayerRequest,
   RenameRequest,
@@ -56,6 +59,7 @@ import {
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
+  Rivals,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
@@ -204,6 +208,31 @@ export function createApi(o: ApiOptions = {}) {
         null,
         HandBowlerRequest.parse({ bowler }),
       ),
+    // Quick matches (docs/adr/0072).
+    quickMatches: (id: string) => call('GET', `/leagues/${id}/quick`, QuickMatches),
+    startQuick: (id: string, opponent: number) =>
+      call('POST', `/leagues/${id}/quick`, QuickMatch, QuickStartRequest.parse({ opponent })),
+    acceptQuick: (id: string, host: number) =>
+      call('POST', `/leagues/${id}/quick/${host}/accept`, null),
+    endQuick: (id: string, host: number) => call('DELETE', `/leagues/${id}/quick/${host}`, null),
+    quick: (id: string, host: number) => call('GET', `/leagues/${id}/quick/${host}`, HandView),
+    quickToss: (id: string, host: number, b: z.infer<typeof HandTossRequest>) =>
+      call('POST', `/leagues/${id}/quick/${host}/toss`, null, HandTossRequest.parse(b)),
+    quickPick: (id: string, host: number, ball: number, pick: number) =>
+      call(
+        'POST',
+        `/leagues/${id}/quick/${host}/pick`,
+        null,
+        HandPickRequest.parse({ ball, pick }),
+      ),
+    quickBowler: (id: string, host: number, bowler: number) =>
+      call(
+        'POST',
+        `/leagues/${id}/quick/${host}/bowler`,
+        null,
+        HandBowlerRequest.parse({ bowler }),
+      ),
+    rivals: (id: string) => call('GET', `/leagues/${id}/rivals`, Rivals),
     // The trade window after the auction (docs/adr/0065).
     trades: (seasonId: string) => call('GET', `/seasons/${seasonId}/trades`, TradesView),
     offerTrade: (seasonId: string, b: z.infer<typeof TradeOfferRequest>) =>

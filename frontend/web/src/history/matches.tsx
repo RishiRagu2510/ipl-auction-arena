@@ -80,7 +80,11 @@ export function ScorecardView({
   const c = q.data;
   return (
     <Card>
-      <button type="button" className="mb-3 text-sm text-gold-400 underline" onClick={onBack}>
+      <button
+        type="button"
+        className="mb-1 min-h-9 text-sm text-gold-400 underline"
+        onClick={onBack}
+      >
         Back to the season
       </button>
       {!c ? (

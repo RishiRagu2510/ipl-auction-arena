@@ -3,11 +3,11 @@
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card, Checkbox, TextField } from '@arena/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { api } from '../client';
-import { useConfig, useMe } from '../queries';
-import { urlBase64ToBytes } from '../sessions/time';
+import { usePushDevice } from '../notify';
+import { useMe } from '../queries';
 import { Loading, Title } from '../shell';
 
 export function SettingsPage() {
@@ -151,26 +151,8 @@ function Reminders(saved: { email: boolean; push: boolean }) {
   // Shown at once; put back if the server refuses.
   const [email, setEmail] = useState(saved.email);
   const [push, setPush] = useState(saved.push);
-  const config = useConfig();
-  const key = config.data?.pushPublicKey ?? null;
-  const supported =
-    typeof window !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    'PushManager' in window &&
-    'Notification' in window;
-  const [device, setDevice] = useState<'unknown' | 'on' | 'off' | 'blocked'>('unknown');
+  const { key, supported, device, problem: devicePush, turnOn, turnOff } = usePushDevice();
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    if (!supported) return;
-    if (Notification.permission === 'denied') {
-      setDevice('blocked');
-      return;
-    }
-    void navigator.serviceWorker.ready
-      .then((r) => r.pushManager.getSubscription())
-      .then((sub) => setDevice(sub ? 'on' : 'off'))
-      .catch(() => setDevice('off'));
-  }, [supported]);
 
   const save = async (b: { emailReminders?: boolean; pushReminders?: boolean }) => {
     setProblem(null);
@@ -187,49 +169,19 @@ function Reminders(saved: { email: boolean; push: boolean }) {
       setProblem(e instanceof ApiFailure ? e.message : 'Something went wrong. Please try again.');
     }
   };
-  const turnOnDevice = async () => {
-    if (!key) return;
-    setProblem(null);
-    try {
-      if ((await Notification.requestPermission()) !== 'granted') {
-        setDevice('blocked');
-        return;
-      }
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToBytes(key),
-      });
-      await api.subscribePush(sub.toJSON() as Parameters<typeof api.subscribePush>[0]);
-      setDevice('on');
-    } catch {
-      setProblem('This browser could not turn on notifications.');
-    }
-  };
-  const turnOffDevice = async () => {
-    setProblem(null);
-    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-    if (sub) {
-      await api.unsubscribePush(sub.endpoint).catch(() => {});
-      await sub.unsubscribe().catch(() => {});
-    }
-    setDevice('off');
-  };
 
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-bold">Session reminders</h2>
-      <p className="mb-3 text-sm text-ink-muted">
-        When a league schedules a session. Reminders never contain the room password.
-      </p>
+      <h2 className="mb-2 text-lg font-bold">Reminders and alerts</h2>
+      <p className="mb-3 text-sm text-ink-muted">They never contain the room password.</p>
       <div className="flex flex-col gap-3" data-testid="reminder-switches">
         <Checkbox
-          label="Email me 24 hours and 15 minutes before"
+          label="Email me 24 hours and 15 minutes before a session"
           checked={email}
           onChange={(e) => save({ emailReminders: e.target.checked })}
         />
         <Checkbox
-          label="Notify me 15 minutes before (on browsers where I allow it)"
+          label="Notify me 15 minutes before a session, and when it is my turn: the auction or retention starts, my match is ready, or a friend asks for a quick match"
           checked={push}
           onChange={(e) => save({ pushReminders: e.target.checked })}
         />
@@ -239,7 +191,7 @@ function Reminders(saved: { email: boolean; push: boolean }) {
           {device === 'on' ? (
             <p className="flex flex-wrap items-center gap-2">
               Notifications are on for this browser.
-              <Button variant="ghost" onClick={turnOffDevice}>
+              <Button variant="ghost" onClick={turnOff}>
                 Turn off here
               </Button>
             </p>
@@ -249,7 +201,7 @@ function Reminders(saved: { email: boolean; push: boolean }) {
               settings to get them here.
             </p>
           ) : device === 'off' ? (
-            <Button variant="secondary" onClick={turnOnDevice}>
+            <Button variant="secondary" onClick={turnOn}>
               Allow notifications on this browser
             </Button>
           ) : null}
@@ -259,9 +211,9 @@ function Reminders(saved: { email: boolean; push: boolean }) {
           This browser cannot show notifications. On iPhone, add the app to your home screen first.
         </p>
       ) : null}
-      {problem ? (
+      {problem || devicePush ? (
         <div className="mt-3">
-          <Alert tone="error">{problem}</Alert>
+          <Alert tone="error">{problem ?? devicePush}</Alert>
         </div>
       ) : null}
     </Card>

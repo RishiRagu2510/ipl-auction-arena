@@ -46,12 +46,16 @@ import {
   PublicConfigResponse,
   PushSubscriptionRequest,
   PushUnsubscribeRequest,
+  QuickMatch,
+  QuickMatches,
+  QuickStartRequest,
   ReadyRequest,
   RenameRequest,
   ReportMessageRequest,
   RetentionSubmitRequest,
   RetentionSubmitResponse,
   RetentionView,
+  Rivals,
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
@@ -138,7 +142,19 @@ import {
   submitPick,
   submitToss,
 } from '../services/matches';
+import {
+  acceptQuick,
+  endQuick,
+  type QuickDeps,
+  quickBowler,
+  quickMatches,
+  quickPick,
+  quickToss,
+  quickView,
+  startQuick,
+} from '../services/quick';
 import { retentionView, submitPicks } from '../services/retention';
+import { rivals } from '../services/rivals';
 import { scorecard, trophyCabinet } from '../services/scorecard';
 import { nextSeason } from '../services/seasons';
 import { seasonTable } from '../services/table';
@@ -1382,5 +1398,146 @@ export function apiRoutes(
         await roomEvents.publish(req.params.id, 'chat.unmuted', { userId: req.params.userId });
       return reply.status(204).send(null);
     },
+  );
+
+  // Quick matches (docs/adr/0072)
+  const quick: QuickDeps = {
+    db,
+    valkey: seats.valkey,
+    prefix: seats.prefix,
+    events: roomEvents,
+    alert: async (a) => void (await boss.send('alerts.send', a)),
+  };
+  const QuickParams = z.strictObject({ id: Uuid, host: z.coerce.number().int().min(1).max(10) });
+  app.get(
+    '/leagues/:id/quick',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Members: the quick matches offered, being played or just over',
+        params: LeagueParams,
+        response: { 200: QuickMatches, ...errors },
+      },
+    },
+    async (req) => quickMatches(quick, req.params.id, await player(auth, db, req)),
+  );
+  app.post(
+    '/leagues/:id/quick',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Start a 5-over match against the computer, or ask a friend for one',
+        params: LeagueParams,
+        body: QuickStartRequest,
+        response: { 200: QuickMatch, ...errors },
+      },
+    },
+    async (req) => startQuick(quick, req.params.id, await player(auth, db, req), req.body.opponent),
+  );
+  app.post(
+    '/leagues/:id/quick/:host/accept',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'The friend who was asked: play it',
+        params: QuickParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await acceptQuick(quick, req.params.id, await player(auth, db, req), req.params.host);
+      return reply.status(204).send(null);
+    },
+  );
+  app.delete(
+    '/leagues/:id/quick/:host',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Decline, take back, leave or close a quick match (for both)',
+        params: QuickParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await endQuick(quick, req.params.id, await player(auth, db, req), req.params.host);
+      return reply.status(204).send(null);
+    },
+  );
+  app.get(
+    '/leagues/:id/quick/:host',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Members: a quick match as it stands, and what I may do now if I play it',
+        params: QuickParams,
+        response: { 200: HandView, ...errors },
+      },
+    },
+    async (req) => quickView(quick, req.params.id, await player(auth, db, req), req.params.host),
+  );
+  app.post(
+    '/leagues/:id/quick/:host/toss',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Call heads or tails, or choose to bat or bowl',
+        params: QuickParams,
+        body: HandTossRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      await quickToss(quick, req.params.id, userId, req.params.host, req.body);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/leagues/:id/quick/:host/pick',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Pick 1, 2, 3, 4 or 6 for this ball',
+        params: QuickParams,
+        body: HandPickRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      await quickPick(quick, req.params.id, userId, req.params.host, req.body);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/leagues/:id/quick/:host/bowler',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Choose the bowler for this over',
+        params: QuickParams,
+        body: HandBowlerRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      await quickBowler(quick, req.params.id, userId, req.params.host, req.body.bowler);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.get(
+    '/leagues/:id/rivals',
+    {
+      schema: {
+        tags: ['history'],
+        summary: 'Members: my wins and losses against each friend, over all seasons',
+        params: LeagueParams,
+        response: { 200: Rivals, ...errors },
+      },
+    },
+    async (req) => rivals(db, req.params.id, await player(auth, db, req)),
   );
 }

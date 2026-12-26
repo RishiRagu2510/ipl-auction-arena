@@ -1,0 +1,95 @@
+// How to play (owner request, 26 December 2026): the whole game on one short page, for a friend's
+// first time. Open to everyone. The README holds the full rules; keep the numbers here the same.
+import { Card } from '@arena/ui';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { useMe } from '../queries';
+import { Title } from '../shell';
+
+const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
+  {
+    id: 'auction',
+    title: '1. The auction',
+    points: [
+      'You start with ₹120 Cr of virtual money. Buy 18 to 25 players, at most 8 of them from overseas.',
+      'Press Bid (or B on a keyboard) to bid the amount shown. Each bid starts the timer again, usually 10 seconds. When it runs out, the highest bid wins.',
+      'Bots bid for every team without an owner.',
+      'Unsold players come up once more at the end.',
+    ],
+  },
+  {
+    id: 'trades',
+    title: '2. Trades',
+    points: [
+      'After the auction you can swap players with other teams. A player keeps his price when he moves.',
+      'A bot accepts only a fair swap. The league’s creator then starts the season.',
+    ],
+  },
+  {
+    id: 'season',
+    title: '3. The season',
+    points: [
+      'Ten teams play in two tables of five. The top 2 of each table reach the playoffs.',
+      'Before each match, pick 11 players in batting order (at most 4 from overseas) and up to 5 substitutes. You have 3 minutes; if you miss it, your last team or the computer’s choice plays.',
+      'Then press Play over by over to play it yourself, or Simulate quickly to see the result at once.',
+    ],
+  },
+  {
+    id: 'hand-cricket',
+    title: '4. Hand cricket',
+    points: [
+      'On every ball, both sides pick 1, 2, 3, 4 or 6 in secret.',
+      'Different numbers: the batter scores his number. The same number: he is out.',
+      'You can pick 4 and 6 only twice each in an over, so choose when to use them.',
+      'Playing a friend, you have 7 seconds a ball. Miss one while batting and you lose 5 runs; miss one while bowling and it is a no-ball, with a free hit next.',
+      'Miss two in a row and the computer plays for you until you pick again.',
+    ],
+  },
+  {
+    id: 'retention',
+    title: '5. The next season',
+    points: [
+      'Before a mini auction you may keep up to 6 players: at most 5 capped (they have played for their country) and 2 uncapped.',
+      'Capped players cost ₹18, 14, 11, 18 and 14 Cr in the order you pick them; uncapped players cost ₹4 Cr each. Keep only those worth the price.',
+      'Every place you do not use is a Right to Match card. When someone wins one of your old players, you can take him back at that price. The winner may raise once before you decide.',
+      'About every third season is a mega auction: nobody is kept and every player is for sale. The league’s creator can change this.',
+    ],
+  },
+  {
+    id: 'quick',
+    title: 'Want to practise?',
+    points: [
+      'Once the auction is over, start a Quick match in the room: 5 overs a side against the computer or a friend. It does not count in the table.',
+    ],
+  },
+];
+
+export function HowToPlayPage() {
+  const me = useMe();
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-4" data-testid="how-to-play">
+      <Title sub="Buy a team, play your friends, win the season, then do it again.">
+        How to play
+      </Title>
+      {PARTS.map((p) => (
+        <Card key={p.id}>
+          <h2 className="mb-2 text-lg font-bold" id={p.id}>
+            {p.title}
+          </h2>
+          <ul className="flex list-disc flex-col gap-2 pl-5 text-ink-muted">
+            {p.points.map((x, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        </Card>
+      ))}
+      <Link
+        to={me.data ? '/home' : '/sign-in'}
+        className="inline-flex min-h-11 items-center justify-center self-start rounded-xl bg-gold-400 px-5 font-semibold text-night-950 hover:bg-gold-300"
+      >
+        {me.data ? 'Go to my leagues' : 'Sign in to play'}
+      </Link>
+    </div>
+  );
+}

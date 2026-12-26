@@ -172,3 +172,17 @@ export function careerStats(seasons: readonly PlayerStats[]): PlayerStats | null
   const [first, ...rest] = seasons;
   return first ? rest.reduce(addStats, first) : null;
 }
+
+/** One side's record against another (docs/adr/0072); matches latest first. A no result counts as neither. */
+export function headToHead(
+  matches: readonly { home: number; away: number; winner: number | null }[],
+  me: number,
+  rival: number,
+): { played: number; won: number; lost: number; form: boolean[] } {
+  const ours = matches.filter(
+    (m) => (m.home === me && m.away === rival) || (m.home === rival && m.away === me),
+  );
+  const decided = ours.filter((m) => m.winner !== null).map((m) => m.winner === me);
+  const won = decided.filter(Boolean).length;
+  return { played: ours.length, won, lost: decided.length - won, form: decided.slice(0, 5) };
+}

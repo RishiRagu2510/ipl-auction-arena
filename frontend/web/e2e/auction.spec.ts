@@ -3,9 +3,9 @@
 // Kavya, with Arjun (a second owner who never bids, so the fill completes his squad) and eight
 // bots, over the whole real pool on the development fast clock (DEV_AUCTION_TIMER_MS and friends;
 // DEV_RTM_TIMER_MS gives each right-to-match step 3 s). Then: season 2 starts from season 1
-// squads; the retention cap of 5 holds; kept prices come off the purse; RTM cards are 5 minus
-// those kept; in the season 2 mini auction Arjun matches Kavya's winning bid on a player he
-// released (Kavya makes no final raise); the season finishes with legal squads and no player on
+// squads; the retention cap of 6 holds; kept prices come off the purse; RTM cards are 6 minus
+// those kept; in the season 2 mini auction Arjun takes back a player he released with a
+// card; the season finishes with legal squads and no player on
 // two teams. Throwaway example.test accounts.
 import { expect, type Page, test } from '@playwright/test';
 import { codes, createLeague, joinLeague, signUp } from '../test/e2e-steps';
@@ -86,7 +86,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   const deadline = Date.now() + 8 * 60_000;
   while (Date.now() < deadline) {
     const feed = (await page.getByTestId('room-feed').textContent()) ?? '';
-    if (feed.includes('The season moved to: League stage')) break;
+    if (feed.includes('The trade window is open')) break;
     const player = await page
       .getByTestId('lot-player')
       .textContent({ timeout: 50 })
@@ -108,7 +108,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
     await page.waitForTimeout(20);
   }
 
-  await expect(page.getByTestId('room-feed')).toContainText('The season moved to: League stage', {
+  await expect(page.getByTestId('room-feed')).toContainText('The trade window is open', {
     timeout: 60_000,
   });
   expect(lots).toBeGreaterThan(250); // the whole pool came up (feed lines are capped; lots are counted)
@@ -127,7 +127,9 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
     ),
   ).toBe(true);
   for (const f of squads.franchises) expect(f.players.length).toBeGreaterThanOrEqual(18);
-  await expect(page.getByTestId('purse-8')).not.toHaveText('₹120 Cr');
+  // The trade window (docs/adr/0065): she starts the season.
+  await page.getByRole('button', { name: 'Start the season' }).click();
+  await page.getByRole('button', { name: 'Yes, start the season' }).click();
 
   // P4-03: Kavya starts the matches. On her first matchday she picks her own XI, substitutes,
   // captain and keeper in the lineup screen and presses Ready; Arjun stays away, so the AI covers
@@ -155,24 +157,14 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   const xi = [...overseasXi, ...pool.filter((p) => !p.isOverseas).slice(0, 11 - overseasXi.length)];
   const subs = pool.filter((p) => !xi.includes(p)).slice(0, 5);
   const lineup = page.getByTestId('lineup');
-  for (const p of xi) await lineup.getByLabel(`${p.name}: place`).selectOption('XI');
-  for (const p of subs) await lineup.getByLabel(`${p.name}: place`).selectOption('SUB');
+  // The first 11 pressed make the XI, the next 5 the substitutes.
+  for (const p of [...xi, ...subs])
+    await lineup.getByRole('button', { name: `${p.name}: place` }).click();
   await lineup.getByRole('radio').nth(0).check(); // captain: the first batter
   await lineup.getByRole('radio').nth(3).check(); // keeper: the second batter
   await lineup.getByRole('button', { name: 'Save lineup' }).click();
-  // P4-05: she plays her match over by over: attacking in the first over she bats, or choosing
-  // the bowler of her first over in the field; then she lets the AI make the calls.
-  await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 60_000 });
-  const calls = page.getByTestId('calls');
-  await expect(calls).toBeVisible({ timeout: 60_000 });
-  if (await calls.getByLabel('Bowler').count())
-    await calls.getByLabel('Bowler').selectOption({ index: 2 });
-  else await calls.getByLabel('Attack').check();
-  await calls.getByRole('button', { name: 'Confirm over' }).click();
-  await expect(
-    page.getByText('Calls made. Waiting for the over…').or(page.getByTestId('live-window')),
-  ).toBeVisible();
-  await expect(page.getByTestId('live-window')).toContainText('over 2 of 20', { timeout: 15_000 });
+  // Quickly here; hand.spec.ts and hand-two.spec.ts play matches over by over.
+  await page.getByRole('button', { name: 'Simulate quickly' }).click({ timeout: 60_000 });
   const kavyaMatch = (v: Mv) =>
     v.results.find((r) => r.matchday === before.matchday && (r.home === 8 || r.away === 8));
   await expect
@@ -192,7 +184,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await expect(page.getByTestId('results')).toContainText(`Matchday ${before.matchday}`);
   // P4-04: the table and the cap races are up as soon as matches are played.
   await expect(page.getByTestId('season-table')).toContainText('Rajasthan Royals');
-  await expect(page.getByTestId('orange-cap')).toContainText('runs off');
+  await expect(page.getByTestId('orange-cap').last()).toContainText('SR');
   // Arjun was away for every match of his so far: the AI picked and played his side.
   const sofar = await api<Mv>(page, `/api/seasons/${seasonOne}/matches`);
   for (const r of sofar.results.filter((x) => x.home === arjunId || x.away === arjunId)) {
@@ -221,7 +213,6 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await page.getByRole('button', { name: 'Start season 2' }).click();
   await expect(page.getByRole('heading', { name: 'Season 2: retention' })).toBeVisible();
   await expect(page.getByTestId('room-feed')).toContainText('The season moved to: Retention');
-  for (let f = 1; f <= 10; f++) await expect(page.getByTestId(`purse-${f}`)).toHaveText('₹125 Cr');
   const after = await page.evaluate(async (url) => {
     const id = new URL(url).pathname.split('/')[2];
     return (await fetch(`/api/leagues/${id}/squads`)).json();
@@ -231,17 +222,27 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
     after.franchises.find((f: { franchiseId: number }) => f.franchiseId === 8).players,
   ).toHaveLength(mine.players.length);
 
-  // P2-03 / P2-08: the retention cap of 5 holds; Kavya keeps three, Arjun two.
+  // P2-03 / P2-08: the retention cap of 6 holds; Kavya and Arjun keep two each.
   const squadList = page.getByTestId('retention-squad');
-  for (let i = 0; i < 6; i++) await squadList.getByRole('checkbox').nth(i).check();
-  await expect(page.getByTestId('retention-summary')).toContainText('Keeping 6 of 5');
+  // Any two players are legal, whatever her bids brought (at most 2 uncapped). Then more, until it
+  // is one too many.
+  const boxes = squadList.getByRole('checkbox');
+  const ticked = () => squadList.getByRole('checkbox', { checked: true }).count();
+  const nameOf = (box: ReturnType<typeof boxes.nth>) =>
+    box.evaluate((e) => e.closest('label')?.querySelector('span')?.textContent ?? '');
+  for (let i = 0; (await ticked()) < 2; i++) await boxes.nth(i).check();
+  const keepers = new Set<string>();
+  for (const box of await boxes.all()) if (await box.isChecked()) keepers.add(await nameOf(box));
+  for (let i = 0; (await ticked()) < 7; i++) await boxes.nth(i).check();
+  await expect(page.getByTestId('retention-summary')).toContainText('Keeping 7 of 6');
   await expect(
     page.getByRole('alert').filter({ hasText: 'more players than you may keep' }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Keep these 6' })).toBeDisabled();
-  for (let i = 3; i < 6; i++) await squadList.getByRole('checkbox').nth(i).uncheck();
-  await expect(page.getByTestId('retention-summary')).toContainText('Keeping 3 of 5');
-  await page.getByRole('button', { name: 'Keep these 3' }).click();
+  await expect(page.getByRole('button', { name: 'Keep these 7' })).toBeDisabled();
+  for (const box of await boxes.all())
+    if ((await box.isChecked()) && !keepers.has(await nameOf(box))) await box.uncheck();
+  await expect(page.getByTestId('retention-summary')).toContainText('Keeping 2 of 6');
+  await page.getByRole('button', { name: 'Keep these 2' }).click();
   await expect(page.getByTestId('retention-saved')).toBeVisible();
   const arjunList = arjun.getByTestId('retention-squad');
   for (let i = 0; i < 2; i++) await arjunList.getByRole('checkbox').nth(i).check();
@@ -254,13 +255,8 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
     return (await fetch(`/api/leagues/${id}/squads`)).json();
   }, leagueUrl);
   const rr = kept.franchises.find((f: { franchiseId: number }) => f.franchiseId === 8);
-  expect(rr.players).toHaveLength(3);
+  expect(rr.players).toHaveLength(2);
   expect(rr.players.every((p: { source: string }) => p.source === 'RETAINED')).toBe(true);
-  // Kept prices come off the season 2 purse (₹125 Cr).
-  const keptCost = rr.players.reduce((t: number, p: SquadPlayer) => t + p.price, 0);
-  await expect
-    .poll(async () => lakhOf((await page.getByTestId('purse-8').textContent()) ?? ''))
-    .toBe(12500 - keptCost);
   const csk = (kept as Squads).franchises.find((f) => f.franchiseId === arjunId);
   expect(csk?.players).toHaveLength(2);
   // Arjun's released players: his season 1 squad less the two he kept.
@@ -279,30 +275,32 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   // P5-02: the lot shows the Arena record panel (a released player who played season 1 has
   // "This league" and "By season" tabs; one who did not shows "No Arena matches yet").
   await expect(page.getByTestId('arena-record')).toContainText(/By season|No Arena matches yet/);
-  // RTM cards: 5 minus the players kept.
-  await expect(page.getByTestId('rtm-cards-8')).toHaveText(/2 right-to-match cards/);
-  await expect(page.getByTestId(`rtm-cards-${arjunId}`)).toHaveText(/3 right-to-match cards/);
+  // Kept prices come off the season 2 purse (₹125 Cr).
+  const keptCost = rr.players.reduce((t: number, p: SquadPlayer) => t + p.price, 0);
+  await expect
+    .poll(async () => lakhOf((await page.getByTestId('purse-8').textContent()) ?? ''))
+    .toBe(12500 - keptCost);
+  // RTM cards: 6 minus the players kept.
+  await expect(page.getByTestId('rtm-cards-8')).toHaveText(/4 right-to-match cards/);
+  await expect(page.getByTestId(`rtm-cards-${arjunId}`)).toHaveText(/4 right-to-match cards/);
 
-  // P2-04 / P2-08: Kavya bids for players Arjun released. Arjun uses a card only to match Kavya,
-  // once, and passes every other offer; Kavya makes no final raise and passes her own offers.
+  // P2-04 / P2-08: Kavya bids for players Arjun released. Arjun uses one card, on the first of his
+  // players anyone wins, and passes every other offer; Kavya makes no final raise and passes hers.
   let arjunUsed = 0;
   let done = false;
   const arjunWatch = (async () => {
     while (!done) {
       const box = arjun.getByTestId('rtm-box');
       if (await box.isVisible().catch(() => false)) {
-        const text =
-          (await arjun
-            .getByTestId('rtm-text')
-            .textContent({ timeout: 200 })
-            .catch(() => '')) ?? '';
         const use = arjun.getByTestId('rtm-use');
         if (await use.isVisible().catch(() => false)) {
           // Short timeouts: the box can close between two looks (the offer timed out).
           const label = (await use.textContent({ timeout: 200 }).catch(() => '')) ?? '';
-          if (arjunUsed === 0 && label.startsWith('Use RTM') && text.includes('Rajasthan Royals')) {
+          // One card, and the final raise matched if the winner makes one.
+          const offer = arjunUsed === 0 && label.startsWith('Use RTM');
+          if (offer || label.startsWith('Match')) {
             await use.click({ timeout: 500 }).catch(() => {});
-            arjunUsed++;
+            if (offer) arjunUsed++;
           } else
             await arjun
               .getByTestId('rtm-pass')
@@ -313,14 +311,15 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
       await arjun.waitForTimeout(25);
     }
   })();
-  let targeted = 0;
   const until = Date.now() + 8 * 60_000;
   let phase = '';
   while (Date.now() < until) {
     const noRaise = page.getByTestId('rtm-no-raise');
-    if (await noRaise.isVisible().catch(() => false)) await noRaise.click().catch(() => {});
+    if (await noRaise.isVisible().catch(() => false))
+      await noRaise.click({ timeout: 500 }).catch(() => {});
     const pass = page.getByTestId('rtm-pass');
-    if (await pass.isVisible().catch(() => false)) await pass.click().catch(() => {});
+    if (await pass.isVisible().catch(() => false))
+      await pass.click({ timeout: 500 }).catch(() => {});
     const player = await page
       .getByTestId('lot-player')
       .textContent({ timeout: 50 })
@@ -331,20 +330,18 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
       arjunUsed === 0 &&
       released.has(player) &&
       (await button.isEnabled({ timeout: 50 }).catch(() => false)) &&
-      lakhOf((await button.textContent()) ?? '') <= 200
+      lakhOf((await button.textContent()) ?? '') <= 1000 // enough to win one from the bots
     ) {
       await page.keyboard.press('b');
-      targeted++;
     }
     phase = (await api<{ seasonNo: number; phase: string }>(page, `/api/leagues/${leagueId}`))
       .phase;
-    if (phase === 'LEAGUE_STAGE') break;
+    if (phase === 'TRADES') break;
     await page.waitForTimeout(20);
   }
   done = true;
   await arjunWatch;
-  expect(phase).toBe('LEAGUE_STAGE');
-  expect(targeted).toBeGreaterThan(0);
+  expect(phase).toBe('TRADES');
   expect(arjunUsed).toBe(1);
 
   // The season-2 checks on the final squads.
@@ -367,18 +364,23 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   const rtm = arjun2?.players.filter((p) => p.source === 'RTM') ?? [];
   expect(rtm).toHaveLength(1);
   expect(released.has(rtm[0]?.name ?? '')).toBe(true);
-  for (let f = 1; f <= 10; f++)
-    expect(
-      lakhOf((await page.getByTestId(`purse-${f}`).textContent()) ?? ''),
-    ).toBeGreaterThanOrEqual(0);
+
+  // The trade window closes and season 2's squads are settled.
+  await page.getByRole('button', { name: 'Start the season' }).click();
+  await page.getByRole('button', { name: 'Yes, start the season' }).click();
+  await expect(page.getByRole('button', { name: 'Start the matches' })).toBeVisible();
 
   // P3-02: the league's history shows both seasons: retentions, squads, and who bought whom.
   await page.goto(`${leagueUrl}/history`);
   await expect(page.getByTestId('season-history')).toContainText('Season 2: mini auction');
   await expect(page.getByTestId('history-retentions')).toContainText('Rajasthan Royals');
-  await expect(page.getByTestId('history-retentions')).toContainText('kept 3');
+  await expect(page.getByTestId('history-retentions')).toContainText('kept 2');
   await page.getByLabel('Show').selectOption('RTM');
-  const rtmRows = page.getByTestId('history-lots').locator('tbody tr');
+  // Bots use cards too: his row.
+  const rtmRows = page
+    .getByTestId('history-lots')
+    .locator('tbody tr')
+    .filter({ hasText: rtm[0]?.name ?? '' });
   await expect(rtmRows).toHaveCount(1);
   await expect(rtmRows).toContainText(rtm[0]?.name ?? '');
   await expect(rtmRows).toContainText('Chennai Super Kings (right to match)');

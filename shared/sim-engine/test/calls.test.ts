@@ -76,6 +76,7 @@ describe('calls', () => {
           const s0 = until(seed, { innings: 1, over });
           if (!('paused' in s0)) return;
           const s = s0.paused;
+          if (s.at.innings !== 1) return; // all out before that over
           const call: OverCall = {
             innings: 1,
             over: s.at.over,

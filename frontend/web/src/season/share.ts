@@ -14,12 +14,12 @@ const bestLine = (p: PlayerOfMatch | undefined, name: Name) =>
 
 /** A finished hand cricket match. */
 export const matchShare = (
-  v: Pick<HandView, 'innings' | 'playerOfMatch'>,
+  v: Pick<HandView, 'innings' | 'playerOfMatch' | 'overs'>,
   name: Name,
   site: string,
 ): string =>
   [
-    HEAD,
+    v.overs ? `${HEAD}: quick match, ${v.overs} overs` : HEAD,
     ...v.innings.map((i) => scoreLine(i, name)),
     outcomeLine(v, name),
     ...bestLine(v.playerOfMatch, name),

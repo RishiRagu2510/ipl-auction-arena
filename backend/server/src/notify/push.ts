@@ -15,7 +15,7 @@ export interface PushPayload {
 export interface PushSender {
   publicKey: string;
   /** 'gone': the browser unsubscribed or the subscription expired; forget it. */
-  send(s: PushSubscription, p: PushPayload): Promise<'sent' | 'gone'>;
+  send(s: PushSubscription, p: PushPayload, ttlSeconds?: number): Promise<'sent' | 'gone'>;
 }
 
 export function pushFromEnv(env: Env): PushSender | null {
@@ -30,9 +30,9 @@ export function pushFromEnv(env: Env): PushSender | null {
   setVapidDetails(subject, publicKey, privateKey);
   return {
     publicKey,
-    async send(s, p) {
+    async send(s, p, ttlSeconds = 15 * 60) {
       try {
-        await sendNotification(s, JSON.stringify(p), { TTL: 15 * 60, urgency: 'high' });
+        await sendNotification(s, JSON.stringify(p), { TTL: ttlSeconds, urgency: 'high' });
         return 'sent';
       } catch (e) {
         const status = (e as { statusCode?: number }).statusCode;

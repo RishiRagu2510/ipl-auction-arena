@@ -20,15 +20,20 @@
   animation: confetti-fall 2.4s ease-out infinite;
 }
 
+/* The room's status bar sticks to the top: the same for whatever has focus under it. */
+html:has([data-testid="reactions"]) {
+  scroll-padding-top: 4.5rem;
+}
+
 /* The phone bid bar (room) is fixed to the bottom: keep whatever has focus scrolled clear of it
    (WCAG 2.4.11). */
 @media (max-width: 1023px) {
   html:has([data-testid="mobile-bid-bar"]) {
-    scroll-padding-bottom: 7rem;
+    scroll-padding-bottom: 8rem;
   }
   /* Room below the last links (the footer), so they can scroll above the bar. */
   body:has([data-testid="mobile-bid-bar"]) {
-    padding-bottom: 6rem;
+    padding-bottom: 8rem;
   }
 }
 

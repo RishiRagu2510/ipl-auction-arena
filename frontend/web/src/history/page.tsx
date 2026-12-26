@@ -14,6 +14,7 @@ import { TableCard } from '../season/table';
 import { Loading, Title } from '../shell';
 import { ScorecardView, SeasonMatches, TrophyCabinetCard } from './matches';
 import { CareerView, PlayerLink, PlayersList } from './players';
+import { RivalsCard } from './rivals';
 import { filterLots, type LotFilter, sourceWords } from './view';
 
 const BY_WORDS = { OWNER: 'chosen by the owner', DEFAULT: 'window missed: default', BOT: 'bot' };
@@ -32,6 +33,7 @@ export function HistoryPage() {
   const match = Number(params.get('match')) || 0;
   const playerId = Number(params.get('player')) || 0;
   const players = params.get('view') === 'players';
+  const here = (seasonNo: number) => seasonNo === chosen && !players && !playerId;
   const season = useQuery({
     queryKey: ['history', leagueId, chosen],
     queryFn: () => api.seasonHistory(leagueId, chosen),
@@ -53,9 +55,9 @@ export function HistoryPage() {
           <button
             key={s.seasonNo}
             type="button"
-            aria-current={s.seasonNo === chosen ? 'page' : undefined}
+            aria-current={here(s.seasonNo) ? 'page' : undefined}
             onClick={() => setParams({ season: String(s.seasonNo) })}
-            className={`min-h-11 rounded-xl px-4 font-semibold ring-1 ${s.seasonNo === chosen ? 'bg-gold-400 text-night-950 ring-gold-400' : 'bg-night-800 text-ink-muted ring-night-600 hover:text-ink'}`}
+            className={`min-h-11 rounded-xl px-4 font-semibold ring-1 ${here(s.seasonNo) ? 'bg-gold-400 text-night-950 ring-gold-400' : 'bg-night-800 text-ink-muted ring-night-600 hover:text-ink'}`}
           >
             Season {s.seasonNo} · {s.kind === 'MEGA' ? 'mega' : 'mini'}
           </button>
@@ -85,6 +87,7 @@ export function HistoryPage() {
       ) : (
         <>
           <TrophyCabinetCard leagueId={leagueId} />
+          {match ? null : <RivalsCard leagueId={leagueId} />}
           {season.isPending ? (
             <Loading />
           ) : season.error ? (

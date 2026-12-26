@@ -3,6 +3,7 @@ import { finishedRoom } from '@arena/auction';
 import { purgeOldAnalytics } from '@arena/identity';
 import { auctionSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
+import { type Alert, type AlertDeps, sendAlert } from '../services/alerts';
 import { type FinishDeps, finishAuction } from '../services/finish';
 import {
   advanceAtDeadline,
@@ -19,6 +20,8 @@ export function appHandlers(
   deps: FinishDeps & {
     db: Db;
     reminders?: Omit<ReminderDeps, 'db'>;
+    /** "Your turn" alerts (docs/adr/0072). */
+    alerts?: Omit<AlertDeps, 'db'>;
     /** Matchdays (P4-03): queuing the next step's job needs the boss. */
     matches?: Omit<MatchesDeps, 'db' | 'events'>;
   },
@@ -71,6 +74,9 @@ export function appHandlers(
     // Every minute: session reminders that are due (P3-03).
     'session.reminders': async () => {
       if (deps.reminders) await sendDueReminders({ db, ...deps.reminders });
+    },
+    'alerts.send': async ([job]) => {
+      if (deps.alerts && job) await sendAlert({ db, ...deps.alerts }, job.data as Alert);
     },
     'auction.retry-held': async () => {
       // Also auctions that are over but whose finish ran out of retries. One league's problem does

@@ -275,6 +275,7 @@ export async function startServer(
       valkey,
       prefix: settings.valkeyPrefix,
       liveSeatTtlMs: settings.liveSeatTtlMs,
+      alert: async (a) => void (await boss.send('alerts.send', a)),
       engine,
       metrics,
       ...(dev.timing ? { timing: dev.timing } : {}),
@@ -304,6 +305,7 @@ export async function startServer(
             engine,
             roomEvents,
             reminders: { email, push, appUrl, log: app.log },
+            alerts: { push, valkey, prefix: settings.valkeyPrefix, log: app.log },
             matches: { boss, timing: dev.matches, store: archiveStore },
           }),
     );

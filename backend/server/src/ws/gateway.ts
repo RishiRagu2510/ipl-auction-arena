@@ -14,6 +14,7 @@ import { toHeaders } from '../http/auth';
 import { HttpError, replyFor } from '../http/errors';
 import type { Metrics } from '../observability/metrics';
 import { kickChannel } from '../services/admin';
+import type { Alert } from '../services/alerts';
 import { track as trackUsage } from '../services/analytics';
 import { pauseAuction, resumeAuction, skipAuction, startAuction } from '../services/auction';
 import { ChatService } from '../services/chat';
@@ -35,6 +36,8 @@ export interface GatewayDeps {
   /** How long a live seat outlives a crashed process (refreshed every third of it). */
   liveSeatTtlMs: number;
   engine: AuctionEngine;
+  /** Queues a "your turn" alert (docs/adr/0072). */
+  alert?: (a: Alert) => Promise<void>;
   /** Development and browser tests only (DEV_AUCTION_TIMER_MS): a faster auction clock. */
   timing?: { timerMs: number; gapMs: number; rtmMs?: number };
   /** Bid timings and open sockets (P7-04). */
@@ -259,13 +262,18 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
             const state =
               started === 'started' ? await roomState(db, room.leagueId, deps.engine) : null;
             if (state && state.phase === 'AUCTION') {
+              const settings = await auctionSettings(db, room.leagueId);
               await trackUsage(db, room.userId, {
                 event: 'AUCTION_STARTED',
-                props: {
-                  seasonNo: state.seasonNo,
-                  kind: (await auctionSettings(db, room.leagueId))?.kind ?? 'MEGA',
-                },
+                props: { seasonNo: state.seasonNo, kind: settings?.kind ?? 'MEGA' },
               });
+              if (settings)
+                await deps.alert?.({
+                  kind: 'AUCTION',
+                  leagueId: room.leagueId,
+                  seasonId: settings.seasonId,
+                  startedBy: room.userId,
+                });
               // With the live purses and each franchise's RTM cards.
               await events.publish(room.leagueId, 'season.phase', {
                 seasonNo: state.seasonNo,

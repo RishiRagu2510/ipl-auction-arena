@@ -36,6 +36,7 @@ export {
   markReady,
   matchCard,
   matchdayLineups,
+  matchesBothPlayed,
   playerTotals,
   readyFranchises,
   resultSummaries,

@@ -25,7 +25,7 @@ export function Shell() {
       >
         Skip to content
       </a>
-      <header className="flex flex-wrap items-center justify-between gap-y-2 py-5">
+      <header className="flex flex-wrap items-center justify-between gap-y-2 py-3 sm:py-5">
         <Link
           to={me.data ? '/home' : '/sign-in'}
           className="flex items-center gap-2 whitespace-nowrap text-lg font-extrabold tracking-tight"
@@ -41,7 +41,7 @@ export function Shell() {
         {me.data?.state === 'READY' ? (
           <nav
             aria-label="Account"
-            className="flex flex-wrap items-center gap-1 whitespace-nowrap sm:gap-2"
+            className="flex flex-wrap items-center whitespace-nowrap sm:gap-2"
           >
             <Link
               to="/home"
@@ -49,16 +49,22 @@ export function Shell() {
             >
               My leagues
             </Link>
-            <Link to="/settings" className="rounded-lg px-3 py-2 text-ink-muted hover:text-ink">
+            <Link
+              to="/settings"
+              className="rounded-lg px-2 py-2 text-sm text-ink-muted hover:text-ink sm:px-3 sm:text-base"
+            >
               Settings
             </Link>
             {me.data.isAdmin ? (
-              <Link to="/admin" className="rounded-lg px-3 py-2 text-ink-muted hover:text-ink">
+              <Link
+                to="/admin"
+                className="rounded-lg px-2 py-2 text-sm text-ink-muted hover:text-ink sm:px-3 sm:text-base"
+              >
                 Admin
               </Link>
             ) : null}
             <span className="hidden text-sm text-ink-faint sm:inline">{me.data.displayName}</span>
-            <Button variant="ghost" onClick={signOut}>
+            <Button variant="ghost" className="max-sm:px-2! max-sm:text-sm" onClick={signOut}>
               Sign out
             </Button>
           </nav>
@@ -71,6 +77,10 @@ export function Shell() {
         <p>
           Unofficial fan game, not connected with the IPL, the BCCI or any team. Virtual money only.
           For adults (18+).{' '}
+          <Link className="underline hover:text-ink" to="/how-to-play">
+            How to play
+          </Link>{' '}
+          ·{' '}
           <Link className="underline hover:text-ink" to="/terms">
             Terms
           </Link>{' '}
@@ -98,12 +108,21 @@ export function RequirePlayer({ children }: { children?: ReactNode }) {
   const where = useLocation();
   if (me.isPending) return <Loading />;
   if (!me.data)
-    return <Navigate to={`/sign-in?next=${encodeURIComponent(where.pathname)}`} replace />;
+    return (
+      <Navigate to={`/sign-in?next=${encodeURIComponent(where.pathname + where.search)}`} replace />
+    );
   if (me.data.state === 'NEEDS_PROFILE')
-    return <Navigate to={`/welcome?next=${encodeURIComponent(where.pathname)}`} replace />;
+    return (
+      <Navigate to={`/welcome?next=${encodeURIComponent(where.pathname + where.search)}`} replace />
+    );
   // The terms or privacy policy changed: accept the new ones before playing (P3-05).
   if (me.data.state === 'NEEDS_TERMS')
-    return <Navigate to={`/updated-terms?next=${encodeURIComponent(where.pathname)}`} replace />;
+    return (
+      <Navigate
+        to={`/updated-terms?next=${encodeURIComponent(where.pathname + where.search)}`}
+        replace
+      />
+    );
   return children ?? <Outlet />;
 }
 
@@ -113,10 +132,23 @@ export function Home() {
   return <Navigate to={me.data ? '/home' : '/sign-in'} replace />;
 }
 
-export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+export function Title({
+  children,
+  sub,
+  compact = false,
+}: {
+  children: ReactNode;
+  sub?: ReactNode;
+  /** The live room: less of a phone's screen for the name. */
+  compact?: boolean;
+}) {
   return (
-    <div className="mb-6">
-      <h1 className="text-3xl font-extrabold tracking-tight text-ink">{children}</h1>
+    <div className={compact ? 'sm:mb-6' : 'mb-6'}>
+      <h1
+        className={`font-extrabold tracking-tight text-ink ${compact ? 'text-xl sm:text-3xl' : 'text-3xl'}`}
+      >
+        {children}
+      </h1>
       {sub ? <p className="mt-1 text-ink-muted">{sub}</p> : null}
     </div>
   );

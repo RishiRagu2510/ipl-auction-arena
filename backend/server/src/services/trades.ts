@@ -210,6 +210,35 @@ async function botLikes(
   return botAcceptsTrade(worth(from, give), worth(bot, take), roles);
 }
 
+/**
+ * Gemini's view of an offer to a bot, asked before the database transaction: a slow answer (up to 4
+ * seconds) must not hold the season's lock (docs/adr/0072). Asked only when the bot would accept;
+ * every rule is checked again inside the transaction, so nothing here decides a trade on its own.
+ */
+async function secondOpinion(
+  db: Db,
+  seasonId: string,
+  userId: string,
+  req: TradeOfferRequest,
+): Promise<boolean> {
+  const s = await seasonOrFail(db, seasonId);
+  const from = await memberFranchise(db, s.leagueId, userId);
+  const { toFranchiseId: to, give, take } = req;
+  if (from === null || !isOpen(s) || to === from) return true; // refused below
+  if ((await humanOwners(db, s.leagueId)).has(to)) return true;
+  await checkNow(db, s, from, to, give, take);
+  if (!(await botLikes(db, s, from, to, give, take))) return true;
+  const info = await playersById(db, [...give, ...take]);
+  const names = (ids: number[]) => ids.map((id) => info.get(id)?.name ?? `Player ${id}`);
+  const total = (ids: number[]) => ids.reduce((x, id) => x + (info.get(id)?.basePrice ?? 0), 0);
+  return geminiEvaluateTrade({
+    giveNames: names(give),
+    takeNames: names(take),
+    giveTotalLakh: total(give),
+    takeTotalLakh: total(take),
+  });
+}
+
 /** An owner offers some of their players for some of another human owner's players. */
 export async function offerTrade(
   d: TradesDeps,
@@ -217,6 +246,7 @@ export async function offerTrade(
   userId: string,
   req: TradeOfferRequest,
 ): Promise<TradeOffer> {
+  const opinion = await secondOpinion(d.db, seasonId, userId, req);
   const made = await d.db.transaction(async (tx) => {
     const s = await seasonOrFail(tx, seasonId, true);
     const from = await memberFranchise(tx, s.leagueId, userId);
@@ -235,15 +265,7 @@ export async function offerTrade(
       createdBy: userId,
     });
     if (isBot) {
-      const info = await playersById(tx, [...t.give, ...t.take]);
-      const accept =
-        (await botLikes(tx, s, from, req.toFranchiseId, t.give, t.take)) &&
-        (await geminiEvaluateTrade({
-          giveNames: t.give.map((id) => info.get(id)?.name ?? `Player ${id}`),
-          takeNames: t.take.map((id) => info.get(id)?.name ?? `Player ${id}`),
-          giveTotalLakh: t.give.reduce((x, id) => x + (info.get(id)?.basePrice ?? 0), 0),
-          takeTotalLakh: t.take.reduce((x, id) => x + (info.get(id)?.basePrice ?? 0), 0),
-        }));
+      const accept = opinion && (await botLikes(tx, s, from, req.toFranchiseId, t.give, t.take));
       if (accept) {
         await moveContracts(tx, s.leagueId, s.seasonNo, [
           ...t.give.map((playerId) => ({ playerId, from: t.fromFranchise, to: t.toFranchise })),

@@ -3,9 +3,13 @@
 // effect shown first, the other accepts, everyone sees the trade, and the creator starts the
 // season. The card is checked for accessibility (WCAG 2.2 AA, as in ADR 0057).
 // Throwaway example.test accounts.
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { audit, findings, report } from '../test/a11y';
 import { codes, createLeague, joinLeague, signUp } from '../test/e2e-steps';
+
+/** The first player in a list without the overseas mark. */
+const firstIndian = (list: Locator) =>
+  list.locator('.divide-y > div').filter({ hasNotText: /OS/ }).getByRole('checkbox').first();
 
 test('trade window: offer, accept, see it, start the season', async ({
   page,
@@ -14,7 +18,7 @@ test('trade window: offer, accept, see it, start the season', async ({
 }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
   test.skip(info.project.name !== 'chrome', 'one browser is enough');
-  test.setTimeout(240_000);
+  test.setTimeout(100_000);
   const run = Date.now().toString(36);
   await signUp(page, `trader.${run}@example.test`, 'Trader');
   const code = await createLeague(page, `Trades ${run}`, 'trade password', 'Mumbai Indians');
@@ -42,9 +46,11 @@ test('trade window: offer, accept, see it, start the season', async ({
   await expect(page.getByTestId('room-feed')).toContainText('The trade window is open');
   await audit(page, 'trades: window open');
 
-  // The offer: his first player for her first; the effect shows before sending.
-  const give = card.getByTestId('trade-give').getByRole('checkbox').first();
-  const take = card.getByTestId('trade-take').getByRole('checkbox').first();
+  // The offer: an Indian player for an Indian player, so the overseas limit allows it whatever the
+  // draw gave them; the effect shows before sending.
+  await card.getByTestId('trade-partner').selectOption({ label: 'Chennai Super Kings' });
+  const give = firstIndian(card.getByTestId('trade-give'));
+  const take = firstIndian(card.getByTestId('trade-take'));
   const gaveName = ((await give.locator('xpath=..').textContent()) ?? '').split(' · ')[0] as string;
   const tookName = ((await take.locator('xpath=..').textContent()) ?? '').split(' · ')[0] as string;
   await give.check();
@@ -61,12 +67,8 @@ test('trade window: offer, accept, see it, start the season', async ({
   await offers.getByRole('button', { name: 'Accept' }).click();
 
   // Everyone sees the trade; the room says so.
-  await expect(card.getByTestId('trades-done')).toContainText(
-    `${gaveName} to Chennai Super Kings`,
-    {
-      timeout: 15_000,
-    },
-  );
+  // Bots may have traded too, so look for ours.
+  await expect(card.getByTestId('trades-done')).toContainText(gaveName, { timeout: 15_000 });
   await expect(card.getByTestId('trades-done')).toContainText(tookName);
   await expect(page.getByTestId('room-feed')).toContainText('made a trade');
 

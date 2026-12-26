@@ -3,7 +3,7 @@
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card, FranchiseBadge, TextField } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Crown, Gavel, Info, LogIn, Trophy } from 'lucide-react';
+import { ChevronRight, Crown, Info, LogIn, Trophy } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
@@ -14,7 +14,11 @@ import { FranchisePicker } from './franchise-picker';
 export function LeaguesPage() {
   const leagues = useQuery({ queryKey: ['my-leagues'], queryFn: api.myLeagues });
   const teams = useFranchises();
-  const [mobileTab, setMobileTab] = useState<'CREATE' | 'JOIN'>('CREATE');
+  // An invite link (?join=CODE) opens on joining.
+  const [params] = useSearchParams();
+  const [mobileTab, setMobileTab] = useState<'CREATE' | 'JOIN'>(
+    params.has('join') ? 'JOIN' : 'CREATE',
+  );
   const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
   return (
     <div className="flex flex-col gap-8">
@@ -86,6 +90,13 @@ export function LeaguesPage() {
           </p>
         )}
       </section>
+      <Link
+        to="/how-to-play"
+        className="flex min-h-11 items-center gap-2 self-start text-sm font-semibold text-gold-400 underline"
+      >
+        <Info size={16} aria-hidden="true" />
+        New here? How to play
+      </Link>
       <div
         className="grid grid-cols-2 gap-1 rounded-xl bg-night-900 p-1 ring-1 ring-night-700 md:hidden"
         role="tablist"
@@ -117,17 +128,6 @@ export function LeaguesPage() {
         </div>
         <div className={`flex flex-col gap-6 ${mobileTab === 'JOIN' ? 'flex' : 'hidden md:flex'}`}>
           <JoinLeague />
-          <div className="hidden rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700 md:block">
-            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-ink">
-              <Info size={15} className="text-gold-300" aria-hidden="true" />
-              How auction rooms work
-            </h3>
-            <ul className="flex flex-col gap-1.5 text-xs text-ink-muted">
-              <li>• Every franchise starts with a ₹120 Cr virtual purse.</li>
-              <li>• Friends can claim any bot-managed team before or during the auction.</li>
-              <li>• Squads lock once the live auction finishes.</li>
-            </ul>
-          </div>
         </div>
       </div>
     </div>

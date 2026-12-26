@@ -19,6 +19,7 @@ import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
 import { AwardsCard } from '../season/awards';
 import { MatchesCard } from '../season/matches';
+import { QuickCard } from '../season/quick';
 import { SeasonCard } from '../season/rollover';
 import { TableCard } from '../season/table';
 import { TradesCard } from '../season/trades';
@@ -251,6 +252,12 @@ export function RoomPage() {
             say('The trade window is open: swap players with other owners before the season.');
             void qc.invalidateQueries({ queryKey: ['trades'] });
             break;
+          case 'quick.update':
+            void qc.invalidateQueries({ queryKey: ['quick', leagueId] });
+            void qc.invalidateQueries({ queryKey: ['quick-hand', leagueId] });
+            if (e.payload.status === 'INVITED' && e.payload.guest === myFranchiseRef.current)
+              say(`${name(e.payload.host)} asks you for a quick match.`);
+            break;
           case 'trade.offered':
             if (e.payload.to === myFranchiseRef.current)
               say(`${name(e.payload.from)} sent you a trade offer.`);
@@ -370,11 +377,17 @@ export function RoomPage() {
   if (league.isPending) return <Loading />;
   const l = league.data;
   const teamList: Team[] = teams.data ?? [];
+  const owners = new Map(
+    (l?.franchises ?? [])
+      .filter((f) => f.owner !== null)
+      .map((f) => [f.franchiseId, f.owner?.displayName ?? '']),
+  );
   const msUntil = (d: number) => conn.current?.clock.msUntil(d) ?? Math.max(0, d - Date.now());
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-0">
       <Title
+        compact
         sub={
           l
             ? `Season ${view?.seasonNo ?? l.seasonNo} · ${PHASE_WORDS[view?.phase ?? l.phase] ?? l.phase}`
@@ -386,7 +399,10 @@ export function RoomPage() {
       <p className="sr-only" aria-live="assertive" aria-atomic="true" data-testid="announcer">
         {announce}
       </p>
-      <div className="sticky top-0 z-30 -mx-2 flex items-center gap-3 rounded-b-xl bg-night-950/90 px-2 py-1 backdrop-blur">
+      <div
+        // Stays in view, except on a phone during the auction: the bid bar has the room there.
+        className={`${view?.lot ? 'lg:sticky' : 'sticky'} top-0 z-30 -mx-2 flex items-center gap-3 rounded-b-xl bg-night-950/90 px-2 py-1 backdrop-blur`}
+      >
         <span
           className={`size-3 rounded-full ${live ? 'bg-good' : status.kind === 'reconnecting' || status.kind === 'connecting' ? 'bg-gold-400' : 'bg-bad'}`}
           aria-hidden="true"
@@ -474,7 +490,8 @@ export function RoomPage() {
                 </div>
                 <p className="mb-3 text-sm text-ink-muted">
                   Start season {view.seasonNo}'s mega auction. Bots bid for every franchise without
-                  an owner. During the auction, press B to bid.
+                  an owner.
+                  <span className="max-lg:hidden"> During the auction, press B to bid.</span>
                 </p>
                 <Button disabled={!live} onClick={() => conn.current?.send('auction.start', {})}>
                   Start the auction
@@ -529,6 +546,15 @@ export function RoomPage() {
                 conn.current?.send('auction.start', {});
               }}
             />
+            {view.phase !== 'SETUP' && view.phase !== 'AUCTION' && !view.lot ? (
+              <QuickCard
+                leagueId={leagueId}
+                myFranchise={myFranchise}
+                teams={teamList}
+                owners={owners}
+                live={live}
+              />
+            ) : null}
           </div>
           {view.phase === 'AUCTION' || view.lot ? (
             <div
@@ -639,13 +665,7 @@ export function RoomPage() {
                   squads={squads.data?.franchises ?? []}
                   teams={teamList}
                   myFranchise={myFranchise}
-                  owners={
-                    new Map(
-                      (l?.franchises ?? [])
-                        .filter((f) => f.owner !== null)
-                        .map((f) => [f.franchiseId, f.owner?.displayName ?? '']),
-                    )
-                  }
+                  owners={owners}
                 />
               </div>
               <div className={mobileTab === 'PLAYERS' ? 'block' : 'hidden lg:block'}>

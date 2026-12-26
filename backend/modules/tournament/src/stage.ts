@@ -771,3 +771,27 @@ export async function matchCard<T>(
   const r = rows[0];
   return r?.card ? { seed: Number(r.seed), engineVersion: r.engine_version, card: r.card } : null;
 }
+
+/**
+ * Every match of these seasons that both owners took part in, latest first: both pressed Ready, so
+ * neither side was a bot or covered by the AI.
+ */
+export async function matchesBothPlayed(
+  db: SqlClient,
+  seasonIds: readonly string[],
+): Promise<{ home: number; away: number; winner: number | null }[]> {
+  const { rows } = await db.query<{ home: number; away: number; winner: number | null }>(
+    `SELECT f.home AS home, f.away AS away, r.winner
+       FROM tournament.tournaments t
+       JOIN tournament.fixtures f ON f.tournament_id = t.id
+       JOIN tournament.results r ON r.tournament_id = t.id AND r.match_no = f.match_no
+       JOIN tournament.ready h ON h.tournament_id = t.id AND h.matchday = f.matchday
+        AND h.franchise_id = f.home
+       JOIN tournament.ready a ON a.tournament_id = t.id AND a.matchday = f.matchday
+        AND a.franchise_id = f.away
+      WHERE t.season_id = ANY($1::uuid[])
+      ORDER BY r.played_at DESC, f.match_no DESC`,
+    [[...seasonIds]],
+  );
+  return rows;
+}

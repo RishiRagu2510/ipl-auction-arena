@@ -5,9 +5,9 @@ import type { AuctionPlayersResponse, Role } from '@arena/contracts';
 import { FranchiseBadge } from '@arena/ui';
 import { type KeyboardEvent, useId, useRef, useState } from 'react';
 import { formatLakh } from '../client';
-import { useWatchlist } from './watchlist';
 import type { Team } from './panel';
 import { setName } from './state';
+import { useWatchlist } from './watchlist';
 
 type Entry = AuctionPlayersResponse['players'][number];
 export type Tab = 'UPCOMING' | 'SOLD' | 'UNSOLD';
@@ -235,9 +235,13 @@ export function PlayersList({
                               {tab === 'UPCOMING' ? (
                                 <button
                                   type="button"
-                                  aria-label={watchlist.has(e.player.playerId) ? `Remove ${e.player.name} from shortlist` : `Shortlist ${e.player.name}`}
+                                  aria-label={
+                                    watchlist.has(e.player.playerId)
+                                      ? `Remove ${e.player.name} from shortlist`
+                                      : `Shortlist ${e.player.name}`
+                                  }
                                   onClick={() => watchlist.toggle(e.player.playerId)}
-                                  className={`mr-1 text-sm ${watchlist.has(e.player.playerId) ? 'text-gold-300' : 'text-ink-faint hover:text-gold-300'}`}
+                                  className={`-my-1 -ml-2 grid size-7 shrink-0 place-items-center text-lg ${watchlist.has(e.player.playerId) ? 'text-gold-300' : 'text-ink-faint hover:text-gold-300'}`}
                                 >
                                   {watchlist.has(e.player.playerId) ? '★' : '☆'}
                                 </button>

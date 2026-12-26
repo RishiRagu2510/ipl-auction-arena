@@ -54,9 +54,15 @@ export async function createLeague(
 ): Promise<string> {
   await page.getByLabel('League name').fill(name);
   await page.getByLabel('Room password', { exact: true }).first().fill(password);
-  await page.getByRole('radio', { name: team }).check();
   await page.getByRole('button', { name: 'Create league' }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
+  // A new league gives its creator a franchise; take the one this test wants.
+  const mine = page.getByRole('listitem').filter({ hasText: team });
+  await expect(mine).toBeVisible();
+  if (!(await mine.getByText('You', { exact: true }).isVisible())) {
+    await mine.getByRole('button', { name: 'Switch' }).click();
+    await expect(mine.getByText('You', { exact: true })).toBeVisible();
+  }
   return (await page.getByTestId('room-code').textContent())?.trim() as string;
 }
 

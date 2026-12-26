@@ -88,14 +88,15 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** "Need 24 from 18 balls", in the second innings only; a Super Over says so instead. */
 export function chaseLine(
-  v: Pick<HandView, 'innings' | 'status'>,
+  v: Pick<HandView, 'innings' | 'status' | 'overs'>,
   name: (id: number) => string,
 ): string | null {
   const [first, chase] = v.innings;
   if (v.status !== 'PLAYING' || !first || !chase) return null;
-  if (chase.legalBalls >= 120 || chase.wickets >= 10) return 'Scores level: Super Over.';
+  const balls = (v.overs ?? 20) * 6;
+  if (chase.legalBalls >= balls || chase.wickets >= 10) return 'Scores level: Super Over.';
   const need = first.runs + 1 - chase.runs;
-  return `${name(chase.franchiseId)} need ${plural(need, 'run')} from ${plural(120 - chase.legalBalls, 'ball')}`;
+  return `${name(chase.franchiseId)} need ${plural(need, 'run')} from ${plural(balls - chase.legalBalls, 'ball')}`;
 }
 
 /** "64* (31) and 2/18": his figures in this match. */

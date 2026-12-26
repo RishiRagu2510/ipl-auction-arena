@@ -2,7 +2,8 @@
 import type { HandView, PlayerOfMatch, SeasonTable, ServerEvent } from '@arena/contracts';
 import { describe, expect, it } from 'vitest';
 import { addReaction, type Floating, SHOW_MS } from '../src/chat/reaction-state';
-import { outcomeLine } from '../src/season/hand-view';
+import { chaseLine, outcomeLine } from '../src/season/hand-view';
+import { myQuick } from '../src/season/quick-view';
 import { awardsShare, matchShare, scorecardShare, whatsappLink } from '../src/season/share';
 
 const name = (id: number) => `Team ${id}`;
@@ -115,5 +116,34 @@ describe('quick reactions', () => {
     let list: Floating[] = [];
     for (let i = 1; i <= 9; i++) list = addReaction(list, ev(i), 0);
     expect(list.map((x) => x.seq)).toEqual([4, 5, 6, 7, 8, 9]);
+  });
+});
+
+describe('quick matches', () => {
+  const q = (
+    host: number,
+    guest: number,
+    status: 'INVITED' | 'PLAYING' | 'DONE',
+    createdAt = 1,
+  ) => ({
+    host,
+    guest,
+    status,
+    createdAt,
+  });
+  it('mine: one under way before one that is over, then the latest; never another pair’s', () => {
+    expect(myQuick([q(1, 2, 'PLAYING')], 3)).toBeNull();
+    expect(myQuick([q(1, 2, 'DONE', 9), q(3, 1, 'INVITED', 5)], 1)?.host).toBe(3);
+    expect(myQuick([q(1, 2, 'DONE', 1), q(2, 1, 'DONE', 2)], 1)?.host).toBe(2);
+    expect(myQuick([q(1, 2, 'PLAYING')], null)).toBeNull();
+  });
+  it('the shared text says it was a quick match; the chase counts 5 overs', () => {
+    const v = {
+      status: 'PLAYING',
+      overs: 5,
+      innings: [inn(1, 60, 2, 30), inn(2, 40, 3, 24)],
+    } as unknown as HandView;
+    expect(matchShare(v, name, SITE)).toMatch(/^🏏 Auction Arena: quick match, 5 overs\n/);
+    expect(chaseLine(v, name)).toBe('Team 2 need 21 runs from 6 balls');
   });
 });

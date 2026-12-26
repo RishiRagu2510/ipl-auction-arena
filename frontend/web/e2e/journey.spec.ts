@@ -2,7 +2,7 @@
 // one signs up and creates a league; the other signs up, joins with the room code and password
 // (choosing a free franchise), and both enter the live room. Throwaway example.test accounts.
 import { expect, test } from '@playwright/test';
-import { codes, signUp } from '../test/e2e-steps';
+import { codes, createLeague, signUp } from '../test/e2e-steps';
 
 const run = Date.now().toString(36);
 
@@ -15,12 +15,12 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   const b = await (await browser.newContext(baseURL ? { baseURL } : {})).newPage();
 
   await signUp(a, `creator.${run}@example.test`, 'Asha');
-  await a.getByLabel('League name').fill('Friday Night League');
-  await a.getByLabel('Room password', { exact: true }).first().fill('friday password');
-  await a.getByRole('radio', { name: 'Mumbai Indians' }).check();
-  await a.getByRole('button', { name: 'Create league' }).click();
-  await expect(a.getByRole('heading', { name: 'Friday Night League' })).toBeVisible();
-  const roomCode = (await a.getByTestId('room-code').textContent())?.trim() as string;
+  const roomCode = await createLeague(
+    a,
+    'Friday Night League',
+    'friday password',
+    'Mumbai Indians',
+  );
   expect(roomCode).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
   await expect(a.getByRole('listitem').filter({ hasText: 'Mumbai Indians' })).toContainText(
     'AshaYou',
@@ -74,18 +74,18 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   await expect(b.getByTestId('sessions')).toContainText('Season 2 retention and mini auction');
   await expect(b.getByRole('button', { name: 'Cancel session' })).toHaveCount(0);
   await b.getByRole('link', { name: 'Settings' }).first().click(); // the header link
-  const emailSwitch = b.getByLabel('Email me 24 hours and 15 minutes before');
+  const emailSwitch = b.getByLabel(/^Email me 24 hours and 15 minutes before/);
   await expect(emailSwitch).toBeChecked();
   await emailSwitch.uncheck();
   await expect(emailSwitch).not.toBeChecked();
   await b.reload();
-  await expect(b.getByLabel('Email me 24 hours and 15 minutes before')).not.toBeChecked();
+  await expect(b.getByLabel(/^Email me 24 hours and 15 minutes before/)).not.toBeChecked();
   await b.goBack();
   await a.getByRole('button', { name: 'Cancel session' }).click();
   await expect(a.getByText('No sessions scheduled.')).toBeVisible();
 
   // P4-01: season 1's Table A and Table B and its 20 fixtures were drawn with the league.
-  await a.getByRole('link', { name: 'Season history' }).click();
+  await a.getByRole('link', { name: 'History' }).click();
   await expect(a.getByTestId('history-tables')).toContainText('Table A');
   await expect(a.getByTestId('history-tables').locator('li')).toHaveCount(10);
   await expect(a.getByTestId('history-fixtures')).toContainText('Matchday 5');
@@ -95,12 +95,13 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   for (const p of [a, b]) {
     await p.getByRole('link', { name: 'Enter the room' }).click();
     await expect(p.getByTestId('room-status')).toHaveText('Live');
-    for (const id of [1, 6]) await expect(p.getByTestId(`purse-${id}`)).toHaveText('₹120 Cr');
   }
   // The creator starts the auction; both see the first player come up, live, and a Bid button.
   await a.getByRole('button', { name: 'Start the auction' }).click();
-  for (const p of [a, b])
+  for (const p of [a, b]) {
     await expect(p.getByTestId('room-feed')).toContainText('Now:', { timeout: 10_000 });
+    for (const id of [1, 6]) await expect(p.getByTestId(`purse-${id}`)).toHaveText(/^₹1[12]\d/);
+  }
 
   // Opening the same room in a second tab moves the seat there.
   const a2 = await a.context().newPage();

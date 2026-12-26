@@ -6,6 +6,7 @@ import { type NewSeason, startNextSeason } from '@arena/league';
 import type { PgBoss } from 'pg-boss';
 import type { Db } from '../db/client';
 import type { RoomEvents } from '../ws/room-events';
+import type { Alert } from './alerts';
 import { freezeSeasonRatings } from './ratings';
 import { announceRetention } from './retention';
 import { roomState } from './room-state';
@@ -41,6 +42,14 @@ export async function nextSeason(
     { seasonId: s.seasonId },
     { startAfter: new Date(s.retentionDeadline), singletonKey: s.seasonId },
   );
+  if (s.maxRetentions > 0)
+    await d.boss.send('alerts.send', {
+      kind: 'RETENTION',
+      leagueId,
+      seasonId: s.seasonId,
+      startedBy: creatorId,
+      keep: s.maxRetentions,
+    } satisfies Alert);
   await announceRetention(d, { ...s, leagueId });
   return s;
 }

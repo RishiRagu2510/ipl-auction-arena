@@ -58,6 +58,8 @@ export interface HandInput {
   toss: { winner: number; choseTo: 'BAT' | 'BOWL' };
   balls: HandBall[];
   bowlers?: HandBowlerCall[];
+  /** Overs a side: 20, or fewer in a quick match (docs/adr/0072). */
+  overs?: number;
 }
 
 export interface HandState {
@@ -91,7 +93,8 @@ export interface HandState {
 const ALL_PICKS: HandPick[] = [1, 2, 3, 4, 6];
 const OVERS = 20;
 const BALLS_PER_OVER = 6;
-const MAX_OVERS_PER_BOWLER = 4;
+/** A fifth of the overs, as in T20: 4 of 20, 1 of 5. */
+const maxOversPerBowler = (overs: number) => Math.ceil(overs / 5);
 const MAX_SUPER_OVERS = 3;
 
 export function coinToss(seed: number): 'HEADS' | 'TAILS' {
@@ -115,10 +118,9 @@ function defaultBowler(
   sheet: TeamSheet,
   oversBy: Map<number, number>,
   lastBowler: number | undefined,
+  most: number,
 ): number {
-  const options = sheet.bowlers.filter(
-    (id) => id !== lastBowler && (oversBy.get(id) ?? 0) < MAX_OVERS_PER_BOWLER,
-  );
+  const options = sheet.bowlers.filter((id) => id !== lastBowler && (oversBy.get(id) ?? 0) < most);
   return options[0] ?? sheet.bowlers[0] ?? sheet.battingOrder[0]?.playerId ?? 1;
 }
 
@@ -126,14 +128,17 @@ function bowlerOptionsOf(
   sheet: TeamSheet,
   oversBy: Map<number, number>,
   lastBowler: number | undefined,
+  most: number,
 ): number[] {
   const xiIds = new Set(sheet.battingOrder.map((p) => p.playerId));
   return sheet.bowlers.filter(
-    (id) => xiIds.has(id) && id !== lastBowler && (oversBy.get(id) ?? 0) < MAX_OVERS_PER_BOWLER,
+    (id) => xiIds.has(id) && id !== lastBowler && (oversBy.get(id) ?? 0) < most,
   );
 }
 
 export function playHand(input: HandInput): HandState {
+  const overs = input.overs ?? OVERS;
+  const most = maxOversPerBowler(overs);
   const first =
     input.toss.choseTo === 'BAT'
       ? input.toss.winner
@@ -200,11 +205,11 @@ export function playHand(input: HandInput): HandState {
     for (let over = 0; over < maxOvers; over++) {
       if (wickets >= maxWickets || (target !== undefined && runs >= target)) break;
       const call = input.bowlers?.find((b) => b.innings === inningsNo && b.over === over);
-      const options = bowlerOptionsOf(bowlSheet, oversBy, lastBowler);
+      const options = bowlerOptionsOf(bowlSheet, oversBy, lastBowler, most);
       const bowler =
         call && options.includes(call.bowler)
           ? call.bowler
-          : defaultBowler(bowlSheet, oversBy, lastBowler);
+          : defaultBowler(bowlSheet, oversBy, lastBowler, most);
       const bLine = ensureBowl(bowler);
 
       let bat4 = 0;
@@ -394,7 +399,7 @@ export function playHand(input: HandInput): HandState {
     };
   };
 
-  const i1 = playInnings(1, first, second, OVERS, 10);
+  const i1 = playInnings(1, first, second, overs, 10);
   if (!i1.done) {
     return {
       done: false,
@@ -404,7 +409,7 @@ export function playHand(input: HandInput): HandState {
     };
   }
 
-  const i2 = playInnings(2, second, first, OVERS, 10, i1.result.runs + 1);
+  const i2 = playInnings(2, second, first, overs, 10, i1.result.runs + 1);
   if (!i2.done) {
     return {
       done: false,

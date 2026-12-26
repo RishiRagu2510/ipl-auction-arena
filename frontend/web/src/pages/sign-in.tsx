@@ -6,7 +6,7 @@ import { type FormEvent, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { auth } from '../client';
 import { useConfig, useMe } from '../queries';
-import { Loading, Title } from '../shell';
+import { Loading } from '../shell';
 
 export function SignInPage() {
   const me = useMe();

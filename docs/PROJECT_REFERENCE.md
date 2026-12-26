@@ -57,7 +57,7 @@ not exist, so after the last player (or Skip to tournament) the season stayed in
 
 1. Hand cricket's 7-second clock moves only when a browser requests the match; an untouched match
    is simulated after 5 minutes (ADR 0067). `dueHand` is never called.
-2. The bot-trade answer calls Gemini (up to 4 seconds) inside a database transaction.
+2. (Fixed 26 December, ADR 0072) The bot-trade answer called Gemini inside a database transaction.
 3. The admin player edit writes no audit row, though every admin action is meant to.
 
 **Checks, run on a scratch copy**

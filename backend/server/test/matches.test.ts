@@ -486,9 +486,11 @@ describe('an owner at the matchday (P4-03)', () => {
     const card = (await cards(seasonId)).find((c) => c.match_no === first.matchNo)
       ?.card as MatchResult;
     const inn = card.innings.find((i) => i.franchiseId === 6);
-    // The owner's batting order: the opener is the owner's first batter (or the substitute for him).
+    // The owner's batting order. The AI swaps at the innings break: batting second, the player it
+    // takes out is gone from the order and the substitute bats last.
     const swapped = card.impact.find((x) => x.franchiseId === 6);
-    const opener = mine.battingOrder[0] === swapped?.out ? swapped?.in : mine.battingOrder[0];
+    const batsSecond = card.innings[1].franchiseId === 6;
+    const opener = mine.battingOrder.find((id) => !batsSecond || id !== swapped?.out);
     expect(inn?.batting[0]?.playerId).toBe(opener);
     // Away next time: the last lineup is used, and the AI covers the side in the ready check.
     const next = await until(

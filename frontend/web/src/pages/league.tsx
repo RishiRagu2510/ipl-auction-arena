@@ -9,6 +9,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
 import { SettingsCard } from '../league/settings';
+import { AlertsOffer } from '../notify';
 import { useFranchises } from '../queries';
 import { SessionsCard } from '../sessions/card';
 import { Loading, Title } from '../shell';
@@ -45,7 +46,7 @@ export function LeaguePage() {
       }
     }
     prevOwners.current = next;
-  }, [league.data?.franchises]);
+  }, [league.data?.franchises, teams.data]);
 
   if (league.isPending) return <Loading />;
   if (league.error || !league.data) {
@@ -117,7 +118,7 @@ export function LeaguePage() {
                 variant="secondary"
                 onClick={() =>
                   navigator.clipboard
-                    ?.writeText(`${window.location.origin}/leagues?join=${l.roomCode}`)
+                    ?.writeText(`${window.location.origin}/home?join=${l.roomCode}`)
                     .then(() => setMessage({ tone: 'success', text: 'Invite link copied.' }))
                 }
               >
@@ -213,6 +214,7 @@ export function LeaguePage() {
           </ul>
         </Card>
       </div>
+      <AlertsOffer />
       <SessionsCard leagueId={leagueId} isCreator={l.isCreator} />
       <SettingsCard
         key={JSON.stringify(l.settings)}

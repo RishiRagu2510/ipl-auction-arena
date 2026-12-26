@@ -214,20 +214,28 @@ test('a whole season: auction, matches, the end of the season, history, retentio
     });
   await audit(page, 'room: a lot up for bidding');
 
-  await expect(page.getByTestId('room-feed')).toContainText('The season moved to: League stage', {
+  await expect(page.getByTestId('room-feed')).toContainText('The trade window is open', {
     timeout: 12 * 60_000,
   });
-  await audit(page, 'room: auction over');
+  await audit(page, 'room: trade window');
+  await page.getByRole('button', { name: 'Start the season' }).click();
+  await page.getByRole('button', { name: 'Yes, start the season' }).click();
+  await expect(page.getByRole('button', { name: 'Start the matches' })).toBeVisible();
+  await audit(page, 'room: quick match offer');
   await page.getByRole('button', { name: 'Start the matches' }).click();
   await expect(page.getByTestId('lineup')).toBeVisible({ timeout: 90_000 });
   await audit(page, 'matches: lineup');
   await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 90_000 });
-  const calls = page.getByTestId('calls');
-  await expect(calls).toBeVisible({ timeout: 90_000 });
-  await audit(page, 'matches: calls for an over');
-  await calls.getByRole('button', { name: 'Confirm over' }).click();
-  await expect(page.getByTestId('live-window')).toBeVisible({ timeout: 30_000 });
-  await audit(page, 'matches: live match');
+  const match = page.locator('[data-testid^="hand-"]').first();
+  await expect(match).toBeVisible({ timeout: 90_000 });
+  await audit(page, 'matches: the toss');
+  for (const name of ['Heads', 'Bat first']) {
+    const b = match.getByRole('button', { name });
+    if (await b.isVisible()) await b.click();
+    await page.waitForTimeout(500);
+  }
+  await expect(match.getByTestId('hand-picks')).toBeVisible();
+  await audit(page, 'matches: hand cricket');
   await expect(page.getByTestId('season-table')).toBeVisible({ timeout: 150_000 });
   await expect(page.getByTestId('results')).toBeVisible({ timeout: 150_000 });
   await audit(page, 'matches: results and table');

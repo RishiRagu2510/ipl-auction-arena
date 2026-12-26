@@ -278,7 +278,7 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
             <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
               <th className="py-1.5 pr-2">Player</th>
               <th className="px-2 py-1.5">Role</th>
-              <th className="px-2 py-1.5 text-right">Paid</th>
+              <th className="px-2 py-1.5 text-right max-sm:hidden">Paid</th>
               <th className="py-1.5 pl-2 text-right">Keep</th>
             </tr>
           </thead>
@@ -298,7 +298,7 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
               return (
                 <tr key={p.playerId} className={on ? 'bg-gold-400/10' : 'hover:bg-night-900/40'}>
                   <td className="py-1.5 pr-2">
-                    <label className="flex cursor-pointer items-center gap-2.5">
+                    <label className="flex min-h-8 cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5">
                       <input
                         type="checkbox"
                         checked={on}
@@ -324,18 +324,19 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
                       {p.role}
                     </span>
                   </td>
-                  <td className="px-2 py-1.5 text-right tabular-nums text-ink-muted">
+                  <td className="px-2 py-1.5 text-right tabular-nums text-ink-muted max-sm:hidden">
                     {formatLakh(p.lastPrice)}
                   </td>
                   <td className="py-1.5 pl-2 text-right">
                     {on ? (
-                      <span className="inline-flex items-center justify-end gap-1.5">
+                      <span className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
                         <span className="font-mono font-semibold text-gold-300">
                           {formatLakh(priceOf.get(p.playerId) ?? 0)}
                         </span>
                         {p.isCapped && picks.indexOf(p.playerId) > 0 ? (
                           <Button
                             variant="ghost"
+                            className="max-sm:px-2!"
                             aria-label={`Pick ${p.name} earlier`}
                             onClick={() => change(moveUp(picks, p.playerId))}
                           >

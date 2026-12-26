@@ -278,8 +278,9 @@ describe('edge cases (auctions stepped by hand)', () => {
       password: 'room password',
       franchiseId: 1,
     });
-    // As in production: the server's own worker, ledger and finish job.
-    const d = { db, engine: server.engine, timing: { timerMs: 60_000, gapMs: 60_000 } };
+    // As in production: the server's own worker, ledger and finish job. A short gap: when the first
+    // lot is up already, the auction ends one gap after it closes.
+    const d = { db, engine: server.engine, timing: { timerMs: 60_000, gapMs: 200 } };
     await startAuction(d, leagueId, creator);
     await skipAuction(d, leagueId, creator, 'tournament');
     await until(async () => (await season(leagueId)).status === 'TRADES', 30_000);

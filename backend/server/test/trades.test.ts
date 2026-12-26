@@ -254,6 +254,38 @@ describe('the trade window (docs/adr/0065)', () => {
     ).toBe('TRADE_PURSE');
   });
 
+  it('waiting for Gemini never holds the season (docs/adr/0072), and Gemini may refuse', async () => {
+    const t = await afterAuction('Slow');
+    const by = (f: number) =>
+      (squads[f - 1] ?? []).filter((p) => !p.overseas).sort((x, y) => x.base - y.base);
+    const mine = by(CREATOR).at(-1);
+    const theirs = by(9).find((p) => p.base <= (mine?.base ?? 0));
+    const real = globalThis.fetch;
+    let free: boolean | null = null;
+    process.env.GEMINI_API_KEY = 'test-only';
+    globalThis.fetch = async (url, init) => {
+      if (!String(url).includes('generativelanguage')) return real(url, init);
+      // While Gemini thinks, the season's row can be locked by anyone else.
+      free = await app.db
+        .transaction((tx) =>
+          tx.query('SELECT 1 FROM league.seasons WHERE id = $1 FOR UPDATE NOWAIT', [t.seasonId]),
+        )
+        .then(
+          () => true,
+          () => false,
+        );
+      return Response.json({ candidates: [{ content: { parts: [{ text: 'REJECT' }] } }] });
+    };
+    try {
+      const r = await offer(t.creator, t.seasonId, 9, [mine?.id as number], [theirs?.id as number]);
+      expect(r.body).toMatchObject({ status: 'DECLINED' });
+      expect(free).toBe(true);
+    } finally {
+      globalThis.fetch = real;
+      delete process.env.GEMINI_API_KEY;
+    }
+  });
+
   it('decline, withdraw, only the right owner answers, and an answered offer stays answered', async () => {
     const t = await afterAuction('Answer');
     const a = (await offer(t.creator, t.seasonId, FRIEND, [id(CREATOR, 6)], [id(FRIEND, 6)])).body;

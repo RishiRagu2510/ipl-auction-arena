@@ -6,7 +6,6 @@ import {
   AdminAnalyticsResponse,
   AdminPlayersResponse,
   AdminReportsResponse,
-  AdminSearchQuery,
   AdminUsersResponse,
   AuditResponse,
   BanRequest,

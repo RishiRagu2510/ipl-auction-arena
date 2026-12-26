@@ -151,3 +151,19 @@ describe('an owner who stops answering', () => {
     expect(playHand(base(back)).innings).toEqual(playHand(base(balls)).innings);
   });
 });
+
+describe('a quick match (docs/adr/0072)', () => {
+  it('5 overs a side, and nobody bowls more than one', () => {
+    const s = fill(base([], { overs: 5, seed: 11 }), (n, a) => ({
+      bat: handPick(3, n * 2, a.bat),
+      bowl: handPick(3, n * 2 + 1, a.bowl),
+    }));
+    const long = fill(base([], { overs: 5 }), () => ({ bat: 1, bowl: 2 }));
+    for (const inn of [...(s.result?.innings ?? []), ...(long.result?.innings ?? [])]) {
+      expect(inn.legalBalls).toBeLessThanOrEqual(30);
+      for (const b of inn.bowling) expect(b.legalBalls).toBeLessThanOrEqual(6);
+    }
+    expect(long.innings[0]?.legalBalls).toBe(30);
+    expect(long.innings[0]?.runs).toBe(30);
+  });
+});

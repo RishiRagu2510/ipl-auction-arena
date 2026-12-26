@@ -860,8 +860,41 @@ export const HandView = z.strictObject({
   computerFor: z.array(FranchiseId).optional(),
   /** Once the match is over. */
   playerOfMatch: PlayerOfMatch.optional(),
+  /** Overs a side in a quick match; left out for 20. */
+  overs: z.int().min(1).max(20).optional(),
 });
 export type HandView = z.infer<typeof HandView>;
+
+/**
+ * Quick matches (docs/adr/0072): 5 overs a side with the squads as they are, outside the season:
+ * nothing about them is stored in the database. host: who started it.
+ */
+export const QuickMatch = z.strictObject({
+  host: FranchiseId,
+  guest: FranchiseId,
+  status: z.enum(['INVITED', 'PLAYING', 'DONE']),
+  createdAt: EpochMs,
+});
+export type QuickMatch = z.infer<typeof QuickMatch>;
+export const QuickMatches = z.strictObject({ matches: z.array(QuickMatch) });
+export type QuickMatches = z.infer<typeof QuickMatches>;
+export const QuickStartRequest = z.strictObject({ opponent: FranchiseId });
+
+/** My record against each friend in this league (docs/adr/0072), most matches first. */
+export const Rivals = z.strictObject({
+  rivals: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      ownerName: z.string(),
+      played: z.int().min(0),
+      won: z.int().min(0),
+      lost: z.int().min(0),
+      /** The latest matches first, at most 5: true for a win. */
+      form: z.array(z.boolean()),
+    }),
+  ),
+});
+export type Rivals = z.infer<typeof Rivals>;
 
 export const LiveView = z.strictObject({
   matchNo: z.int().min(1).max(44),

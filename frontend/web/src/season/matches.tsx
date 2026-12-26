@@ -295,7 +295,6 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
   const [saved, setSaved] = useState(me.lineupSource === 'OWNER');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [reviewMatchNo, setReviewMatchNo] = useState<number | null>(null);
   const change = (d: Draft) => {
     setDraft(d);
     setSaved(false);
@@ -366,7 +365,7 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
               </label>
               <button
                 type="button"
-                className="px-1 text-ink-muted hover:text-ink"
+                className="grid size-8 place-items-center text-ink-muted hover:text-ink"
                 aria-label={`Move ${p?.name ?? id} up`}
                 onClick={() => change(move(draft, id, -1))}
               >
@@ -374,7 +373,7 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
               </button>
               <button
                 type="button"
-                className="px-1 text-ink-muted hover:text-ink"
+                className="grid size-8 place-items-center text-ink-muted hover:text-ink"
                 aria-label={`Move ${p?.name ?? id} down`}
                 onClick={() => change(move(draft, id, 1))}
               >
@@ -426,7 +425,7 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        className="text-left font-medium text-ink hover:text-gold-300"
+                        className="min-h-7 text-left font-medium text-ink hover:text-gold-300"
                         onClick={() => {
                           const cur = where(p.playerId);
                           const next: 'XI' | 'SUB' | 'OUT' =
@@ -463,8 +462,8 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
                   <td className="py-1.5 pl-2 text-right">
                     <button
                       type="button"
-                      aria-label={`${p.name}: place`}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 ${
+                      aria-label={`${p.name}: place, ${where(p.playerId) === 'XI' ? 'XI' : where(p.playerId) === 'SUB' ? 'Substitute' : 'Not picked'}`}
+                      className={`min-h-7 rounded-lg min-[360px]:whitespace-nowrap px-2.5 py-1 text-xs font-semibold ring-1 ${
                         where(p.playerId) === 'XI'
                           ? 'bg-gold-400/20 text-gold-300 ring-gold-400/50'
                           : where(p.playerId) === 'SUB'
@@ -506,12 +505,18 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
         {draft.xi.filter((id) => byId.get(id)?.isOverseas).length}/4
       </p>
       {(() => {
-        const xiPlayers = draft.xi.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => Boolean(p));
+        const xiPlayers = draft.xi
+          .map((id) => byId.get(id))
+          .filter((p): p is NonNullable<typeof p> => Boolean(p));
         const bench = [...byId.values()].filter((p) => !draft.xi.includes(p.playerId));
         const wk = xiPlayers.filter((p) => p.role === 'WK').length;
-        const bowlers = xiPlayers.filter((p) => p.role === 'PACE' || p.role === 'SPIN' || p.role === 'AR').length;
+        const bowlers = xiPlayers.filter(
+          (p) => p.role === 'PACE' || p.role === 'SPIN' || p.role === 'AR',
+        ).length;
         const os = xiPlayers.filter((p) => p.isOverseas).length;
-        const batCount = xiPlayers.filter((p) => p.role === 'BAT' || p.role === 'WK' || p.role === 'AR').length;
+        const batCount = xiPlayers.filter(
+          (p) => p.role === 'BAT' || p.role === 'WK' || p.role === 'AR',
+        ).length;
         const gaps: string[] = [];
         if (xiPlayers.length < 11) {
           gaps.push(`Need ${11 - xiPlayers.length} more player(s) for XI`);
@@ -521,8 +526,14 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
           gaps.push(bWk ? `No WK in XI — add ${bWk.name}` : 'No specialist WK in XI');
         }
         if (bowlers < 5) {
-          const bBowl = bench.find((p) => p.role === 'PACE' || p.role === 'SPIN' || p.role === 'AR');
-          gaps.push(bBowl ? `Need ${5 - bowlers} more bowling option(s) — consider ${bBowl.name}` : `Need ${5 - bowlers} more bowling option(s)`);
+          const bBowl = bench.find(
+            (p) => p.role === 'PACE' || p.role === 'SPIN' || p.role === 'AR',
+          );
+          gaps.push(
+            bBowl
+              ? `Need ${5 - bowlers} more bowling option(s) — consider ${bBowl.name}`
+              : `Need ${5 - bowlers} more bowling option(s)`,
+          );
         }
         if (batCount < 6) {
           const bBat = bench.find((p) => p.role === 'BAT' || p.role === 'AR');
@@ -556,7 +567,9 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
             {gaps.length ? (
               <p className="mt-1 text-amber-200">{gaps.join(' · ')}</p>
             ) : (
-              <p className="mt-1 text-emerald-300">Balanced T20 XI — IPL rules & 5+ bowling options covered.</p>
+              <p className="mt-1 text-emerald-300">
+                Balanced T20 XI — IPL rules & 5+ bowling options covered.
+              </p>
             )}
           </div>
         );

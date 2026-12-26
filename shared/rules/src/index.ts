@@ -103,7 +103,7 @@ export {
   standings,
 } from './standings';
 export type { MatchLine, PlayerStats } from './stats';
-export { addStats, careerStats, emptyStats, matchStats } from './stats';
+export { addStats, careerStats, emptyStats, headToHead, matchStats } from './stats';
 export type { Fixture, TableName, Tables } from './tournament';
 export { drawTables, tableFixtures, tournamentFixtures } from './tournament';
 export type {

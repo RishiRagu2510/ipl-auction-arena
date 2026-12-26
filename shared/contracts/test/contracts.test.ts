@@ -188,6 +188,7 @@ describe('server events (versioned, with a sequence number)', () => {
     'chat.deleted': { messageId: 1 },
     'chat.muted': { userId: '2b7f1c9e-8a3d-4f1b-9c2e-1d4a5b6c7d8e', until: null },
     'chat.unmuted': { userId: '2b7f1c9e-8a3d-4f1b-9c2e-1d4a5b6c7d8e' },
+    'quick.update': { host: 6, guest: 1, status: 'INVITED' },
     reaction: { franchiseId: 6, reaction: 'FIRE' },
     'seat.moved': {},
     error: { code: 'NOT_SIGNED_IN', message: 'Sign in first.' },

@@ -64,6 +64,9 @@ export const ERROR_CODES = [
   // Hand cricket and the toss
   'HAND_CLOSED',
   'HAND_REFUSED',
+  // Quick matches
+  'QUICK_BUSY',
+  'QUICK_NO_SQUAD',
   'ALREADY_HIGHEST_BIDDER',
   // Leagues and rooms
   'INVALID_ROOM_CODE_OR_PASSWORD',
