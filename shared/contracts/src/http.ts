@@ -452,6 +452,34 @@ export const AdminReportsResponse = z.strictObject({
     }),
   ),
 });
+/** "Something went wrong": what a person sends the owner from inside the app (docs/adr/0073). */
+export const ProblemRequest = z.strictObject({
+  message: z.string().trim().min(5).max(1000),
+  /** The page's path, without its query. */
+  page: z.string().min(1).max(200).startsWith('/'),
+  /** The browser, the size of its window, and the last error it saw, if any. */
+  browser: z.string().max(300),
+  screen: z.string().max(20),
+  lastError: z.string().max(500).optional(),
+});
+export type ProblemRequest = z.infer<typeof ProblemRequest>;
+export const AdminProblemsResponse = z.strictObject({
+  problems: z.array(
+    z.strictObject({
+      problemId: z.int().positive(),
+      userName: z.string(),
+      /** The league whose page it was, if it was one. */
+      leagueName: z.string().nullable(),
+      message: z.string(),
+      page: z.string(),
+      browser: z.string(),
+      screen: z.string(),
+      lastError: z.string().nullable(),
+      sentAt: EpochMs,
+    }),
+  ),
+});
+export type AdminProblemsResponse = z.infer<typeof AdminProblemsResponse>;
 export const AdminSearchQuery = z.strictObject({ q: z.string().trim().min(1).max(100) });
 export const AdminUsersResponse = z.strictObject({
   users: z.array(

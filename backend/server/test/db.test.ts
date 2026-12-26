@@ -69,6 +69,7 @@ describe('migrations', () => {
       'identity/0003_admin.sql',
       'identity/0004_analytics.sql',
       'identity/0005_privacy_version.sql',
+      'identity/0006_problem_reports.sql',
       'catalog/0001_catalog.sql',
       'catalog/0002_reserve_players.sql',
       'catalog/0003_imports.sql',

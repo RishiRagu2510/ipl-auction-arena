@@ -35,3 +35,6 @@
   - the storage keeps keys inside its folder and leaves no half-written file;
   - a whole season with two humans offline is archived. The awards equal the rules' holders worked out from every match's lines. The archive file reads back with all 24 matches and the database's summaries. The ball-by-ball is gone from the database, and the table still reads;
   - a season ended early still has its played matches archived.
+
+**Changed on 26 December 2026 (ADR 0073):** without `ARCHIVE_DIR` no file is written and the ball-by-ball
+stays in the database.

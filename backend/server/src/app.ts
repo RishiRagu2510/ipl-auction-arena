@@ -96,8 +96,11 @@ export async function startServer(
   });
   await createQueues(boss);
   const dev = devSpeed(env);
-  // Finished seasons' archive files (P4-06): a local folder until R2 is set up (Phase 7).
-  const archiveStore = localStore(env.ARCHIVE_DIR || '.data/archive');
+  // Finished seasons' archive files (P4-06). The ball-by-ball leaves the database only when
+  // ARCHIVE_DIR names a folder that lasts: many hosts wipe the server's own disk at every deploy
+  // (docs/adr/0073). Files written before are still read from the usual place.
+  const archiveReads = localStore(env.ARCHIVE_DIR || '.data/archive');
+  const archiveStore = env.ARCHIVE_DIR ? archiveReads : undefined;
   const roomEvents = new RoomEvents(valkey, settings.valkeyPrefix);
   const engine = new AuctionEngine(
     valkey,
@@ -246,6 +249,7 @@ export async function startServer(
           boss,
           matchTiming: dev.matches,
           archiveStore,
+          archiveReads,
           googleEnabled: Boolean(authConfig?.google),
           pushPublicKey: push?.publicKey ?? null,
         }),

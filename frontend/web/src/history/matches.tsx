@@ -87,7 +87,11 @@ export function ScorecardView({
       >
         Back to the season
       </button>
-      {!c ? (
+      {q.error ? (
+        <p className="text-sm text-ink-muted" role="alert">
+          This match’s full scorecard is no longer available. Its result is still in the season.
+        </p>
+      ) : !c ? (
         <p className="text-sm text-ink-muted">Loading the scorecard…</p>
       ) : (
         <div className="flex flex-col gap-4 text-sm" data-testid="scorecard">

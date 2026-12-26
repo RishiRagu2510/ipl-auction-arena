@@ -4,6 +4,7 @@ import {
   AcceptTermsRequest,
   AdminAnalyticsResponse,
   AdminPlayersResponse,
+  AdminProblemsResponse,
   AdminReportsResponse,
   AdminUsersResponse,
   AnalyticsConsentResponse,
@@ -47,6 +48,7 @@ import {
   NotificationPrefs,
   NotificationPrefsPatch,
   PlayerCareer,
+  ProblemRequest,
   PublicConfigResponse,
   PushSubscriptionRequest,
   QuickMatch,
@@ -208,6 +210,9 @@ export function createApi(o: ApiOptions = {}) {
         null,
         HandBowlerRequest.parse({ bowler }),
       ),
+    /** "Something went wrong" (docs/adr/0073). */
+    reportProblem: (b: z.infer<typeof ProblemRequest>) =>
+      call('POST', '/me/problems', null, ProblemRequest.parse(b)),
     // Quick matches (docs/adr/0072).
     quickMatches: (id: string) => call('GET', `/leagues/${id}/quick`, QuickMatches),
     startQuick: (id: string, opponent: number) =>
@@ -274,6 +279,8 @@ export function createApi(o: ApiOptions = {}) {
     unmute: (id: string, userId: string) => call('DELETE', `/leagues/${id}/mutes/${userId}`, null),
     admin: {
       reports: () => call('GET', '/admin/reports', AdminReportsResponse),
+      problems: () => call('GET', '/admin/problems', AdminProblemsResponse),
+      closeProblem: (id: number) => call('POST', `/admin/problems/${id}/close`, null),
       analytics: () => call('GET', '/admin/analytics', AdminAnalyticsResponse),
       hideMessage: (messageId: number) => call('POST', `/admin/reports/${messageId}/hide`, null),
       dismissReports: (messageId: number) =>

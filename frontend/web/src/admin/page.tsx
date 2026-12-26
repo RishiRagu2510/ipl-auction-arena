@@ -11,6 +11,7 @@ import { useMe } from '../queries';
 import { Loading, Title } from '../shell';
 
 const TABS = [
+  { id: 'problems', label: 'Problems' },
   { id: 'reports', label: 'Reports' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'players', label: 'Players' },
@@ -27,7 +28,7 @@ const problemOf = (e: unknown) =>
 
 export function AdminPage() {
   const me = useMe();
-  const [tab, setTab] = useState<Tab>('reports');
+  const [tab, setTab] = useState<Tab>('problems');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   if (me.isPending) return <Loading />;
   if (!me.data?.isAdmin)
@@ -42,7 +43,7 @@ export function AdminPage() {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
     const next = (i + step + TABS.length) % TABS.length;
-    setTab(TABS[next]?.id ?? 'reports');
+    setTab(TABS[next]?.id ?? 'problems');
     tabs.current[next]?.focus();
   };
   return (
@@ -70,6 +71,7 @@ export function AdminPage() {
         ))}
       </div>
       <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === 'problems' ? <Problems /> : null}
         {tab === 'reports' ? <Reports /> : null}
         {tab === 'accounts' ? <Accounts /> : null}
         {tab === 'players' ? <Players /> : null}
@@ -77,6 +79,61 @@ export function AdminPage() {
         {tab === 'audit' ? <Audit /> : null}
         {tab === 'usage' ? <Usage /> : null}
       </section>
+    </div>
+  );
+}
+
+/** What people sent with "Report a problem" (docs/adr/0073). */
+function Problems() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['admin', 'problems'], queryFn: api.admin.problems });
+  const [problem, setProblem] = useState<string | null>(null);
+  const close = async (id: number) => {
+    setProblem(null);
+    try {
+      await api.admin.closeProblem(id);
+      await qc.invalidateQueries({ queryKey: ['admin'] });
+    } catch (e) {
+      setProblem(problemOf(e));
+    }
+  };
+  if (q.isPending) return <Loading />;
+  if (q.error) return <Alert tone="error">{problemOf(q.error)}</Alert>;
+  return (
+    <div className="flex flex-col gap-4">
+      {problem ? <Alert tone="error">{problem}</Alert> : null}
+      {q.data.problems.length === 0 ? (
+        <p className="text-ink-muted">No problems reported.</p>
+      ) : null}
+      <ul className="flex flex-col gap-4" data-testid="problem-list">
+        {q.data.problems.map((p) => (
+          <li key={p.problemId}>
+            <Card>
+              <p className="text-xs text-ink-faint">
+                {p.userName} · {when(p.sentAt)}
+                {p.leagueName ? ` · ${p.leagueName}` : ''}
+              </p>
+              <p className="my-2 whitespace-pre-wrap break-words text-lg">{p.message}</p>
+              <dl className="mb-3 flex flex-col gap-1 break-words text-xs text-ink-muted">
+                {(
+                  [
+                    ['Screen', `${p.page} (${p.screen})`],
+                    ['Browser', p.browser],
+                    ['Last error', p.lastError ?? 'none'],
+                  ] as const
+                ).map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="inline font-semibold">{k}:</dt> <dd className="inline">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Button variant="secondary" onClick={() => close(p.problemId)}>
+                Done
+              </Button>
+            </Card>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

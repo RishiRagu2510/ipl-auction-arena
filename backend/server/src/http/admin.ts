@@ -5,6 +5,7 @@ import { findPlayers, planImport, saveImport, updatePlayer } from '@arena/catalo
 import {
   AdminAnalyticsResponse,
   AdminPlayersResponse,
+  AdminProblemsResponse,
   AdminReportsResponse,
   AdminUsersResponse,
   AuditResponse,
@@ -38,6 +39,7 @@ import {
   hideReported,
   unbanAccount,
 } from '../services/admin';
+import { finishProblem, problemList } from '../services/problems';
 import { toHeaders } from './auth';
 import { HttpError } from './errors';
 
@@ -148,6 +150,34 @@ export function adminRoutes(api: FastifyInstance, deps: AdminDeps & { auth: Auth
     },
     async (req, reply) => {
       await dismissReported(deps, adminOf(req), req.params.messageId);
+      return reply.status(204).send(null);
+    },
+  );
+
+  // What people sent with "Report a problem" (docs/adr/0073).
+  app.get(
+    '/problems',
+    {
+      schema: {
+        tags,
+        summary: 'Problems people reported, newest first, until they are closed',
+        response: { 200: AdminProblemsResponse, ...errors },
+      },
+    },
+    async () => problemList(db),
+  );
+  app.post(
+    '/problems/:problemId/close',
+    {
+      schema: {
+        tags,
+        summary: 'Dealt with: take it off the list',
+        params: z.strictObject({ problemId: z.coerce.number().int().positive() }),
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await finishProblem(db, adminOf(req), req.params.problemId);
       return reply.status(204).send(null);
     },
   );

@@ -56,6 +56,8 @@ test('trade window: offer, accept, see it, start the season', async ({
   await give.check();
   await take.check();
   await expect(card.getByTestId('trade-preview')).toContainText('After the trade: your purse');
+  await expect(card.getByRole('button', { name: 'Send offer' })).toBeEnabled();
+  await page.waitForTimeout(300); // its colour has finished changing
   await audit(page, 'trades: an offer with its effect');
   await card.getByRole('button', { name: 'Send offer' }).click();
   await expect(card.getByTestId('offers-from-me')).toContainText(gaveName);

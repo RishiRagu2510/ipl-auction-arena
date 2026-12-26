@@ -43,6 +43,7 @@ import {
   NotificationPrefs,
   NotificationPrefsPatch,
   PlayerCareer,
+  ProblemRequest,
   PublicConfigResponse,
   PushSubscriptionRequest,
   PushUnsubscribeRequest,
@@ -142,6 +143,7 @@ import {
   submitPick,
   submitToss,
 } from '../services/matches';
+import { reportProblem } from '../services/problems';
 import {
   acceptQuick,
   endQuick,
@@ -182,6 +184,8 @@ export interface ApiDeps {
   boss: PgBoss;
   /** Finished seasons' archive files (P4-06). */
   archiveStore?: ObjectStore | undefined;
+  /** Where files archived earlier are read from. */
+  archiveReads?: ObjectStore | undefined;
   /** Development and browser tests only: shorter matchday steps (P4-03, P4-05). */
   matchTiming?: { lineupMs?: number; readyMs?: number; callMs?: number } | undefined;
   googleEnabled: boolean;
@@ -236,6 +240,7 @@ export function apiRoutes(
     boss,
     matchTiming,
     archiveStore,
+    archiveReads,
     googleEnabled,
     pushPublicKey,
   }: ApiDeps,
@@ -1126,7 +1131,7 @@ export function apiRoutes(
       },
     },
     async (req) =>
-      scorecard(db, archiveStore, req.params.id, req.params.matchNo, await player(auth, db, req)),
+      scorecard(db, archiveReads, req.params.id, req.params.matchNo, await player(auth, db, req)),
   );
   app.get(
     '/leagues/:id/trophies',
@@ -1396,6 +1401,33 @@ export function apiRoutes(
       );
       if (ended)
         await roomEvents.publish(req.params.id, 'chat.unmuted', { userId: req.params.userId });
+      return reply.status(204).send(null);
+    },
+  );
+
+  // "Something went wrong" (docs/adr/0073).
+  app.post(
+    '/me/problems',
+    {
+      schema: {
+        tags: ['me'],
+        summary: 'Report a problem to the people who run the game',
+        body: ProblemRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      await reportProblem(
+        {
+          db,
+          valkey: seats.valkey,
+          prefix: seats.prefix,
+          alert: async (a) => void (await boss.send('alerts.send', a)),
+        },
+        userId,
+        req.body,
+      );
       return reply.status(204).send(null);
     },
   );

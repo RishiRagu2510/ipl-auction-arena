@@ -428,6 +428,7 @@ describe('API documentation', () => {
       '/api/me/display-name',
       '/api/me/leagues',
       '/api/me/notification-preferences',
+      '/api/me/problems',
       '/api/me/profile',
       '/api/me/push-subscriptions',
       '/api/me/terms',

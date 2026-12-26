@@ -73,7 +73,7 @@ export async function archiveSeasonFile(
   return true;
 }
 
-/** A season's archive file, checked against its recorded SHA-256. */
+/** A season's archive file, checked against its recorded SHA-256; null if it is not there (any more). */
 export async function readSeasonArchive(
   db: Db,
   store: ObjectStore,
@@ -82,7 +82,7 @@ export async function readSeasonArchive(
   const a = await seasonArchive(db, seasonId);
   if (!a) return null;
   const body = await store.get(a.objectKey);
-  if (!body) throw new Error(`archive ${a.objectKey} is missing`);
+  if (!body) return null;
   if (sha(body) !== a.sha256) throw new Error(`archive ${a.objectKey} does not match its checksum`);
   return JSON.parse(gunzipSync(body).toString('utf8')) as SeasonArchiveFile;
 }

@@ -1,6 +1,6 @@
 // The app's job handlers (worker role).
 import { finishedRoom } from '@arena/auction';
-import { purgeOldAnalytics } from '@arena/identity';
+import { purgeOldAnalytics, purgeOldProblems } from '@arena/identity';
 import { auctionSeasons, purgeOldChat } from '@arena/league';
 import type { Db } from '../db/client';
 import { type Alert, type AlertDeps, sendAlert } from '../services/alerts';
@@ -32,6 +32,7 @@ export function appHandlers(
     'identity.cleanup': async () => {
       await db.query('DELETE FROM identity.sessions WHERE expires_at < now()');
       await db.query('DELETE FROM identity.verifications WHERE expires_at < now()');
+      await purgeOldProblems(db);
     },
     // Queued when the ledger writes an auction's last entry; throws (and is retried) until the
     // ledger is complete.

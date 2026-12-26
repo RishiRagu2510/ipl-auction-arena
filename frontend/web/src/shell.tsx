@@ -6,6 +6,7 @@ import { Gavel } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { auth } from './client';
+import { ReportProblem } from './problem';
 import { useMe } from './queries';
 
 export function Shell() {
@@ -88,6 +89,9 @@ export function Shell() {
           <Link className="underline hover:text-ink" to="/privacy">
             Privacy
           </Link>
+        </p>
+        <p className="mt-2">
+          <ReportProblem />
         </p>
       </footer>
     </div>

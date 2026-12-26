@@ -1,5 +1,8 @@
 # Backups and restore (ROADMAP P7-02)
 
+> This is for a database server of our own. The live database on Render is backed up from the owner's
+> Mac with `pnpm live:backup` (`docs/adr/0073`).
+
 Why it is built this way: `docs/adr/0056-backup-and-restore.md`. The owner's targets (20 December
 2026): **at most 5 minutes of play lost, and the game serving again within 1 hour.**
 

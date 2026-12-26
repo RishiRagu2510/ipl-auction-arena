@@ -23,6 +23,7 @@ pnpm dev
 pnpm lint && pnpm typecheck && pnpm test && pnpm check:boundaries
 pnpm sim --leagues 100 --seasons 5 --seed 42     # the rules lab (phase 0)
 pnpm share                                       # play with friends through a free temporary link (docs/share.md)
+pnpm live:backup                                 # save the live database and prove the copy restores (docs/adr/0073)
 pnpm load all                                    # load and chaos tests (TEST database only; P1-15)
 cd data && uv sync && uv run pytest              # Python data pipeline
 ```

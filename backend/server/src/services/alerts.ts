@@ -3,7 +3,7 @@
 // reminders on, on browsers where they allowed it. A job, so a slow push service never holds up the
 // game. Nothing in it is secret: the league's name, team names and a link to the room.
 import { franchises } from '@arena/catalog';
-import { deletePushSubscription, pushRecipients } from '@arena/identity';
+import { adminIds, deletePushSubscription, pushRecipients } from '@arena/identity';
 import { humanOwners, leagueName, seasonInfo } from '@arena/league';
 import { allFixtures, tournamentOf } from '@arena/tournament';
 import type { Db } from '../db/client';
@@ -14,7 +14,9 @@ export type Alert =
   | { kind: 'AUCTION'; leagueId: string; seasonId: string; startedBy: string }
   | { kind: 'RETENTION'; leagueId: string; seasonId: string; startedBy: string; keep: number }
   | { kind: 'MATCH'; seasonId: string; matchday: number }
-  | { kind: 'QUICK'; leagueId: string; franchiseId: number; from: number };
+  | { kind: 'QUICK'; leagueId: string; franchiseId: number; from: number }
+  /** To the admins: someone reported a problem (docs/adr/0073). */
+  | { kind: 'PROBLEM'; problemId: number; message: string };
 
 export interface AlertDeps {
   db: Db;
@@ -36,7 +38,14 @@ interface Message {
 async function messages(
   d: AlertDeps,
   a: Alert,
-): Promise<{ leagueId: string; claim: string; ttl: number; list: Message[] } | null> {
+): Promise<{ leagueId: string | null; claim: string; ttl: number; list: Message[] } | null> {
+  if (a.kind === 'PROBLEM')
+    return {
+      leagueId: null,
+      claim: `problem:${a.problemId}`,
+      ttl: 24 * 60 * 60,
+      list: (await adminIds(d.db)).map((userId) => ({ userId, body: a.message })),
+    };
   const names = new Map((await franchises(d.db)).map((f) => [f.franchiseId, f.name]));
   const name = (id: number) => names.get(id) ?? `Franchise ${id}`;
   if (a.kind === 'MATCH') {
@@ -95,7 +104,10 @@ export async function sendAlert(d: AlertDeps, a: Alert): Promise<number> {
   const once = (key: string, seconds: number) =>
     d.valkey.set(`${d.prefix}:alert:${key}`, '1', 'EX', seconds, 'NX').then((r) => r === 'OK');
   if (!(await once(m.claim, a.kind === 'QUICK' ? m.ttl : DAY_S))) return 0;
-  const title = (await leagueName(d.db, m.leagueId)) ?? 'Auction Arena';
+  const title = m.leagueId
+    ? ((await leagueName(d.db, m.leagueId)) ?? 'Auction Arena')
+    : 'Someone reported a problem';
+  const url = m.leagueId ? `/league/${m.leagueId}/room` : '/admin';
   const bodies = new Map(m.list.map((x) => [x.userId, x.body]));
   let sent = 0;
   for (const t of await pushRecipients(d.db, [...bodies.keys()])) {
@@ -107,7 +119,7 @@ export async function sendAlert(d: AlertDeps, a: Alert): Promise<number> {
       try {
         const result = await d.push.send(
           s,
-          { title, body: bodies.get(t.userId) ?? '', url: `/league/${m.leagueId}/room` },
+          { title, body: bodies.get(t.userId) ?? '', url },
           m.ttl,
         );
         if (result === 'gone') await deletePushSubscription(d.db, s.endpoint);

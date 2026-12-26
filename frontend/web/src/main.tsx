@@ -18,6 +18,8 @@ import { NotFound } from './pages/not-found';
 import { RoomPage } from './pages/room';
 import { SignInPage } from './pages/sign-in';
 import { WelcomePage } from './pages/welcome';
+import { BrokenPage } from './problem';
+import { watchErrors } from './problem-info';
 import { Home, RequirePlayer, Shell } from './shell';
 
 /** Invite links copied before 26 December 2026 went to /leagues, which was never a page. */
@@ -28,6 +30,7 @@ function OldInvite() {
 const router = createBrowserRouter([
   {
     element: <Shell />,
+    errorElement: <BrokenPage />,
     children: [
       { index: true, element: <Home /> },
       { path: 'sign-in', element: <SignInPage /> },
@@ -59,6 +62,7 @@ const router = createBrowserRouter([
   },
 ]);
 
+watchErrors();
 const queries = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });

@@ -154,6 +154,7 @@ export async function deleteIdentity(db: SqlClient, userId: string): Promise<voi
     'sessions',
     'accounts',
     'push_subscriptions',
+    'problem_reports',
     'user_profiles',
     'admin_users',
   ]) {

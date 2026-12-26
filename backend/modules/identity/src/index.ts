@@ -39,6 +39,14 @@ export {
   savePushSubscription,
   setNotificationPrefs,
 } from './notifications';
+export type { Problem } from './problems';
+export {
+  adminIds,
+  closeProblem,
+  openProblems,
+  purgeOldProblems,
+  saveProblem,
+} from './problems';
 export type { AccountState } from './profile';
 export {
   acceptCurrentTerms,

@@ -377,6 +377,8 @@ export function RoomPage() {
   if (league.isPending) return <Loading />;
   const l = league.data;
   const teamList: Team[] = teams.data ?? [];
+  // A phone shows one section at a time during the auction only; otherwise chat and feed are there.
+  const tabbed = view?.phase === 'AUCTION' || Boolean(view?.lot);
   const owners = new Map(
     (l?.franchises ?? [])
       .filter((f) => f.owner !== null)
@@ -588,7 +590,7 @@ export function RoomPage() {
             </div>
           ) : null}
           <div className="order-3 flex flex-col gap-3 lg:order-none lg:col-start-1">
-            <div className={mobileTab === 'CHAT' ? 'block' : 'hidden lg:block'}>
+            <div className={!tabbed || mobileTab === 'CHAT' ? 'block' : 'hidden lg:block'}>
               <ChatPanel
                 leagueId={leagueId}
                 myUserId={me.data?.userId ?? null}
@@ -599,7 +601,7 @@ export function RoomPage() {
                 onSend={(body) => conn.current?.send('chat.send', { body })}
               />
             </div>
-            <div className={mobileTab === 'FEED' ? 'block' : 'hidden lg:block'}>
+            <div className={!tabbed || mobileTab === 'FEED' ? 'block' : 'hidden lg:block'}>
               <Card>
                 <h2 className="mb-3 text-lg font-bold">What is happening</h2>
                 {feed.length ? (

@@ -58,6 +58,7 @@ test('every screen fits a phone', async ({ page }, info) => {
   await look('league page');
   await page.goto(`${league}/room`);
   await expect(page.getByRole('button', { name: 'Start the auction' })).toBeEnabled();
+  await expect(page.getByTestId('chat-input')).toBeVisible(); // chat, also outside the auction
   await look('room before the auction');
   await page.getByRole('button', { name: 'Start the auction' }).click();
   await expect(page.getByTestId('bid-button')).toBeVisible();

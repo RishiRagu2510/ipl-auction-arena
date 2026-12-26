@@ -56,6 +56,7 @@ test('the admin page: reports, a ban, an import and a player', async ({
   await signInOrUp(owner, ADMIN_EMAIL, 'Site Owner');
   await owner.getByRole('link', { name: 'Admin' }).click();
   await expect(owner.getByRole('heading', { name: 'Admin' })).toBeVisible();
+  await owner.getByRole('tab', { name: 'Reports' }).click();
   const report = owner
     .getByTestId('report-queue')
     .getByRole('listitem')
