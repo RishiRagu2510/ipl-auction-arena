@@ -19,6 +19,7 @@ import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
 import { AwardsCard } from '../season/awards';
 import { MatchesCard } from '../season/matches';
+import { PredictionsCard } from '../season/predictions';
 import { QuickCard } from '../season/quick';
 import { SeasonCard } from '../season/rollover';
 import { TableCard } from '../season/table';
@@ -521,6 +522,10 @@ export function RoomPage() {
                 live={live}
                 isBot={(id) => view.franchises.find((f) => f.franchiseId === id)?.isBot ?? true}
               />
+            ) : null}
+            {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE', 'ARCHIVED'].includes(view.phase) &&
+            l?.seasonId ? (
+              <PredictionsCard seasonId={l.seasonId} live={live} />
             ) : null}
             {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE', 'ARCHIVED'].includes(view.phase) &&
             l?.seasonId ? (

@@ -43,6 +43,8 @@ import {
   NotificationPrefs,
   NotificationPrefsPatch,
   PlayerCareer,
+  PredictionRequest,
+  Predictions,
   ProblemRequest,
   PublicConfigResponse,
   PushSubscriptionRequest,
@@ -143,6 +145,7 @@ import {
   submitPick,
   submitToss,
 } from '../services/matches';
+import { predictionsView, submitPrediction } from '../services/predictions';
 import { reportProblem } from '../services/problems';
 import {
   acceptQuick,
@@ -1114,6 +1117,36 @@ export function apiRoutes(
     },
     async (req, reply) => {
       await pressReady(matches, req.params.id, await player(auth, db, req), req.body.mode);
+      return reply.status(204).send(null);
+    },
+  );
+  // Match predictions (docs/adr/0074)
+  app.get(
+    '/seasons/:id/predictions',
+    {
+      schema: {
+        tags: ['predictions'],
+        summary: 'Members: matches I may predict, the picks of those that started, the leaderboard',
+        params: SeasonParams,
+        response: { 200: Predictions, ...errors },
+      },
+    },
+    async (req) => predictionsView(db, req.params.id, await player(auth, db, req)),
+  );
+  app.put(
+    '/seasons/:id/predictions/:matchNo',
+    {
+      schema: {
+        tags: ['predictions'],
+        summary: 'Members: pick the winner of a match that has not started, or change the pick',
+        params: SeasonParams.extend({ matchNo: z.coerce.number().int().min(1).max(44) }),
+        body: PredictionRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const me = await player(auth, db, req);
+      await submitPrediction(db, req.params.id, me, req.params.matchNo, req.body.pick);
       return reply.status(204).send(null);
     },
   );

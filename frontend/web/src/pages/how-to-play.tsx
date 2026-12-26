@@ -46,8 +46,16 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
     ],
   },
   {
+    id: 'predictions',
+    title: '5. Match predictions',
+    points: [
+      'Pick the winner of any match before it starts, for points only: 1 in the league stage, 2 in the playoffs. In your own match you can only back your own team.',
+      'Nobody sees your pick until the match starts. The leaderboard is in the room, and the season’s best predictor is on the awards card.',
+    ],
+  },
+  {
     id: 'retention',
-    title: '5. The next season',
+    title: '6. The next season',
     points: [
       'Before a mini auction you may keep up to 6 players: at most 5 capped (they have played for their country) and 2 uncapped.',
       'Capped players cost ₹18, 14, 11, 18 and 14 Cr in the order you pick them; uncapped players cost ₹4 Cr each. Keep only those worth the price.',

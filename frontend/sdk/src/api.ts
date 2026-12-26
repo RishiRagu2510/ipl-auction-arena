@@ -48,6 +48,8 @@ import {
   NotificationPrefs,
   NotificationPrefsPatch,
   PlayerCareer,
+  PredictionRequest,
+  Predictions,
   ProblemRequest,
   PublicConfigResponse,
   PushSubscriptionRequest,
@@ -258,6 +260,15 @@ export function createApi(o: ApiOptions = {}) {
     career: (leagueId: string, playerId: number) =>
       call('GET', `/leagues/${leagueId}/players/${playerId}/career`, PlayerCareer),
     seasonTable: (seasonId: string) => call('GET', `/seasons/${seasonId}/table`, SeasonTable),
+    // Match predictions (docs/adr/0074).
+    predictions: (seasonId: string) => call('GET', `/seasons/${seasonId}/predictions`, Predictions),
+    predict: (seasonId: string, matchNo: number, pick: number) =>
+      call(
+        'PUT',
+        `/seasons/${seasonId}/predictions/${matchNo}`,
+        null,
+        PredictionRequest.parse({ pick }),
+      ),
     startMatches: (seasonId: string) => call('POST', `/seasons/${seasonId}/matches/start`, null),
     pauseMatches: (seasonId: string, pause: boolean) =>
       call('POST', `/seasons/${seasonId}/matches/${pause ? 'pause' : 'resume'}`, null),

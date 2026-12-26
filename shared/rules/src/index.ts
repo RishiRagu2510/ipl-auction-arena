@@ -46,6 +46,8 @@ export {
   nextBid,
   seasonPurse,
 } from './money';
+export type { PredictedStage, PredictionRow } from './predictions';
+export { predictionPoints, predictionTable } from './predictions';
 export type { SeededRandom } from './random';
 export { seededRandom } from './random';
 export type {

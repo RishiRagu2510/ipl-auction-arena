@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Trophy } from 'lucide-react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
+import { useBestPredictors } from './predictions';
 import { AWARD_WORDS, awardsShare, awardValue } from './share';
 import { ShareLink } from './share-link';
 
@@ -19,6 +20,7 @@ const PLAYER_AWARDS: Array<{ award: Award; colour: string }> = [
 
 export function AwardsCard({ seasonId }: { seasonId: string }) {
   const q = useQuery({ queryKey: ['table', seasonId], queryFn: () => api.seasonTable(seasonId) });
+  const best = useBestPredictors(seasonId);
   const teams = useFranchises();
   const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
   const name = (id: number) => team(id)?.name ?? `Franchise ${id}`;
@@ -65,6 +67,20 @@ export function AwardsCard({ seasonId }: { seasonId: string }) {
               </li>
             ) : null;
           })}
+          {best.length ? (
+            <li className="rounded-xl bg-night-800/70 p-4 text-emerald-300 ring-1 ring-emerald-400/40">
+              <p className="text-sm font-bold">Best predictor</p>
+              {best.map((b, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: names may repeat; a fixed list
+                <p key={i} className="mt-1 font-semibold text-ink">
+                  {b.ownerName}
+                </p>
+              ))}
+              <p className="mt-1 text-sm font-semibold">
+                {best[0]?.points} {best[0]?.points === 1 ? 'point' : 'points'}
+              </p>
+            </li>
+          ) : null}
         </ul>
         <ShareLink text={awardsShare(v, name, window.location.origin)} />
       </div>

@@ -924,6 +924,51 @@ export const Rivals = z.strictObject({
 });
 export type Rivals = z.infer<typeof Rivals>;
 
+/** Match predictions (docs/adr/0074): points only. */
+const PredictedMatch = {
+  matchNo: z.int().min(1).max(44),
+  matchday: z.int().min(1).max(13),
+  stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
+  home: FranchiseId,
+  away: FranchiseId,
+  /** My pick, if I made one. */
+  mine: FranchiseId.nullable(),
+};
+export const Predictions = z.strictObject({
+  seasonNo: SeasonNo,
+  /** Not started: I may pick or change my pick. Others' picks are not told. */
+  open: z.array(
+    z.strictObject({
+      ...PredictedMatch,
+      /** My team plays, and is the only one I can back. */
+      onlyTeam: FranchiseId.nullable(),
+    }),
+  ),
+  /** Started or over, and somebody picked: everyone's picks. */
+  closed: z.array(
+    z.strictObject({
+      ...PredictedMatch,
+      winner: FranchiseId.nullable(),
+      picks: z.array(
+        z.strictObject({ ownerName: z.string(), pick: FranchiseId, isMe: z.boolean() }),
+      ),
+    }),
+  ),
+  /** The season's leaderboard, best first; equal points share a rank. */
+  table: z.array(
+    z.strictObject({
+      ownerName: z.string(),
+      isMe: z.boolean(),
+      points: z.int().min(0),
+      right: z.int().min(0),
+      picked: z.int().min(0),
+      rank: z.int().min(1),
+    }),
+  ),
+});
+export type Predictions = z.infer<typeof Predictions>;
+export const PredictionRequest = z.strictObject({ pick: FranchiseId });
+
 export const LiveView = z.strictObject({
   matchNo: z.int().min(1).max(44),
   stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),

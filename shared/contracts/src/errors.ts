@@ -67,6 +67,9 @@ export const ERROR_CODES = [
   // Quick matches
   'QUICK_BUSY',
   'QUICK_NO_SQUAD',
+  // Match predictions
+  'PREDICTIONS_CLOSED',
+  'PREDICT_OWN_TEAM',
   'ALREADY_HIGHEST_BIDDER',
   // Leagues and rooms
   'INVALID_ROOM_CODE_OR_PASSWORD',

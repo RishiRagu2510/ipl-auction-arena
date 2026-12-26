@@ -443,6 +443,8 @@ describe('API documentation', () => {
       '/api/seasons/{id}/matches/pause',
       '/api/seasons/{id}/matches/resume',
       '/api/seasons/{id}/matches/start',
+      '/api/seasons/{id}/predictions',
+      '/api/seasons/{id}/predictions/{matchNo}',
       '/api/seasons/{id}/ready',
       '/api/seasons/{id}/retention',
       '/api/seasons/{id}/scorecard/{matchNo}',

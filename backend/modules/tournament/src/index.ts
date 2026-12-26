@@ -6,6 +6,8 @@ export const MIGRATIONS = {
 } as const;
 export type { StoredFixture } from './fixtures';
 export { createFixtures, seasonFixtures } from './fixtures';
+export type { StoredPrediction } from './predictions';
+export { forgetPredictions, savePrediction, seasonPredictions } from './predictions';
 export type { SqlClient } from './sql';
 export type {
   FixtureStage,

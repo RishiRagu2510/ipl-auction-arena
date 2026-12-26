@@ -39,7 +39,7 @@ new version, which asks everyone to accept again, so it is left for the owner to
 itself says what is sent and for how long it is kept.
 
 **Putting it online.** One database change (`0006_problem_reports`): `pnpm live:migrate` first, then the
-server, then the web app. Until it is applied, only sending a report fails.
+server, then the web app. Until it is applied, sending a report and deleting an account fail.
 
 Found by the phone check of this batch: outside the auction, a phone hid the league chat and the
 activity feed because their tabs exist only during the auction. Both now show there.
