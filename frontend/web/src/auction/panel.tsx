@@ -12,6 +12,9 @@ import type { AuctionView } from './state';
 import { setName, skipOptions } from './state';
 import { useWatchlist } from './watchlist';
 
+/** The row of controls above the player: smaller on a phone, so the Bid button stays in view. */
+const SMALL = 'max-sm:px-2! max-sm:text-sm';
+
 export interface Team {
   franchiseId: number;
   name: string;
@@ -167,20 +170,21 @@ export function LotPanel({
   // Skipping cannot be undone, so the creator confirms first (owner decision, docs/adr/0064).
   // Skip set needs a player on the block and is not offered in the unsold round.
   const watchlist = useWatchlist();
-  const [customCr, setCustomCr] = useState('');
   const prevSetRef = useRef<number | null>(null);
   const [newSetBanner, setNewSetBanner] = useState<string | null>(null);
 
+  const set = lot?.player.auctionSet ?? null;
+  const setCode = lot?.player.setCode ?? null;
   useEffect(() => {
-    const s = lot?.player.auctionSet ?? null;
-    if (s !== null && prevSetRef.current !== null && s !== prevSetRef.current && lot) {
-      setNewSetBanner(`New Set: Set ${s} · ${setName(lot.player.setCode)}`);
+    const s = set;
+    if (s !== null && setCode && prevSetRef.current !== null && s !== prevSetRef.current) {
+      setNewSetBanner(`New Set: Set ${s} · ${setName(setCode)}`);
       const t = setTimeout(() => setNewSetBanner(null), 4000);
       prevSetRef.current = s;
       return () => clearTimeout(t);
     }
     if (s !== null) prevSetRef.current = s;
-  }, [lot?.player.auctionSet, lot?.player.setCode]);
+  }, [set, setCode]);
   const [confirmSkip, setConfirmSkip] = useState<'set' | 'tournament' | null>(null);
   const skip = skipOptions(view, isCreator);
   const canSkipSet = Boolean(skip.set && onSkipSet);
@@ -193,16 +197,17 @@ export function LotPanel({
       aria-labelledby="lot-heading"
       className="rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700"
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:gap-y-3">
         <h2
           id="lot-heading"
           className="text-sm font-medium uppercase tracking-wider text-ink-muted"
         >
           {view.accelerated ? 'Accelerated round' : 'On the block'}
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
           <Button
             variant="ghost"
+            className={SMALL}
             onClick={() => onSound(!sound)}
             aria-pressed={sound}
             aria-label={sound ? 'Sound on' : 'Sound off'}
@@ -215,6 +220,7 @@ export function LotPanel({
           </Button>
           <Button
             variant="ghost"
+            className={SMALL}
             onClick={() => onCommentary(!commentary)}
             aria-pressed={commentary}
             aria-label={commentary ? 'Commentary on' : 'Commentary off'}
@@ -229,21 +235,22 @@ export function LotPanel({
           {isCreator && !view.finished ? (
             <>
               {view.paused ? (
-                <Button variant="secondary" onClick={onResume}>
+                <Button className={SMALL} variant="secondary" onClick={onResume}>
                   Resume
                 </Button>
               ) : (
-                <Button variant="secondary" onClick={onPause}>
+                <Button className={SMALL} variant="secondary" onClick={onPause}>
                   Pause
                 </Button>
               )}
               {canSkipSet ? (
                 <>
-                  <Button variant="ghost" onClick={() => onSkipPlayer?.()}>
+                  <Button className={SMALL} variant="ghost" onClick={() => onSkipPlayer?.()}>
                     Skip player
                   </Button>
                   <Button
                     variant="ghost"
+                    className={SMALL}
                     onClick={() => setConfirmSkip('set')}
                     aria-expanded={confirmSkip === 'set'}
                   >
@@ -254,6 +261,7 @@ export function LotPanel({
               {canSkipAll ? (
                 <Button
                   variant="ghost"
+                  className={SMALL}
                   onClick={() => setConfirmSkip('tournament')}
                   aria-expanded={confirmSkip === 'tournament'}
                 >
@@ -429,37 +437,9 @@ export function LotPanel({
                 {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}
               </Button>
             </div>
-            {option.reason === null && option.amount !== null ? (
-              <form
-                className="flex items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const lakh = Math.round(Number(customCr) * 100);
-                  if (Number.isFinite(lakh) && lakh >= (option.amount ?? 0)) {
-                    onBid(lakh);
-                    setCustomCr('');
-                  }
-                }}
-              >
-                <input
-                  type="number"
-                  step="any"
-                  inputMode="decimal"
-                  min={((option.amount ?? 0) / 100).toFixed(2)}
-                  placeholder="Custom ₹ Cr (e.g. 12.5)"
-                  value={customCr}
-                  onChange={(e) => setCustomCr(e.target.value)}
-                  className="w-full rounded-xl bg-night-900 px-3 py-2 text-sm text-ink placeholder:text-ink-faint ring-1 ring-night-700 focus:outline-none focus:ring-gold-400"
-                />
-                <Button type="submit" variant="secondary" className="shrink-0 px-4 py-2 text-sm">
-                  Bid
-                </Button>
-              </form>
-            ) : null}
             <p className="text-sm text-ink-muted" aria-live="polite">
-              {option.reason
-                ? option.reason + (/[.…!?]$/.test(option.reason) ? '' : '.')
-                : 'Press B to bid.'}
+              {option.reason ? option.reason + (/[.…!?]$/.test(option.reason) ? '' : '.') : null}
+              {option.reason ? null : <span className="max-lg:hidden">Press B to bid.</span>}
             </p>
             {me ? (
               <div className="grid grid-cols-3 gap-2 rounded-xl bg-night-800/60 px-3 py-2 text-xs ring-1 ring-night-700/80">
