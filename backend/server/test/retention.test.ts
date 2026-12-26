@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { ratingsVersion, roleRatings } from '@arena/catalog';
 import { seasonRatings } from '@arena/league';
-import { type Role, roleRating } from '@arena/rules';
+import { autoTopRetentions, type Role, seasonPurse } from '@arena/rules';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Running, startServer } from '../src/app';
 import { serverSettings } from '../src/config/env';
@@ -240,30 +240,37 @@ describe('closing', () => {
     );
     expect(await closeDueRetentions({ db: app.db, events: app.roomEvents })).toBe(1);
     const revealed = (await l.socket.nextOf('retention.revealed')).payload as {
-      picks: { franchiseId: number; players: { playerId: number }[] }[];
+      picks: { franchiseId: number; players: { playerId: number; price: number }[] }[];
     };
     const friend = revealed.picks.find((p) => p.franchiseId === 2)?.players.map((p) => p.playerId);
-    // AUTO_TOP (docs/adr/0011): best league form first (season 2's frozen ratings, P5-05, minus
-    // the role's starting value), then the price paid, then the lower id; up to 6, with 5
-    // capped and 2 uncapped at most.
+    // AUTO_TOP (docs/adr/0011, 0071): best league form first (season 2's frozen ratings, P5-05),
+    // and only players worth their fixed price, as a bot of average appetite sees it.
     const roles = (await roleRatings(
       app.db,
       (await ratingsVersion(app.db)) as string,
     )) as NonNullable<Awaited<ReturnType<typeof roleRatings>>>;
     const rated = await seasonRatings(app.db, l.leagueId, 2);
-    const form = (p: (typeof players)[number]) => {
-      const r = rated.get(p.id) ?? roles[p.role];
-      return roleRating({ role: p.role, ...r }) - roleRating({ role: p.role, ...roles[p.role] });
-    };
-    const order = [...(squads[1] ?? [])].sort(
-      (a, b) => form(b) - form(a) || b.base - a.base || a.id - b.id,
+    const best = autoTopRetentions(
+      'MINI',
+      (squads[1] ?? []).map((p) => ({
+        playerId: p.id,
+        role: p.role,
+        isOverseas: p.overseas,
+        isCapped: p.capped,
+        basePrice: p.base,
+        lastPrice: p.base,
+        ...(rated.get(p.id) ?? roles[p.role]),
+      })),
+      { miniMaxRetentions: 6, hasPriorSquads: true, rtmInMini: true, purse: seasonPurse(2) },
+      roles,
+      Math.round(players.reduce((t, p) => t + p.base, 0) / players.length),
     );
-    const best: typeof order = [];
-    for (const p of order) {
-      const alike = best.filter((x) => x.capped === p.capped).length;
-      if (best.length < 6 && alike < (p.capped ? 5 : 2)) best.push(p);
-    }
-    expect(friend).toEqual(best.map((p) => p.id));
+    expect(friend).toEqual(best.map((p) => p.playerId));
+    // Nowhere near the most he could be made to spend (5 capped and 1 uncapped: ₹79 Cr).
+    const spent = revealed.picks
+      .find((p) => p.franchiseId === 2)
+      ?.players.reduce((t, p) => t + p.price, 0);
+    expect(spent).toBeLessThan(4000);
     // Season 1 was played, so the order is no longer simply the most expensive.
     expect(rated.size).toBeGreaterThan(100);
     expect(revealed.picks.find((p) => p.franchiseId === 6)?.players).toEqual([]);

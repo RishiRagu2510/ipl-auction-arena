@@ -14,8 +14,10 @@ import { bidCue, setSoundOn, soundOn, sounds } from '../auction/sound';
 import { SquadBoards } from '../auction/squads';
 import { type AuctionView, apply, setName } from '../auction/state';
 import { CHAT_REFUSALS, type ChatFeed, ChatPanel } from '../chat/panel';
+import { Reactions } from '../chat/reactions';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
+import { AwardsCard } from '../season/awards';
 import { MatchesCard } from '../season/matches';
 import { SeasonCard } from '../season/rollover';
 import { TableCard } from '../season/table';
@@ -384,7 +386,7 @@ export function RoomPage() {
       <p className="sr-only" aria-live="assertive" aria-atomic="true" data-testid="announcer">
         {announce}
       </p>
-      <div className="flex items-center gap-3">
+      <div className="sticky top-0 z-30 -mx-2 flex items-center gap-3 rounded-b-xl bg-night-950/90 px-2 py-1 backdrop-blur">
         <span
           className={`size-3 rounded-full ${live ? 'bg-good' : status.kind === 'reconnecting' || status.kind === 'connecting' ? 'bg-gold-400' : 'bg-bad'}`}
           aria-hidden="true"
@@ -392,6 +394,15 @@ export function RoomPage() {
         <span data-testid="room-status" role="status">
           {STATUS_WORDS[status.kind]}
         </span>
+        <div className="ml-auto">
+          <Reactions
+            feed={chatFeed}
+            live={live}
+            ageOf={(at) => (conn.current?.clock.serverNow() ?? Date.now()) - at}
+            teamName={teamName}
+            onReact={(reaction) => conn.current?.send('react', { reaction })}
+          />
+        </div>
       </div>
       {status.kind === 'elsewhere' ? (
         <Alert tone="error">
@@ -482,6 +493,7 @@ export function RoomPage() {
                 </div>
               </Card>
             ) : null}
+            {view.phase === 'ARCHIVED' && l?.seasonId ? <AwardsCard seasonId={l.seasonId} /> : null}
             {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE'].includes(view.phase) && l?.seasonId ? (
               <MatchesCard
                 seasonId={l.seasonId}

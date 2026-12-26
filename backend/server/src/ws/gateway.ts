@@ -216,6 +216,10 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
           const refused = await chat.send(room.leagueId, room.userId, c.payload.body);
           return refused ? fail(refused) : undefined;
         }
+        if (c.type === 'react') {
+          const refused = await chat.react(room.leagueId, room.userId, c.payload.reaction);
+          return refused ? fail(refused) : undefined;
+        }
         try {
           if (c.type === 'bid') {
             const t0 = performance.now();

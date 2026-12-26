@@ -8,6 +8,8 @@ import { api } from '../client';
 import { useFranchises } from '../queries';
 import { playerOfMatchLine } from '../season/hand-view';
 import { overs, resultLine, STAGE_WORDS } from '../season/lineup';
+import { scorecardShare } from '../season/share';
+import { ShareLink } from '../season/share-link';
 import { PlayerLink } from './players';
 
 const useName = () => {
@@ -115,6 +117,14 @@ export function ScorecardView({
                 .join(' · ')}
             </p>
           </div>
+          <ShareLink
+            text={scorecardShare(
+              resultLine(c.summary, name),
+              c.playerOfMatch,
+              name,
+              window.location.origin,
+            )}
+          />
           {c.innings.map((inn, i) => (
             <Innings key={inn.franchiseId} inn={inn} n={i + 1} name={name} />
           ))}

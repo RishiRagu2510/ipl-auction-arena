@@ -166,8 +166,9 @@ export interface RetainCandidate extends BotPlayer {
 }
 
 /**
- * README AUTO_TOP, for an owner who misses the retention deadline: keep the best players, up to
- * the cap, within the purse and the capped/uncapped limits. "Best" is measured against each
+ * README AUTO_TOP, for an owner who misses the retention deadline: his best players who are worth
+ * their price (docs/adr/0071), judged as a bot of average appetite would, up to the cap, within the
+ * purse and the capped/uncapped limits. "Best" is measured against each
  * player's own role (docs/adr/0011): his rating minus his role's starting value (league form), then
  * the price paid for him, then the lower player id. Raw ratings across roles would always favour
  * pace bowlers (55) over batters (53) only because their scales start differently.
@@ -177,8 +178,9 @@ export function autoTopRetentions(
   squad: readonly RetainCandidate[],
   rules: RetentionRules,
   roles: RoleRatings,
+  poolAverageBase: number,
 ): RetainCandidate[] {
-  return pickRetentions(kind, squad, rules, roles, () => true);
+  return botRetentions(kind, squad, rules, roles, { appetitePct: 100, poolAverageBase });
 }
 
 /**

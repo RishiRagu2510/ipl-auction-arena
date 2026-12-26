@@ -475,3 +475,31 @@ describe('names (owner decision, P7-06: refuse a name the filter would mask)', (
     expect((await rename(undefined, 'Someone')).status).toBe(401);
   });
 });
+
+describe('quick reactions (docs/adr/0071)', () => {
+  it('reach the whole room, at most one a second, and are not kept', async () => {
+    const r = await room('React');
+    r.f.send('react', { reaction: 'FIRE' });
+    r.f.send('react', { reaction: 'WOW' }); // too soon: dropped without a word
+    for (const s of [r.c, r.f])
+      expect((await s.nextOf('reaction')).payload).toEqual({ franchiseId: 1, reaction: 'FIRE' });
+    r.c.send('react', { reaction: 'CLAP' }); // another person is not limited by it
+    expect((await r.f.nextOf('reaction')).payload).toEqual({ franchiseId: 6, reaction: 'CLAP' });
+    r.f.send('react', { reaction: 'ANGRY' });
+    expect((await r.f.nextOf('error')).payload.code).toBe('VALIDATION_FAILED');
+    expect((await history(r.creator, r.leagueId)).messages).toEqual([]);
+    r.close();
+  });
+
+  it('a muted member cannot react', async () => {
+    const r = await room('React Muted');
+    await api().call('POST', `/api/leagues/${r.leagueId}/mutes`, r.creator, {
+      userId: r.friendId,
+      minutes: 10,
+    });
+    await r.f.nextOf('chat.muted');
+    r.f.send('react', { reaction: 'LAUGH' });
+    expect((await r.f.nextOf('error')).payload.code).toBe('MUTED');
+    r.close();
+  });
+});

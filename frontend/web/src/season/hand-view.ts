@@ -109,3 +109,14 @@ export function playerOfMatchLine(p: PlayerOfMatch): string {
 export function ballCue(text: string): 'wicket' | 'four' | 'six' | null {
   return text === 'OUT' ? 'wicket' : text === '4' ? 'four' : text === '6' ? 'six' : null;
 }
+
+/** How a finished match ended. */
+export function outcomeLine(v: Pick<HandView, 'innings'>, name: (id: number) => string): string {
+  const [first, second] = v.innings;
+  if (!first || !second) return 'Match complete';
+  if (second.runs > first.runs)
+    return `${name(second.franchiseId)} won by ${plural(10 - second.wickets, 'wicket')}`;
+  if (first.runs > second.runs)
+    return `${name(first.franchiseId)} won by ${plural(first.runs - second.runs, 'run')}`;
+  return 'Match tied (Super Over)';
+}

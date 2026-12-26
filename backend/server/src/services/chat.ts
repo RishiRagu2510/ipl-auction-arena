@@ -3,7 +3,7 @@
 // names allowed by the filter (catalog) and the room stream.
 
 import { catalogNames } from '@arena/catalog';
-import type { ChatMessage, ErrorCode } from '@arena/contracts';
+import type { ChatMessage, ErrorCode, Reaction } from '@arena/contracts';
 import { displayNames, FORMER_OWNER } from '@arena/identity';
 import {
   activeMute,
@@ -69,6 +69,20 @@ export class ChatService {
     const saved = await saveMessage(db, { leagueId, userId, franchiseId, body: masked });
     const [message] = await withNames(db, [saved]);
     await events.publish(leagueId, 'chat.message', message as ChatMessage);
+    return null;
+  }
+
+  /**
+   * A member's quick reaction: published to the room, never stored. Muted members cannot react;
+   * more than one a second is dropped without a word.
+   */
+  async react(leagueId: string, userId: string, reaction: Reaction): Promise<ErrorCode | null> {
+    const { db, valkey, prefix, events } = this.deps;
+    const franchiseId = await memberFranchise(db, leagueId, userId);
+    if (franchiseId === null) return 'NOT_A_MEMBER';
+    if (await activeMute(db, leagueId, userId)) return 'MUTED';
+    const fresh = await valkey.set(`${prefix}:react:rate:${userId}`, '1', 'PX', 1000, 'NX');
+    if (fresh === 'OK') await events.publish(leagueId, 'reaction', { franchiseId, reaction });
     return null;
   }
 }

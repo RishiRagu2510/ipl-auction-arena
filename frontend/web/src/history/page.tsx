@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises } from '../queries';
+import { AwardsCard } from '../season/awards';
 import { TableCard } from '../season/table';
 import { Loading, Title } from '../shell';
 import { ScorecardView, SeasonMatches, TrophyCabinetCard } from './matches';
@@ -123,6 +124,7 @@ function Season({
         Season {data.seasonNo}: {data.kind === 'MEGA' ? 'mega' : 'mini'} auction ·{' '}
         {PHASE_WORDS[data.phase] ?? data.phase} · purse {formatLakh(data.purse)}
       </p>
+      <AwardsCard seasonId={data.seasonId} />
       <TableCard seasonId={data.seasonId} />
       <SeasonMatches seasonId={data.seasonId} onOpen={onOpen} />
 

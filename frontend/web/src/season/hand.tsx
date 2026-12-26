@@ -11,6 +11,7 @@ import {
   ballCue,
   bowlersNow,
   chaseLine,
+  outcomeLine,
   oversOf,
   pickButtons,
   playerOfMatchLine,
@@ -18,6 +19,8 @@ import {
   scoreLine,
   tossLine,
 } from './hand-view';
+import { matchShare } from './share';
+import { ShareLink } from './share-link';
 
 export function HandMatchCard({
   seasonId,
@@ -512,32 +515,17 @@ export function HandMatchCard({
       ) : null}
       {v.status === 'DONE' && v.innings.length ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-good/10 px-3.5 py-2.5 ring-1 ring-good/30">
-          <p className="font-bold text-good">
-            {v.innings.length === 2
-              ? (() => {
-                  const [i1, i2] = v.innings as [
-                    (typeof v.innings)[number],
-                    (typeof v.innings)[number],
-                  ];
-                  if (i2.runs > i1.runs) {
-                    const w = 10 - i2.wickets;
-                    return `${name(i2.franchiseId)} won by ${w} wicket${w === 1 ? '' : 's'}`;
-                  }
-                  if (i1.runs > i2.runs) {
-                    const r = i1.runs - i2.runs;
-                    return `${name(i1.franchiseId)} won by ${r} run${r === 1 ? '' : 's'}`;
-                  }
-                  return 'Match tied (Super Over)';
-                })()
-              : 'Match complete'}
-          </p>
+          <p className="font-bold text-good">{outcomeLine(v, name)}</p>
           {best ? (
             <p className="text-sm text-ink" data-testid="player-of-match">
               Player of the match: <strong>{best.name}</strong> ({name(best.franchiseId)}),{' '}
               {playerOfMatchLine(best)}
             </p>
           ) : null}
-          <Button onClick={onNext}>Next match</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={onNext}>Next match</Button>
+            <ShareLink text={matchShare(v, name, window.location.origin)} />
+          </div>
         </div>
       ) : closable ? (
         <Button className="self-start" onClick={onNext}>

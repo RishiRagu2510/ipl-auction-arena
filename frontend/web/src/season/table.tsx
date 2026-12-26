@@ -37,7 +37,6 @@ export function TableCard({ seasonId }: { seasonId: string }) {
           2 of each table reach the playoffs.
         </p>
         {v.playoffs.length ? <Bracket v={v} name={name} /> : null}
-        {v.awards.length ? <Awards v={v} name={name} /> : null}
         <Caps v={v} name={name} />
       </div>
     </Card>
@@ -284,55 +283,6 @@ function Race({
       ) : (
         <p className="text-ink-faint">{empty}</p>
       )}
-    </div>
-  );
-}
-
-const AWARD_WORDS: Record<SeasonTable['awards'][number]['award'], string> = {
-  CHAMPION: 'Champion',
-  RUNNER_UP: 'Runner-up',
-  ORANGE_CAP: 'Orange Cap',
-  PURPLE_CAP: 'Purple Cap',
-  MOST_SIXES: 'Most Sixes',
-  MVP: 'MVP',
-};
-const UNIT: Partial<Record<SeasonTable['awards'][number]['award'], string>> = {
-  ORANGE_CAP: 'runs',
-  PURPLE_CAP: 'wickets',
-  MOST_SIXES: 'sixes',
-  MVP: 'points',
-};
-
-/** The season's awards, once it is archived (P4-06); shared awards list every holder. */
-function Awards({ v, name }: { v: SeasonTable; name: (id: number) => string }) {
-  return (
-    <div data-testid="awards">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <h3 className="font-semibold">Awards</h3>
-        <button
-          type="button"
-          onClick={() => {
-            const lines = v.awards.map((a) => {
-              const who = a.name ? `${a.name} (${name(a.franchiseId)})` : name(a.franchiseId);
-              const val = a.value !== null ? ` · ${a.value} ${UNIT[a.award] ?? ''}` : '';
-              return `${AWARD_WORDS[a.award]}: ${who}${val}`;
-            });
-            void navigator.clipboard?.writeText(lines.join('\n'));
-          }}
-          className="rounded-md bg-night-800 px-2 py-0.5 text-[11px] font-medium text-ink-muted ring-1 ring-night-700 hover:text-ink"
-        >
-          Copy
-        </button>
-      </div>
-      <ul className="flex flex-col gap-0.5">
-        {v.awards.map((a) => (
-          <li key={`${a.award}-${a.playerId ?? a.franchiseId}`}>
-            <span className="text-ink-muted">{AWARD_WORDS[a.award]}:</span>{' '}
-            {a.name ? `${a.name} (${name(a.franchiseId)})` : name(a.franchiseId)}
-            {a.value !== null ? ` · ${a.value} ${UNIT[a.award] ?? ''}` : ''}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

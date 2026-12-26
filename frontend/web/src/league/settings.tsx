@@ -144,7 +144,9 @@ export function SettingsCard({
           </li>
           <li>
             Retention window {settings.retentionMinutes} min; if you miss it:{' '}
-            {settings.retentionDefault === 'AUTO_TOP' ? 'keep the best' : 'keep nobody'}
+            {settings.retentionDefault === 'AUTO_TOP'
+              ? 'keep the best who are worth it'
+              : 'keep nobody'}
           </li>
           <li>
             Purse {formatLakh(settings.purseBase)} in season 1, +{formatLakh(settings.purseGrowth)}{' '}
@@ -213,7 +215,7 @@ export function SettingsCard({
               onChange={() => set('retentionDefault', 'AUTO_TOP')}
               className="accent-gold-400"
             />
-            Keep their best players
+            Keep their best players who are worth the price
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input

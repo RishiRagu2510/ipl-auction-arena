@@ -235,6 +235,12 @@ describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadli
     rtmInMini: true,
     purse,
   });
+  const AVG = Math.round(POOL.reduce((t, p) => t + p.basePrice, 0) / POOL.length);
+  /** Uncapped players worth more than ₹4 Cr: a high base price. */
+  const worth = (role: 'BAT' | 'PACE', n: number) =>
+    POOL.filter((p) => p.role === role && !p.isOverseas && !p.isCapped)
+      .slice(0, n)
+      .map((p) => ({ ...p, basePrice: 200, lastPrice: 400 }));
 
   it('keeps legal retentions for any real squad, in both kinds of auction', () => {
     fc.assert(
@@ -250,7 +256,7 @@ describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadli
             ),
             lastPrice: p.basePrice,
           }));
-          const picks = autoTopRetentions(kind, players, rule(seasonPurse(2)), ROLES);
+          const picks = autoTopRetentions(kind, players, rule(seasonPurse(2)), ROLES, AVG);
           expect(
             checkRetentions(
               kind,
@@ -262,53 +268,51 @@ describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadli
               rule(seasonPurse(2)),
             ).errors,
           ).toEqual([]);
-          expect(picks.length).toBe(
-            kind === 'MEGA'
-              ? 0
-              : Math.min(
-                  6,
-                  Math.min(5, players.filter((p) => p.isCapped).length) +
-                    Math.min(2, players.filter((p) => !p.isCapped).length),
-                ),
-          );
+          if (kind === 'MEGA') expect(picks).toEqual([]);
         },
       ),
     );
   });
 
+  it('does not spend ₹18 Cr on a player who is not worth it (before: up to ₹79 Cr of the purse)', () => {
+    const squad = POOL.filter((p) => p.isCapped && !p.isOverseas && p.basePrice === 200)
+      .slice(0, 7)
+      .map((p) => ({ ...p, lastPrice: 200 }));
+    expect(autoTopRetentions('MINI', squad, rule(seasonPurse(2)), ROLES, AVG)).toEqual([]);
+  });
+
   it('ranks by form against the role, not by raw rating across roles', () => {
-    const bat = POOL.find((p) => p.role === 'BAT' && !p.isOverseas) as BotPlayer;
-    const pace = POOL.find((p) => p.role === 'PACE' && !p.isOverseas) as BotPlayer;
-    const squad = [
-      { ...pace, lastPrice: 30 }, // 55 bowl: average for a pace bowler
-      { ...bat, bat: bat.bat + 4, lastPrice: 30 }, // 57 bat: 4 above a batter's start
-    ];
+    const [bat] = worth('BAT', 1);
+    const [pace] = worth('PACE', 1);
+    if (!bat || !pace) throw new Error('no such players');
+    // The pace bowler's 55 is average for his role; the batter's 57 is 4 above his.
+    const squad = [pace, { ...bat, bat: bat.bat + 4 }];
     const picks = autoTopRetentions(
       'MINI',
       squad,
       { ...rule(seasonPurse(2)), miniMaxRetentions: 1 },
       ROLES,
+      AVG,
     );
     expect(picks.map((p) => p.playerId)).toEqual([bat.playerId]);
   });
 
   it('keeps the highest-rated players for their role first', () => {
-    const squad = POOL.filter((p) => p.role === 'BAT' && !p.isOverseas && p.isCapped)
-      .slice(0, 7)
-      .map((p, i) => ({ ...p, bat: p.bat + i, lastPrice: p.basePrice }));
-    const picks = autoTopRetentions('MINI', squad, rule(seasonPurse(2)), ROLES);
-    expect(picks.map((p) => p.bat)).toEqual(
-      [...squad]
-        .map((p) => p.bat)
-        .sort((a, b) => b - a)
-        .slice(0, 5),
-    );
+    const squad = worth('BAT', 4).map((p, i) => ({ ...p, bat: p.bat + i }));
+    const picks = autoTopRetentions('MINI', squad, rule(seasonPurse(2)), ROLES, AVG);
+    expect(picks.map((p) => p.playerId)).toEqual([squad[3]?.playerId, squad[2]?.playerId]);
   });
 
   it('keeps nobody in season 1', () => {
     const squad = POOL.slice(0, 18).map((p) => ({ ...p, lastPrice: p.basePrice }));
     expect(
-      autoTopRetentions('MEGA', squad, { ...rule(seasonPurse(1)), hasPriorSquads: false }, ROLES),
+      autoTopRetentions(
+        'MEGA',
+        squad,
+        { ...rule(seasonPurse(1)), hasPriorSquads: false },
+        ROLES,
+        AVG,
+      ),
     ).toEqual([]);
   });
 });
@@ -339,7 +343,7 @@ describe('botRetentions (owner review: bots keep only good value)', () => {
     ).toEqual([find?.playerId]);
   });
 
-  it('never keeps more than AUTO_TOP would, and always keeps a legal set', () => {
+  it('always keeps a legal set', () => {
     fc.assert(
       fc.property(
         fc.shuffledSubarray([...POOL], { minLength: 18, maxLength: 25 }),
@@ -353,8 +357,6 @@ describe('botRetentions (owner review: bots keep only good value)', () => {
             return { ...p, lastPrice: price };
           });
           const picks = botRetentions(kind, players, rule(seasonPurse(2)), ROLES, ctx);
-          const auto = autoTopRetentions(kind, players, rule(seasonPurse(2)), ROLES);
-          expect(picks.length).toBeLessThanOrEqual(auto.length);
           const check = checkRetentions(
             kind,
             picks.map((x) => ({

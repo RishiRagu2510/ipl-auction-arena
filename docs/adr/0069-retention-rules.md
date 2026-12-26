@@ -18,5 +18,4 @@ The code had this since 22 December; the README, tests and parts of the code did
 **Rules lab** (20 leagues, 5 seasons, seed 42): no violations; bots keep about 1.9 players each and get
 about 4 RTM cards; 98% of the purse spent.
 
-**Open.** `AUTO_TOP`, for an owner who misses the window, keeps as many as allowed, up to ₹79 Cr of a
-₹125 Cr purse. At fixed prices that can be worse than keeping nobody.
+**Settled later.** What an owner who misses the window keeps: ADR 0071.

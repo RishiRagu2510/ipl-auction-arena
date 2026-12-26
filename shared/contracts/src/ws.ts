@@ -54,6 +54,10 @@ const RtmState = z.strictObject({
   price: Lakh,
 });
 
+/** Quick reactions in the room (docs/adr/0071): names on the wire, emoji on screen. */
+export const Reaction = z.enum(['CLAP', 'FIRE', 'LAUGH', 'WOW']);
+export type Reaction = z.infer<typeof Reaction>;
+
 export const ServerEvent = z.discriminatedUnion('type', [
   event(
     'room.state',
@@ -274,6 +278,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
   // The creator muted or unmuted a member (until: null = until unmuted). Clients show it to that member.
   event('chat.muted', z.strictObject({ userId: Uuid, until: EpochMs.nullable() })),
   event('chat.unmuted', z.strictObject({ userId: Uuid })),
+  // An owner's quick reaction: shown for a moment, never stored.
+  event('reaction', z.strictObject({ franchiseId: FranchiseId, reaction: Reaction })),
   // The seat moved to a newer tab or device; this connection closes next (README "One live room").
   event('seat.moved', z.strictObject({})),
   // liveLeague: with ALREADY_LIVE_ELSEWHERE, the room the account is live in (its own league only).
@@ -299,6 +305,7 @@ export const ClientCommand = z.discriminatedUnion('type', [
   command('rtm.raise', z.strictObject({ lotId: LotId, amount: Lakh.nullable() })),
   // Retention picks are sent over HTTP: PUT /api/seasons/:id/retention (P2-02).
   command('chat.send', z.strictObject({ body: z.string().min(1).max(300) })),
+  command('react', z.strictObject({ reaction: Reaction })),
   command('ping', z.strictObject({ clientTime: EpochMs })),
   // Enter a league's room with a seat token from POST /leagues/:id/seat. lastSeq: the last room
   // event this client saw, to RESUME after a drop; without it the server sends room.state.

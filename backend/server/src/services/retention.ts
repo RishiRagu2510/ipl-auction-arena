@@ -204,7 +204,7 @@ export async function closeRetention(d: RetentionDeps, seasonId: string): Promis
       const chosen = owned
         ? s.ruleset.retentionDefault === 'NONE'
           ? []
-          : autoTopRetentions(s.kind, squad, rules, roles)
+          : autoTopRetentions(s.kind, squad, rules, roles, poolAverageBase)
         : botRetentions(s.kind, squad, rules, roles, {
             appetitePct: botAppetitePct(seed, f),
             poolAverageBase,

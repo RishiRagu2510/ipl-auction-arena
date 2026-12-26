@@ -104,8 +104,11 @@ export function ChatPanel({
         void qc.invalidateQueries({ queryKey: ['mutes', leagueId] });
       if (e.type === 'error' && CHAT_REFUSALS[e.payload.code]) {
         setNote(CHAT_REFUSALS[e.payload.code] ?? null);
-        setDraft((d) => d || lastSent.current); // give the words back
+        const words = lastSent.current;
+        lastSent.current = '';
+        setDraft((d) => d || words); // give the words back
       }
+      if (e.type === 'chat.message' && e.payload.userId === myUserId) lastSent.current = '';
       setChat((s) => applyChat(s, e, myUserId));
     });
   }, [feed, leagueId, myUserId, qc]);

@@ -45,6 +45,10 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   }
   await expect(next).toHaveCount(1);
   await expect(page.getByText('The match is over.')).toBeVisible();
+  await expect(page.getByTestId('share')).toHaveAttribute(
+    'href',
+    /^https:\/\/wa\.me\/\?text=.*won%20by|tied/,
+  );
   await page.screenshot({ path: info.outputPath('over.png'), fullPage: true });
   await next.click();
   await expect(next).toHaveCount(0);
