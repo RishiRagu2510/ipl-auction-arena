@@ -112,6 +112,7 @@ export function LotPanel({
   onSkipPlayer,
   onSkipSet,
   onSkipToTournament,
+  onContinue,
   sound,
   onSound,
   commentary,
@@ -133,6 +134,8 @@ export function LotPanel({
   onSkipPlayer?: () => void;
   onSkipSet?: () => void;
   onSkipToTournament?: () => void;
+  /** After the auction: asks the server to finish; true once the season has moved on. */
+  onContinue: () => Promise<boolean>;
   sound: boolean;
   onSound: (on: boolean) => void;
   /** The commentator (owner decisions, 20 December 2026). */
@@ -236,10 +239,7 @@ export function LotPanel({
               )}
               {canSkipSet ? (
                 <>
-                  <Button
-                    variant="ghost"
-                    onClick={() => onSkipPlayer?.()}
-                  >
+                  <Button variant="ghost" onClick={() => onSkipPlayer?.()}>
                     Skip player
                   </Button>
                   <Button
@@ -425,8 +425,8 @@ export function LotPanel({
                 aria-keyshortcuts="B"
                 data-testid="bid-button"
               >
-              <Gavel size={20} aria-hidden="true" />
-              {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}
+                <Gavel size={20} aria-hidden="true" />
+                {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}
               </Button>
             </div>
             {option.reason === null && option.amount !== null ? (
@@ -477,68 +477,75 @@ export function LotPanel({
                 </div>
               </div>
             ) : null}
-            {me ? (
-              (() => {
-                const maxSafe = Math.max(0, me.purse - 30 * Math.max(0, 18 - (me.squadSize + 1)));
-                const suggestedMax = Math.min(
-                  maxSafe,
-                  Math.max(
-                    lot.player.basePrice,
-                    Math.round(((maxSafe / Math.max(1, 18 - me.squadSize)) * 1.5) / 25) * 25,
-                  ),
-                );
-                const cur = lot.current?.amount ?? lot.player.basePrice;
-                const blocked =
-                  me.squadSize >= 25 || (lot.player.isOverseas && me.overseas >= 8);
-                const verdict = blocked
-                  ? { label: 'Skip', cls: 'bg-rose-500/15 text-rose-300 ring-rose-500/40' }
-                  : cur <= suggestedMax
-                    ? { label: 'Good value', cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40' }
-                    : { label: 'Overpaying', cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/40' };
-                const buzz =
-                  lot.current === null
-                    ? null
-                    : lot.current.amount >= 1000
-                      ? '🔥 Bidding war! Crossed ₹10 Cr.'
-                      : lot.current.amount >= lot.player.basePrice * 3
-                        ? '⚡ Hot property — 3x+ base price!'
-                        : lot.current.amount === lot.player.basePrice
-                          ? '💎 Opening bid at base price.'
-                          : null;
-                return (
-                  <div className="mt-2 rounded-xl bg-night-800/40 px-3 py-2 text-xs text-ink-muted ring-1 ring-night-700/60">
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="font-semibold text-gold-300">AI Squad Coach</span>
-                      <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${verdict.cls}`}>
-                        {verdict.label}
-                      </span>
-                    </div>
-                    <p>
-                      {me.squadSize >= 25
-                        ? 'Squad is full (25/25).'
-                        : lot.player.isOverseas && me.overseas >= 8
-                          ? 'Overseas limit reached (8/8) — skip overseas players.'
-                          : me.squadSize < 18
-                            ? `Need ${18 - me.squadSize} more player${18 - me.squadSize === 1 ? '' : 's'} for min 18 · ${lot.player.name} adds ${lot.player.isOverseas ? 'an overseas' : 'a domestic'} ${ROLE_WORDS[lot.player.role] ?? lot.player.role} · Suggested max: ${formatLakh(suggestedMax)}.`
-                            : `Min 18 reached (${me.squadSize}/25) · ${7 - Math.max(0, me.squadSize - 18)} optional slots left · Suggested max: ${formatLakh(suggestedMax)}.`}
-                    </p>
-                    {buzz ? <p className="mt-1 font-medium text-ink">{buzz}</p> : null}
-                    {players ? (
-                      <p className="mt-1 text-[11px] text-ink-faint">
-                        {(['BAT', 'WK', 'AR', 'PACE', 'SPIN'] as const)
-                          .map((r) => {
-                            const n = players.filter(
-                              (p) => p.franchiseId === myFranchise && p.player.role === r,
-                            ).length;
-                            return `${r} ${n}`;
-                          })
-                          .join(' · ')}
+            {me
+              ? (() => {
+                  const maxSafe = Math.max(0, me.purse - 30 * Math.max(0, 18 - (me.squadSize + 1)));
+                  const suggestedMax = Math.min(
+                    maxSafe,
+                    Math.max(
+                      lot.player.basePrice,
+                      Math.round(((maxSafe / Math.max(1, 18 - me.squadSize)) * 1.5) / 25) * 25,
+                    ),
+                  );
+                  const cur = lot.current?.amount ?? lot.player.basePrice;
+                  const blocked = me.squadSize >= 25 || (lot.player.isOverseas && me.overseas >= 8);
+                  const verdict = blocked
+                    ? { label: 'Skip', cls: 'bg-rose-500/15 text-rose-300 ring-rose-500/40' }
+                    : cur <= suggestedMax
+                      ? {
+                          label: 'Good value',
+                          cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40',
+                        }
+                      : {
+                          label: 'Overpaying',
+                          cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/40',
+                        };
+                  const buzz =
+                    lot.current === null
+                      ? null
+                      : lot.current.amount >= 1000
+                        ? '🔥 Bidding war! Crossed ₹10 Cr.'
+                        : lot.current.amount >= lot.player.basePrice * 3
+                          ? '⚡ Hot property — 3x+ base price!'
+                          : lot.current.amount === lot.player.basePrice
+                            ? '💎 Opening bid at base price.'
+                            : null;
+                  return (
+                    <div className="mt-2 rounded-xl bg-night-800/40 px-3 py-2 text-xs text-ink-muted ring-1 ring-night-700/60">
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <span className="font-semibold text-gold-300">AI Squad Coach</span>
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${verdict.cls}`}
+                        >
+                          {verdict.label}
+                        </span>
+                      </div>
+                      <p>
+                        {me.squadSize >= 25
+                          ? 'Squad is full (25/25).'
+                          : lot.player.isOverseas && me.overseas >= 8
+                            ? 'Overseas limit reached (8/8) — skip overseas players.'
+                            : me.squadSize < 18
+                              ? `Need ${18 - me.squadSize} more player${18 - me.squadSize === 1 ? '' : 's'} for min 18 · ${lot.player.name} adds ${lot.player.isOverseas ? 'an overseas' : 'a domestic'} ${ROLE_WORDS[lot.player.role] ?? lot.player.role} · Suggested max: ${formatLakh(suggestedMax)}.`
+                              : `Min 18 reached (${me.squadSize}/25) · ${7 - Math.max(0, me.squadSize - 18)} optional slots left · Suggested max: ${formatLakh(suggestedMax)}.`}
                       </p>
-                    ) : null}
-                  </div>
-                );
-              })()
-            ) : null}
+                      {buzz ? <p className="mt-1 font-medium text-ink">{buzz}</p> : null}
+                      {players ? (
+                        <p className="mt-1 text-[11px] text-ink-faint">
+                          {(['BAT', 'WK', 'AR', 'PACE', 'SPIN'] as const)
+                            .map((r) => {
+                              const n = players.filter(
+                                (p) => p.franchiseId === myFranchise && p.player.role === r,
+                              ).length;
+                              return `${r} ${n}`;
+                            })
+                            .join(' · ')}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })()
+              : null}
           </div>
           <ArenaPanel
             key={lot.lotId}
@@ -579,9 +586,7 @@ export function LotPanel({
               </p>
             </div>
           ) : null}
-          <p className="text-sm text-ink-muted" role="status">
-            Filling the squads. The trade window opens here by itself in a few seconds.
-          </p>
+          <ContinueButton onContinue={onContinue} />
         </div>
       ) : (
         <div className="flex flex-col gap-4 py-2">
@@ -760,5 +765,41 @@ function RtmBox({
         </div>
       ) : null}
     </fieldset>
+  );
+}
+
+/**
+ * The auction is over and the squads are being filled. The room moves on by itself; the button asks
+ * the server to finish now and keeps asking until the trade window is open.
+ */
+function ContinueButton({ onContinue }: { onContinue: () => Promise<boolean> }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'slow'>('idle');
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  const go = async () => {
+    setState('busy');
+    for (let i = 0; i < 15 && shown.current; i++) {
+      // Open already, but this page missed it: load the room afresh.
+      if (await onContinue().catch(() => false)) return window.location.reload();
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    if (shown.current) setState('slow');
+  };
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button busy={state === 'busy'} onClick={() => void go()}>
+        Continue to trade window
+      </Button>
+      <p className="text-sm text-ink-muted" role="status">
+        {state === 'slow'
+          ? 'This is taking longer than usual. Your auction is saved: press Continue to try again.'
+          : 'Filling the squads. The trade window opens in a few seconds.'}
+      </p>
+    </div>
   );
 }

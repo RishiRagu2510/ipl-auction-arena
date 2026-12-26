@@ -3,7 +3,7 @@
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card, FranchiseBadge, TextField } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Crown } from 'lucide-react';
+import { ChevronRight, Crown, Gavel, Info, LogIn, Trophy } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, PHASE_WORDS } from '../client';
@@ -118,7 +118,10 @@ export function LeaguesPage() {
         <div className={`flex flex-col gap-6 ${mobileTab === 'JOIN' ? 'flex' : 'hidden md:flex'}`}>
           <JoinLeague />
           <div className="hidden rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700 md:block">
-            <h3 className="mb-2 text-sm font-bold text-ink">How auction rooms work</h3>
+            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-ink">
+              <Info size={15} className="text-gold-300" aria-hidden="true" />
+              How auction rooms work
+            </h3>
             <ul className="flex flex-col gap-1.5 text-xs text-ink-muted">
               <li>• Every franchise starts with a ₹120 Cr virtual purse.</li>
               <li>• Friends can claim any bot-managed team before or during the auction.</li>
@@ -158,7 +161,15 @@ function CreateLeague() {
   };
   return (
     <Card>
-      <h2 className="mb-4 text-xl font-bold">Create a league</h2>
+      <div className="mb-4 flex items-center gap-3">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-gold-400/15 text-gold-300 ring-1 ring-gold-400/30">
+          <Trophy size={18} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="text-xl font-bold">Create a league</h2>
+          <p className="text-xs text-ink-faint">Host a private 10-franchise auction room</p>
+        </div>
+      </div>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <TextField
           label="League name"
@@ -227,7 +238,15 @@ function JoinLeague() {
   };
   return (
     <Card>
-      <h2 className="mb-4 text-xl font-bold">Join a league</h2>
+      <div className="mb-4 flex items-center gap-3">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-night-800 text-ink-muted ring-1 ring-night-700">
+          <LogIn size={18} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="text-xl font-bold">Join a league</h2>
+          <p className="text-xs text-ink-faint">Enter with a friend&apos;s room code</p>
+        </div>
+      </div>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <TextField
           label="Room code"

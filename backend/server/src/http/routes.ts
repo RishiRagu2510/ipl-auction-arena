@@ -8,6 +8,7 @@ import {
   AcceptTermsRequest,
   AnalyticsConsentRequest,
   AnalyticsConsentResponse,
+  AuctionFinishResponse,
   AuctionPlayersResponse,
   CallRequest,
   ChangePasswordRequest,
@@ -121,6 +122,7 @@ import { track } from '../services/analytics';
 import { auctionPlayers } from '../services/auction-players';
 import { careerOf, leaguePlayers } from '../services/careers';
 import { assertNameAllowed, withNames } from '../services/chat';
+import { requestFinish } from '../services/finish';
 import { historySeasons, seasonHistory } from '../services/history';
 import {
   finishSeason,
@@ -967,6 +969,23 @@ export function apiRoutes(
   // Matchdays of the league stage (P4-03; docs/adr/0043).
   const matches = { db, events: roomEvents, boss, timing: matchTiming, store: archiveStore };
   app.post(
+    '/leagues/:id/auction/finish',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary:
+          'Members: the auction is over; finish the squads now and say whether the season has moved on',
+        params: LeagueParams,
+        response: { 200: AuctionFinishResponse, ...errors },
+      },
+    },
+    async (req) => {
+      if ((await memberFranchise(db, req.params.id, await player(auth, db, req))) === null)
+        throw new HttpError('NOT_A_MEMBER');
+      return { ready: await requestFinish(db, boss, req.params.id) };
+    },
+  );
+  app.post(
     '/leagues/:id/seasons/finish',
     {
       schema: {
@@ -1180,7 +1199,8 @@ export function apiRoutes(
         response: { 200: HandView, ...errors },
       },
     },
-    async (req) => handView(matches, req.params.id, req.params.matchNo, await player(auth, db, req)),
+    async (req) =>
+      handView(matches, req.params.id, req.params.matchNo, await player(auth, db, req)),
   );
   app.post(
     '/seasons/:id/hand/:matchNo/toss',

@@ -7,9 +7,10 @@
 //      ADR 0065) or LEAGUE_STAGE. A squad still short plays as it is if it can field an XI
 //      (owner decision, 20 Dec 2026; there is no reserve list), and the room is told which ones.
 //      Only if a squad cannot field an XI is the season held in AUCTION, and retried hourly.
-import { type AuctionEngine, auctionOutcome } from '@arena/auction';
+import { type AuctionEngine, auctionOutcome, finishedRoom } from '@arena/auction';
 import { playersById, ratingsVersion, reservePlayers, roleRatings } from '@arena/catalog';
 import {
+  auctionSettings,
   completeAuctionSeason,
   currentRatings,
   holdSeason,
@@ -19,7 +20,9 @@ import {
   writeContracts,
 } from '@arena/league';
 import { AUCTION_DEFAULTS, canFieldXi, type FillPlayer, fillSquads } from '@arena/rules';
+import type { PgBoss } from 'pg-boss';
 import type { Db } from '../db/client';
+import { HttpError } from '../http/errors';
 import type { RoomEvents } from '../ws/room-events';
 import { track } from './analytics';
 import { roomState } from './room-state';
@@ -29,6 +32,20 @@ export interface FinishDeps {
   db: Db;
   engine: AuctionEngine;
   roomEvents: RoomEvents;
+}
+
+/**
+ * "Continue to trade window" (any member): asks a worker to finish the auction now, in case the
+ * first job is late or gave up. True once the season has left its auction. Safe to repeat.
+ */
+export async function requestFinish(db: Db, boss: PgBoss, leagueId: string): Promise<boolean> {
+  const s = await auctionSettings(db, leagueId);
+  if (!s) throw new HttpError('NOT_FOUND');
+  if (s.status !== 'AUCTION') return true;
+  const roomId = await finishedRoom(db, s.seasonId);
+  if (roomId)
+    await boss.send('auction.finish', { roomId }, { singletonKey: roomId, singletonSeconds: 5 });
+  return false;
 }
 
 export type FinishResult = 'finished' | 'held' | 'not-in-auction';

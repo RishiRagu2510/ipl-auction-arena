@@ -15,8 +15,10 @@ in AUCTION.
 - `auction.retry-held` also finishes auctions that are over but whose job gave up. It runs hourly and
   when a worker starts, so a restart or deploy recovers stuck leagues.
 - `room.state` carries `finished: true` while the squads are being saved, so a reload no longer says
-  a player is coming up. The Continue button, which only reloaded the page, is replaced by a line of
-  text: the trade window appears by itself.
+  a player is coming up. The trade window appears by itself.
+- Owner request, later the same day: a *Continue to trade window* button on that screen. It asks the
+  server to finish now (`POST /leagues/:id/auction/finish`, any member) and keeps asking for up to 30
+  seconds, so it also restarts a finish that gave up.
 
 **Not changed.** README section 2 still says trades are between human owners only and need two of
 them. The owner should confirm the new rule before it is rewritten.

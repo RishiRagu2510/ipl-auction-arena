@@ -11,7 +11,7 @@ import { serverSettings } from '../src/config/env';
 import { type Db, openDb } from '../src/db/client';
 import { appHandlers } from '../src/jobs/handlers';
 import { skipAuction, startAuction } from '../src/services/auction';
-import { finishAuction } from '../src/services/finish';
+import { finishAuction, requestFinish } from '../src/services/finish';
 import { roomState } from '../src/services/room-state';
 import { RoomEvents } from '../src/ws/room-events';
 import { type TestDatabase, testDatabase } from './support/postgres';
@@ -287,6 +287,13 @@ describe('edge cases (auctions stepped by hand)', () => {
     for (let f = 1; f <= 10; f++) expect(cs.filter((c) => c.franchise_id === f)).toHaveLength(18);
     expect(cs.filter((c) => c.franchise_id === 1).every((c) => c.source === 'FILL')).toBe(true);
     expect((await roomState(db, leagueId, server.engine))?.phase).toBe('TRADES');
+  }, 60_000);
+
+  it('Continue to trade window: a finish that gave up is asked for again; then it says ready', async () => {
+    const { leagueId } = await emptyAuction();
+    expect(await requestFinish(db, server.boss, leagueId)).toBe(false);
+    await until(() => requestFinish(db, server.boss, leagueId), 20_000);
+    expect((await season(leagueId)).status).toBe('TRADES');
   }, 60_000);
 
   it('an auction left unfinished (its job ran out of retries): the room says it is over, and the retry finishes it', async () => {

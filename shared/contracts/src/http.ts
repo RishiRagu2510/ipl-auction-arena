@@ -284,6 +284,8 @@ export const AuctionPlayersResponse = z.strictObject({
 });
 
 /** Every franchise's squad this season (P1-12): players under contract, plus this auction's sales so far. */
+/** Continue after the auction: true once the season has left its auction. */
+export const AuctionFinishResponse = z.strictObject({ ready: z.boolean() });
 export const SquadsResponse = z.strictObject({
   seasonNo: SeasonNo,
   franchises: z

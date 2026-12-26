@@ -219,8 +219,23 @@ export function TradesCard({
           {done.length ? (
             <ul className="flex flex-col gap-2 text-sm" data-testid="trades-done">
               {done.map((t) => (
-                <li key={t.tradeId}>
-                  {team(t.from)} sent {names(t.give)} to {team(t.to)} for {names(t.take)}.
+                <li
+                  key={t.tradeId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-night-800/60 px-3 py-2.5 ring-1 ring-night-700/80"
+                >
+                  <div>
+                    <span className="font-semibold text-ink">{team(t.from)}</span>{' '}
+                    <span className="text-ink-muted">sent</span>{' '}
+                    <span className="font-medium text-gold-300">{names(t.give)}</span>
+                  </div>
+                  <span className="rounded-md bg-night-900 px-2 py-0.5 text-xs text-ink-faint ring-1 ring-night-700">
+                    ⇄
+                  </span>
+                  <div>
+                    <span className="font-semibold text-ink">{team(t.to)}</span>{' '}
+                    <span className="text-ink-muted">sent</span>{' '}
+                    <span className="font-medium text-gold-300">{names(t.take)}</span>
+                  </div>
                 </li>
               ))}
             </ul>

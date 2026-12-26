@@ -423,6 +423,7 @@ export function RoomPage() {
                 onSkipPlayer={() => conn.current?.send('auction.skip_player', {})}
                 onSkipSet={() => conn.current?.send('auction.skip_set', {})}
                 onSkipToTournament={() => conn.current?.send('auction.skip_to_tournament', {})}
+                onContinue={async () => (await api.finishAuction(leagueId)).ready}
                 sound={sound}
                 onRtmDecide={(use) => {
                   const lot = view.lot;
