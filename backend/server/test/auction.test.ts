@@ -187,12 +187,15 @@ describe('bids', () => {
 
     expect(base).toBeGreaterThanOrEqual(30);
     expect(await code(bid(2, base - 5, seq0))).toBe('BELOW_BASE_PRICE');
-    expect(await code(bid(2, base + 5, seq0))).toBe('NOT_NEXT_INCREMENT');
     expect(await code(bid(2, base, seq0, randomUUID(), randomUUID()))).toBe('LOT_CLOSED');
     const first = randomUUID();
     const accepted = await bid(2, base, seq0, first);
     expect(accepted.kind).toBe('accepted');
     expect(await bid(2, base, seq0, first)).toEqual(accepted); // the same command again: same answer, no second bid
+    // Any amount from the next step up is a bid (custom amounts); less than the step is not.
+    expect(await code(bid(3, nextBid(base) - 1, Number((await st(leagueId)).priceSeq)))).toBe(
+      'NOT_NEXT_INCREMENT',
+    );
     expect(await code(bid(2, nextBid(base), Number((await st(leagueId)).priceSeq)))).toBe(
       'ALREADY_HIGHEST_BIDDER',
     );

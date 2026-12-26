@@ -1229,7 +1229,7 @@ export function apiRoutes(
     {
       schema: {
         tags: ['matches'],
-        summary: 'Hand cricket: pick 1 to 6 for this ball',
+        summary: 'Hand cricket: pick 1, 2, 3, 4 or 6 for this ball',
         params: LiveParams,
         body: HandPickRequest,
         response: { 204: Empty, ...errors },

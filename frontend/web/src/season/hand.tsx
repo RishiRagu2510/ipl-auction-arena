@@ -1,11 +1,23 @@
 // A hand cricket match in the room: toss, 1-6 picks, bowler selection, and ball reveal.
-import type { HandView } from '@arena/contracts';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { setSoundOn, soundOn, sounds } from '../auction/sound';
 import { api } from '../client';
-import { bowlersNow, oversOf, pickButtons, prompt, scoreLine, tossLine } from './hand-view';
+import {
+  awayLine,
+  ballCue,
+  bowlersNow,
+  chaseLine,
+  oversOf,
+  pickButtons,
+  playerOfMatchLine,
+  prompt,
+  scoreLine,
+  tossLine,
+} from './hand-view';
 
 export function HandMatchCard({
   seasonId,
@@ -26,7 +38,16 @@ export function HandMatchCard({
 }) {
   const qc = useQueryClient();
   const key = ['hand', seasonId, matchNo];
-  const q = useQuery({ queryKey: key, queryFn: () => api.hand(seasonId, matchNo) });
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.hand(seasonId, matchNo),
+    // Two owners: when the time is up, ask again, and the server plays the ball without the late one.
+    refetchInterval: (s) => {
+      const h = s.state.data;
+      if (!h?.deadline || h.paused || h.status === 'DONE') return false;
+      return Math.max(1500, h.deadline - Date.now() + 300);
+    },
+  });
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<'LIVE' | 'SCORECARD'>('LIVE');
@@ -35,12 +56,20 @@ export function HandMatchCard({
     Array<{ ball: number; innings: number; over: number; text: string; title: string }>
   >([]);
   const [now, setNow] = useState(Date.now());
-  const id = useId();
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, []);
   const v = q.data;
+  // A sound for each new wicket, four and six; none for the ball already there on opening.
+  const [sound, setSound] = useState(soundOn);
+  const heard = useRef<number | null>(null);
+  useEffect(() => {
+    if (!v) return;
+    const cue = v.lastBall ? ballCue(v.lastBall.text) : null;
+    if (sound && cue && heard.current !== null && v.ball > heard.current) sounds[cue]();
+    heard.current = v.ball;
+  }, [v, sound]);
   const curInnings = v?.next?.innings;
   useEffect(() => {
     if (curInnings !== undefined) {
@@ -50,6 +79,8 @@ export function HandMatchCard({
   useEffect(() => {
     if (!v?.lastBall || v.ball === 0) return;
     const lb = v.lastBall;
+    // An innings about to start: that ball ended the one before.
+    if (v.next?.over === 0 && v.next.legalInOver === 0 && lb.text !== 'No-ball') return;
     const inn = v.next?.innings ?? v.innings.length;
     const ov = v.next?.over ?? 0;
     setTimeline((prev) => {
@@ -66,7 +97,14 @@ export function HandMatchCard({
         },
       ].slice(-12);
     });
-  }, [v?.ball, v?.lastBall, v?.next?.innings, v?.next?.over, v?.innings.length]);
+  }, [
+    v?.ball,
+    v?.lastBall,
+    v?.next?.innings,
+    v?.next?.over,
+    v?.next?.legalInOver,
+    v?.innings.length,
+  ]);
   if (!v) return <p className="text-sm text-ink-muted">Loading hand cricket…</p>;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : 0;
   const run = async (fn: () => Promise<unknown>) => {
@@ -84,6 +122,9 @@ export function HandMatchCard({
   const n = v.next;
   const buttons = pickButtons(v);
   const tLine = tossLine(v, name);
+  const chase = chaseLine(v, name);
+  const away = v.status === 'PLAYING' ? awayLine(v, name) : null;
+  const best = v.playerOfMatch;
   const overKey = n && n.legalInOver === 0 && n.over > 0 ? `${n.innings}-${n.over}` : null;
   const showOverPopup = overKey !== null && seenOver !== overKey;
 
@@ -116,6 +157,22 @@ export function HandMatchCard({
               {left}s
             </span>
           ) : null}
+          <Button
+            variant="ghost"
+            aria-pressed={sound}
+            aria-label={sound ? 'Sound on' : 'Sound off'}
+            onClick={() => {
+              setSoundOn(!sound);
+              setSound(!sound);
+              if (!sound) sounds.four(); // hear that it works
+            }}
+          >
+            {sound ? (
+              <Volume2 size={18} aria-hidden="true" />
+            ) : (
+              <VolumeX size={18} aria-hidden="true" />
+            )}
+          </Button>
         </div>
       </div>
 
@@ -127,6 +184,15 @@ export function HandMatchCard({
             <span key={inn.franchiseId}>{scoreLine(inn, name)}</span>
           ))}
         </div>
+      ) : null}
+
+      {chase ? (
+        <p
+          className="rounded-lg bg-gold-400/10 px-3 py-2 font-bold text-gold-300 ring-1 ring-gold-400/30"
+          data-testid="chase-line"
+        >
+          {chase}
+        </p>
       ) : null}
 
       {(tab === 'SCORECARD' || !n) && v.innings.length ? (
@@ -355,6 +421,11 @@ export function HandMatchCard({
         </div>
       ) : null}
 
+      {away ? (
+        <p className="text-ink-muted" data-testid="away-line">
+          {away}
+        </p>
+      ) : null}
       {tab === 'LIVE' ? <p className="font-medium text-gold-300">{prompt(v, name)}</p> : null}
       {problem ? <Alert tone="error">{problem}</Alert> : null}
 
@@ -460,6 +531,12 @@ export function HandMatchCard({
                 })()
               : 'Match complete'}
           </p>
+          {best ? (
+            <p className="text-sm text-ink" data-testid="player-of-match">
+              Player of the match: <strong>{best.name}</strong> ({name(best.franchiseId)}),{' '}
+              {playerOfMatchLine(best)}
+            </p>
+          ) : null}
           <Button onClick={onNext}>Next match</Button>
         </div>
       ) : closable ? (

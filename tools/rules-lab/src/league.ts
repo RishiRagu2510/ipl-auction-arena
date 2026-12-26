@@ -11,8 +11,6 @@ import {
   checkSquad,
   compareRows,
   drawTables,
-  MEGA_CAPPED_PRICES,
-  MEGA_UNCAPPED_PRICE,
   matchStats,
   netRunRate,
   nextPlayoffs,
@@ -22,6 +20,7 @@ import {
   type RatingRules,
   type RetainCandidate,
   type RetentionRules,
+  retentionPrices,
   rtmCards,
   type SeasonKind,
   type StandingRow,
@@ -80,7 +79,7 @@ export interface RatingsOption {
 }
 
 const RULES = (seasonNo: number): RetentionRules => ({
-  miniMaxRetentions: 5,
+  miniMaxRetentions: 6,
   hasPriorSquads: seasonNo > 1,
   rtmInMini: true,
   purse: seasonPurse(seasonNo),
@@ -171,15 +170,13 @@ export function runLeague(
         rules,
       );
       if (check.errors.length) violations.push(`retention ${f.id}: ${check.errors.join(',')}`);
-      let cappedSeen = 0;
-      const kept: Contract[] = picks.map((p) => {
+      const prices = retentionPrices(
+        kind,
+        picks.map((p) => ({ playerId: p.playerId, capped: p.isCapped, lastPrice: p.lastPrice })),
+      );
+      const kept: Contract[] = picks.map((p, i) => {
         const contract = f.squad.find((c) => c.player.playerId === p.playerId) as Contract;
-        const price =
-          kind === 'MINI'
-            ? contract.price
-            : p.isCapped
-              ? (MEGA_CAPPED_PRICES[cappedSeen++] as number)
-              : MEGA_UNCAPPED_PRICE;
+        const price = prices[i] as number;
         return { player: contract.player, price, source: 'RETAINED' };
       });
       for (const c of f.squad)

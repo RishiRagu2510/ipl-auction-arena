@@ -55,6 +55,8 @@ import {
   coinToss,
   ENGINE_VERSION,
   type HandInput,
+  handAway,
+  handBack,
   handPick,
   type MatchResult,
   type MatchSnapshot,
@@ -70,6 +72,7 @@ import {
 import {
   addPlayoffFixture,
   allFixtures,
+  createHand,
   dueLive,
   dueStages,
   type FixtureStage,
@@ -109,6 +112,7 @@ import type { ObjectStore } from '../storage/object-store';
 import type { RoomEvents } from '../ws/room-events';
 import { archiveDueSeasons, archiveSeasonFile } from './archive';
 import { Memo, tournamentFor } from './memo';
+import { bestPlayer } from './player-of-match';
 import { leagueRatingOf } from './ratings';
 import { hashSeed, leagueTables } from './table';
 import { ensureSeasonFixtures } from './tournament';
@@ -122,6 +126,9 @@ export const CALL_MS = 20_000;
 export const instantAfter = (callMs: number) => 42 * callMs + 60_000;
 /** Hand cricket: the time for each pick. */
 const HAND_BALL_MS = 7_000;
+/** More time for the first ball of an over: the end-of-over notice and choosing the bowler. */
+const HAND_OVER_MS = 15_000;
+const HAND_TOSS_MS = 10_000;
 /** A hand cricket match nobody has touched for this long is left to the simulator. */
 export const HAND_IDLE_MS = 5 * 60_000;
 
@@ -796,29 +803,84 @@ function handInput(
   };
 }
 
-/** Plays the next ball: owners' picks (none: missed), the server's for a bot. */
+/** Plays the next ball: owners' picks (none: missed), the server's for a bot or an owner away. */
 function handBall(input: HandInput, h: HandMatch): HandMatch {
   const next = playHand(input).next;
   if (!next) return { ...h, status: 'DONE', pending: {}, deadline: null };
   const step = h.balls.length * 2;
-  const bat = h.humans.includes(next.batting)
-    ? (h.pending[String(next.batting)] ?? null)
-    : handPick(input.seed, step, next.batAllowed);
+  const here = (id: number) => h.humans.includes(id) && !handAway(input.balls, id);
+  const bat =
+    h.pending[String(next.batting)] ??
+    (here(next.batting) ? null : handPick(input.seed, step, next.batAllowed));
   // Never three no-balls in a row: the server picks the third.
   const bowl =
-    (h.humans.includes(next.fielding) ? h.pending[String(next.fielding)] : undefined) ??
-    (h.humans.includes(next.fielding) && next.bowlNoBallStreak < 2
+    h.pending[String(next.fielding)] ??
+    (here(next.fielding) && next.bowlNoBallStreak < 2
       ? null
       : handPick(input.seed, step + 1, next.bowlAllowed));
-  const balls = [...h.balls, { bat, bowl }];
-  const done = playHand({ ...input, balls: balls as HandBalls }).done;
+  const missed = h.humans.filter((id) => h.pending[String(id)] === undefined);
+  const balls = [...h.balls, { bat, bowl, ...(missed.length ? { missed } : {}) }];
+  const after = playHand({ ...input, balls: balls as HandBalls });
+  const { done } = after;
   return {
     ...h,
     status: done ? 'DONE' : 'PLAYING',
     balls,
     pending: {},
-    deadline: done ? null : Date.now() + HAND_BALL_MS,
+    deadline: done
+      ? null
+      : Date.now() + (after.next?.legalInOver === 0 ? HAND_OVER_MS : HAND_BALL_MS),
   };
+}
+
+/** The coin lands: the winner chooses, or the server does for a side no owner is playing. */
+function handToss(h: HandMatch, f: MatchFixture, seed: number, call: 'HEADS' | 'TAILS'): HandMatch {
+  const coin = coinToss(seed);
+  const tossWinner = call === coin ? h.caller : f.home === h.caller ? f.away : f.home;
+  const tossed = { ...h, call, coin, tossWinner };
+  return h.humans.includes(tossWinner)
+    ? { ...tossed, status: 'TOSS_CHOICE', deadline: Date.now() + HAND_TOSS_MS }
+    : handChoice(tossed, tossChoice(seed));
+}
+const handChoice = (h: HandMatch, choseTo: 'BAT' | 'BOWL'): HandMatch => ({
+  ...h,
+  status: 'PLAYING',
+  choseTo,
+  deadline: Date.now() + HAND_OVER_MS,
+});
+
+/** One change to a hand cricket match at a time: two owners may act at the same moment. */
+async function changeHand(
+  d: MatchesDeps,
+  info: SeasonInfo,
+  tournamentId: string,
+  matchNo: number,
+  change: (
+    h: HandMatch,
+    f: MatchFixture,
+    input: () => Promise<HandInput>,
+  ) => Promise<HandMatch | null>,
+): Promise<void> {
+  const next = await d.db.transaction(async (tx) => {
+    const h = await handMatch(tx, tournamentId, matchNo, true);
+    const f = (await allFixtures(tx, tournamentId)).find((x) => x.matchNo === matchNo);
+    if (!h || !f) throw new HttpError('HAND_CLOSED');
+    const to = await change(h, f, async () => {
+      const stage = await stageOf(tx, tournamentId);
+      const lineups = await matchdayLineups(tx, tournamentId, f.matchday);
+      const [hl, al] = [lineups.get(f.home), lineups.get(f.away)];
+      if (!stage || !hl || !al) throw new HttpError('HAND_CLOSED');
+      const sq = await squads(tx, info.leagueId, stage.ratingsVersion);
+      return handInput(info.seasonId, f, h, sq, hl, al);
+    });
+    if (to) await saveHand(tx, tournamentId, to);
+    return to;
+  });
+  if (!next) return;
+  await publish(d, info.leagueId, [
+    { type: 'hand.update', payload: { matchNo, status: next.status } },
+  ]);
+  if (next.status === 'DONE') await advance(d, info.seasonId); // stores the result, ends the matchday
 }
 
 /** A finished hand cricket match: its result is stored like any other match, and it is over. */
@@ -1415,64 +1477,55 @@ export async function handView(
   if (franchise === null) throw new HttpError('NOT_A_MEMBER');
   const tournamentId = await tournamentFor(db, seasonId);
   if (!tournamentId) throw new HttpError('NOT_FOUND');
-  const [stage, fixtures, humans] = await Promise.all([
+  const [stage, fixtures] = await Promise.all([
     stageOf(db, tournamentId),
     allFixtures(db, tournamentId),
-    humanOwners(db, info.leagueId),
   ]);
   const f = fixtures.find((x) => x.matchNo === matchNo);
   if (!f || !stage) throw new HttpError('NOT_FOUND');
   let h = await handMatch(db, tournamentId, matchNo);
   if (!h) {
-    const matchHumans = [f.home, f.away].filter((id) => humans.has(id));
-    if (!matchHumans.length) throw new HttpError('NOT_FOUND');
-    h = {
+    // Only the owners who chose to play it: a friend who chose a quick simulation is the server's.
+    const m = (await liveMatches(db, tournamentId)).find((x) => x.matchNo === matchNo);
+    if (m?.status !== 'LIVE') throw new HttpError('NOT_FOUND');
+    await createHand(db, tournamentId, {
       matchNo,
-      humans: matchHumans,
-      status: 'TOSS_CALL',
-      caller: matchHumans.includes(f.away) ? f.away : (matchHumans[0] as number),
-      call: null,
-      coin: null,
-      tossWinner: null,
-      choseTo: null,
-      balls: [],
-      bowlers: [],
-      pending: {},
-      deadline: Date.now() + 10_000,
-      remainingMs: null,
-    };
-    await saveHand(db, tournamentId, h);
+      humans: m.tactical,
+      caller: m.tactical.includes(f.away) ? f.away : (m.tactical[0] as number),
+      deadline: Date.now() + HAND_TOSS_MS,
+    });
+    h = await handMatch(db, tournamentId, matchNo);
   }
+  // Two owners: the clock runs, so neither waits for the other. Against a bot nobody is waiting.
+  const late = (x: HandMatch) =>
+    x.humans.length === 2 && x.deadline !== null && Date.now() >= x.deadline;
+  if (h && stage.status === 'RUNNING' && h.status !== 'DONE' && late(h)) {
+    await changeHand(d, info, tournamentId, matchNo, async (x, fx, input) => {
+      if (x.status === 'DONE' || !late(x)) return null; // someone else's request was first
+      const seed = matchSeed(seasonId, matchNo);
+      if (x.status === 'TOSS_CALL')
+        return handToss(x, fx, seed, coinToss((seed ^ 0x2545f491) >>> 0));
+      if (x.status === 'TOSS_CHOICE') return handChoice(x, tossChoice(seed));
+      return handBall(await input(), x);
+    });
+    h = await handMatch(db, tournamentId, matchNo);
+  }
+  if (!h) throw new HttpError('NOT_FOUND');
   const sq = await squads(db, info.leagueId, stage.ratingsVersion);
   const lineups = await matchdayLineups(db, tournamentId, f.matchday);
   const hl = lineups.get(f.home);
   const al = lineups.get(f.away);
   let state: ReturnType<typeof playHand> | null = null;
-  if (
-    h.status === 'PLAYING' &&
-    h.deadline &&
-    Date.now() >= h.deadline &&
-    stage.status === 'RUNNING' &&
-    h.tossWinner &&
-    h.choseTo &&
-    hl &&
-    al
-  ) {
-    h = handBall(handInput(seasonId, f, h, sq, hl, al), h);
-    await saveHand(db, tournamentId, h);
-    if (h.status === 'DONE') {
-      await publish(d, info.leagueId, [
-        { type: 'hand.update', payload: { matchNo, status: 'DONE' } },
-      ]);
-      await advance(d, seasonId); // stores the result and ends the matchday
-    }
-  }
   if ((h.status === 'PLAYING' || h.status === 'DONE') && h.tossWinner && h.choseTo && hl && al)
     state = playHand(handInput(seasonId, f, h, sq, hl, al));
   const nameOf = (id: number) =>
     [...(sq.get(f.home) ?? []), ...(sq.get(f.away) ?? [])].find((p) => p.playerId === id)?.name ??
     `Player ${id}`;
   const n = state?.next;
+  const plays = h.humans.includes(franchise);
+  const away =
+    h.status === 'PLAYING' ? h.humans.filter((id) => handAway(h.balls as HandBalls, id)) : [];
+  const best = state?.result ? bestPlayer(state.result, nameOf) : null;
   return {
     matchNo,
     stage: f.stage,
@@ -1480,16 +1533,16 @@ export async function handView(
     away: f.away,
     status: h.status,
     paused: stage.status === 'PAUSED',
-    deadline: h.deadline,
+    deadline: h.humans.length === 2 ? h.deadline : null,
     myFranchise: franchise,
     myTurn:
       h.status === 'TOSS_CALL' && h.caller === franchise
         ? 'CALL'
         : h.status === 'TOSS_CHOICE' && h.tossWinner === franchise
           ? 'CHOOSE'
-          : n && n.batting === franchise
+          : n && plays && n.batting === franchise
             ? 'BAT'
-            : n && n.fielding === franchise
+            : n && plays && n.fielding === franchise
               ? 'BOWL'
               : null,
     myPick: h.pending[String(franchise)] ?? null,
@@ -1587,7 +1640,20 @@ export async function handView(
               : String(state?.lastEvent?.batRuns ?? 0),
         }
       : null,
+    ...(away.length ? { computerFor: away } : {}),
+    ...(best ? { playerOfMatch: best } : {}),
   };
+}
+
+/** The caller's franchise and the match's tournament, for an owner's move. */
+async function handMove(db: Db, seasonId: string, userId: string) {
+  const info = await seasonInfo(db, seasonId);
+  if (!info) throw new HttpError('NOT_FOUND');
+  const franchise = await memberFranchise(db, info.leagueId, userId);
+  if (franchise === null) throw new HttpError('NOT_A_MEMBER');
+  const tournamentId = await tournamentFor(db, seasonId);
+  if (!tournamentId) throw new HttpError('NOT_FOUND');
+  return { info, franchise, tournamentId };
 }
 
 export async function submitToss(
@@ -1597,59 +1663,14 @@ export async function submitToss(
   userId: string,
   body: { call?: 'HEADS' | 'TAILS' | undefined; choseTo?: 'BAT' | 'BOWL' | undefined },
 ): Promise<void> {
-  const info = await seasonInfo(d.db, seasonId);
-  if (!info) throw new HttpError('NOT_FOUND');
-  const franchise = await memberFranchise(d.db, info.leagueId, userId);
-  if (franchise === null) throw new HttpError('NOT_A_MEMBER');
-  const tournamentId = await tournamentFor(d.db, seasonId);
-  if (!tournamentId) throw new HttpError('NOT_FOUND');
-  const h = await handMatch(d.db, tournamentId, matchNo);
-  if (!h) throw new HttpError('HAND_CLOSED');
-  const seed = matchSeed(seasonId, matchNo);
-  if (h.status === 'TOSS_CALL' && body.call && h.caller === franchise) {
-    const coin = coinToss(seed);
-    const f = (await allFixtures(d.db, tournamentId)).find((x) => x.matchNo === matchNo);
-    const other = f ? (f.home === h.caller ? f.away : f.home) : h.caller;
-    const winner = body.call === coin ? h.caller : other;
-    const botWon = !h.humans.includes(winner);
-    const next = botWon
-      ? {
-          ...h,
-          status: 'PLAYING' as const,
-          call: body.call,
-          coin,
-          tossWinner: winner,
-          choseTo: tossChoice(seed),
-          deadline: Date.now() + 7_000,
-        }
-      : {
-          ...h,
-          status: 'TOSS_CHOICE' as const,
-          call: body.call,
-          coin,
-          tossWinner: winner,
-          deadline: Date.now() + 10_000,
-        };
-    await saveHand(d.db, tournamentId, next);
-    await publish(d, info.leagueId, [
-      { type: 'hand.update', payload: { matchNo, status: next.status } },
-    ]);
-    return;
-  }
-  if (h.status === 'TOSS_CHOICE' && body.choseTo && h.tossWinner === franchise) {
-    const next = {
-      ...h,
-      status: 'PLAYING' as const,
-      choseTo: body.choseTo,
-      deadline: Date.now() + 7_000,
-    };
-    await saveHand(d.db, tournamentId, next);
-    await publish(d, info.leagueId, [
-      { type: 'hand.update', payload: { matchNo, status: next.status } },
-    ]);
-    return;
-  }
-  throw new HttpError('HAND_REFUSED');
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeHand(d, info, tournamentId, matchNo, async (h, f) => {
+    if (h.status === 'TOSS_CALL' && body.call && h.caller === franchise)
+      return handToss(h, f, matchSeed(seasonId, matchNo), body.call);
+    if (h.status === 'TOSS_CHOICE' && body.choseTo && h.tossWinner === franchise)
+      return handChoice(h, body.choseTo);
+    throw new HttpError('HAND_REFUSED');
+  });
 }
 
 export async function submitPick(
@@ -1659,41 +1680,33 @@ export async function submitPick(
   userId: string,
   body: { ball: number; pick: number },
 ): Promise<void> {
-  const info = await seasonInfo(d.db, seasonId);
-  if (!info) throw new HttpError('NOT_FOUND');
-  const franchise = await memberFranchise(d.db, info.leagueId, userId);
-  if (franchise === null) throw new HttpError('NOT_A_MEMBER');
-  const tournamentId = await tournamentFor(d.db, seasonId);
-  if (!tournamentId) throw new HttpError('NOT_FOUND');
-  const h = await handMatch(d.db, tournamentId, matchNo);
-  if (!h || h.status !== 'PLAYING' || body.ball !== h.balls.length)
-    throw new HttpError('HAND_CLOSED');
-  const pending = { ...h.pending, [String(franchise)]: body.pick };
-  const bothIn = h.humans.every((id) => pending[String(id)] !== undefined);
-  if (!bothIn) {
-    await saveHand(d.db, tournamentId, { ...h, pending });
-    await publish(d, info.leagueId, [
-      { type: 'hand.update', payload: { matchNo, status: 'PLAYING' } },
-    ]);
-    return;
-  }
-  const [stage, fixtures] = await Promise.all([
-    stageOf(d.db, tournamentId),
-    allFixtures(d.db, tournamentId),
-  ]);
-  const f = fixtures.find((x) => x.matchNo === matchNo);
-  if (!f || !stage || !h.tossWinner || !h.choseTo) throw new HttpError('HAND_CLOSED');
-  const sq = await squads(d.db, info.leagueId, stage.ratingsVersion);
-  const lineups = await matchdayLineups(d.db, tournamentId, f.matchday);
-  const hl = lineups.get(f.home);
-  const al = lineups.get(f.away);
-  if (!hl || !al) throw new HttpError('HAND_CLOSED');
-  const next = handBall(handInput(seasonId, f, h, sq, hl, al), { ...h, pending });
-  await saveHand(d.db, tournamentId, next);
-  await publish(d, info.leagueId, [
-    { type: 'hand.update', payload: { matchNo, status: next.status } },
-  ]);
-  if (next.status === 'DONE') await advance(d, seasonId); // stores the result, ends the matchday
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeHand(d, info, tournamentId, matchNo, async (h, _f, input) => {
+    if (h.status !== 'PLAYING') throw new HttpError('HAND_CLOSED');
+    if (!h.humans.includes(franchise)) throw new HttpError('HAND_REFUSED');
+    const now = await input();
+    if (body.ball !== h.balls.length) {
+      // Back, but the computer has just played that ball for him: the next one is his.
+      if (body.ball > h.balls.length || !handAway(now.balls, franchise))
+        throw new HttpError('HAND_CLOSED');
+      return {
+        ...h,
+        balls: handBack(now.balls, franchise),
+        deadline: Math.max(h.deadline ?? 0, Date.now() + HAND_BALL_MS),
+      };
+    }
+    const next = playHand(now).next;
+    if (!next) throw new HttpError('HAND_CLOSED');
+    // 1, 2, 3, 4 or 6, and a 4 or a 6 at most twice an over: the server checks, not the buttons.
+    const allowed = next.batting === franchise ? next.batAllowed : next.bowlAllowed;
+    if (!allowed.some((n) => n === body.pick)) throw new HttpError('HAND_REFUSED');
+    const picked = { ...h, pending: { ...h.pending, [String(franchise)]: body.pick } };
+    return h.humans.every(
+      (id) => picked.pending[String(id)] !== undefined || handAway(now.balls, id),
+    )
+      ? handBall(now, picked)
+      : picked;
+  });
 }
 
 export async function submitHandBowler(
@@ -1703,48 +1716,26 @@ export async function submitHandBowler(
   userId: string,
   body: { bowler: number },
 ): Promise<void> {
-  const info = await seasonInfo(d.db, seasonId);
-  if (!info) throw new HttpError('NOT_FOUND');
-  const franchise = await memberFranchise(d.db, info.leagueId, userId);
-  if (franchise === null) throw new HttpError('NOT_A_MEMBER');
-  const tournamentId = await tournamentFor(d.db, seasonId);
-  if (!tournamentId) throw new HttpError('NOT_FOUND');
-  const h = await handMatch(d.db, tournamentId, matchNo);
-  if (!h || h.status !== 'PLAYING' || !h.tossWinner || !h.choseTo) {
-    throw new HttpError('HAND_CLOSED');
-  }
-  const [stage, fixtures] = await Promise.all([
-    stageOf(d.db, tournamentId),
-    allFixtures(d.db, tournamentId),
-  ]);
-  const f = fixtures.find((x) => x.matchNo === matchNo);
-  if (!f || !stage) throw new HttpError('NOT_FOUND');
-  const sq = await squads(d.db, info.leagueId, stage.ratingsVersion);
-  const lineups = await matchdayLineups(d.db, tournamentId, f.matchday);
-  const hl = lineups.get(f.home);
-  const al = lineups.get(f.away);
-  if (!hl || !al) throw new HttpError('HAND_CLOSED');
-  const state = playHand({
-    seed: matchSeed(seasonId, matchNo),
-    home: teamSheet(f.home, sq.get(f.home) ?? [], hl),
-    away: teamSheet(f.away, sq.get(f.away) ?? [], al),
-    toss: { winner: h.tossWinner, choseTo: h.choseTo },
-    balls: h.balls as Array<{
-      bat: 1 | 2 | 3 | 4 | 5 | 6 | null;
-      bowl: 1 | 2 | 3 | 4 | 5 | 6 | null;
-    }>,
-    bowlers: h.bowlers,
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeHand(d, info, tournamentId, matchNo, async (h, _f, input) => {
+    if (h.status !== 'PLAYING') throw new HttpError('HAND_CLOSED');
+    const next = playHand(await input()).next;
+    if (next?.fielding !== franchise || !h.humans.includes(franchise))
+      throw new HttpError('HAND_REFUSED');
+    if (!next.bowlerOptions.includes(body.bowler)) throw new HttpError('HAND_REFUSED');
+    const { innings, over } = next;
+    return {
+      ...h,
+      bowlers: [
+        ...h.bowlers.filter((b) => !(b.innings === innings && b.over === over)),
+        { innings, over, bowler: body.bowler },
+      ],
+      // Time to pick after choosing him, once an over.
+      deadline: next.bowlerCalled
+        ? h.deadline
+        : Math.max(h.deadline ?? 0, Date.now() + HAND_BALL_MS),
+    };
   });
-  if (!state.next || state.next.fielding !== franchise) throw new HttpError('HAND_REFUSED');
-  const { innings, over } = state.next;
-  const bowlers = [
-    ...h.bowlers.filter((b) => !(b.innings === innings && b.over === over)),
-    { innings, over, bowler: body.bowler },
-  ];
-  await saveHand(d.db, tournamentId, { ...h, bowlers });
-  await publish(d, info.leagueId, [
-    { type: 'hand.update', payload: { matchNo, status: 'PLAYING' } },
-  ]);
 }
 
 export async function advanceAtDeadline(d: MatchesDeps, seasonId: string): Promise<void> {

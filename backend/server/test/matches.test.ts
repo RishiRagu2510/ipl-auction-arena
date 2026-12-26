@@ -620,7 +620,7 @@ describe('hand cricket', () => {
   it('the result played is the one stored, and the next matchday opens; an unsaved result is picked up', async () => {
     const { seasonId, creator } = await leagueStage('Hand', false);
     await call('POST', `/api/seasons/${seasonId}/matches/start`, creator);
-    for (const how of ['pick', 'missed', 'stuck'] as const) {
+    for (const how of ['pick', 'stuck'] as const) {
       const v = await until(
         seasonId,
         creator,
@@ -661,11 +661,15 @@ describe('hand cricket', () => {
         if (h.myTurn === 'CALL') await call('POST', `${path}/toss`, creator, { call: 'HEADS' });
         else if (h.myTurn === 'CHOOSE')
           await call('POST', `${path}/toss`, creator, { choseTo: 'BAT' });
-        else if (how === 'missed' || i % 10 === 5)
-          await row("deadline = now() - interval '1 second'"); // the 7 seconds ran out
         else {
           const allowed = h.next?.allowed ?? [];
           const pick = allowed[i % allowed.length];
+          // Against a bot there is no clock: a late look costs nothing.
+          if (i % 10 === 5) {
+            await row("deadline = now() - interval '1 second'");
+            const same = await hand();
+            expect([same.ball, same.deadline]).toEqual([h.ball, null]);
+          }
           const r = await call('POST', `${path}/pick`, creator, { ball: h.ball, pick });
           expect(r.status).toBe(204);
         }
@@ -731,5 +735,168 @@ describe('hand cricket', () => {
     await advance(d, seasonId);
     now = await view(seasonId, creator);
     expect(now.matchday).toBeGreaterThan(v.matchday);
+  }, 90_000);
+
+  /** A match between two owners, both in it: the creator (6) and a friend with his first opponent. */
+  async function twoOwners(label: string, friendMode: 'TACTICAL' | 'QUICK' = 'TACTICAL') {
+    const { leagueId, seasonId, creator } = await leagueStage(label, false);
+    await call('POST', `/api/seasons/${seasonId}/matches/start`, creator);
+    const v = await until(
+      seasonId,
+      creator,
+      (x) => x.step === 'READY' && Boolean(x.me?.fixture),
+      60_000,
+    );
+    const matchNo = v.me?.fixture?.matchNo as number;
+    const rival = v.me?.fixture?.opponent as number;
+    const friend = await member(`${label} Rival`);
+    const { roomCode } = (await call('GET', `/api/leagues/${leagueId}`, creator)).body as {
+      roomCode: string;
+    };
+    const joined = await call('POST', '/api/leagues/join', friend, {
+      roomCode,
+      password: 'room password',
+      franchiseId: rival,
+    });
+    expect(joined.status).toBe(200);
+    for (const [who, mode] of [
+      [friend, friendMode],
+      [creator, 'TACTICAL'],
+    ] as const)
+      expect((await call('POST', `/api/seasons/${seasonId}/ready`, who, { mode })).status).toBe(
+        204,
+      );
+    const path = `/api/seasons/${seasonId}/hand/${matchNo}`;
+    const see = async (who: string) => (await call('GET', path, who)).body as HandView;
+    const expire = () =>
+      app.db.query(
+        `UPDATE tournament.hand SET deadline = now() - interval '1 second'
+          WHERE match_no = $2 AND tournament_id = (SELECT id FROM tournament.tournaments WHERE season_id = $1)`,
+        [seasonId, matchNo],
+      );
+    return { seasonId, matchNo, rival, creator, friend, path, see, expire, matchday: v.matchday };
+  }
+
+  it('two owners: picks at the same moment both count, picks stay hidden, and only fair picks are taken', async () => {
+    const m = await twoOwners('Pair');
+    const both = [m.creator, m.friend];
+    // Both open the match at the same moment: one toss.
+    await Promise.all(both.map(m.see));
+    let views = await Promise.all(both.map(m.see));
+    expect(views.filter((v) => v.myTurn === 'CALL')).toHaveLength(1);
+    let refused = 0;
+    for (let i = 0; views[0]?.status !== 'DONE'; i++) {
+      if (i > 700) throw new Error('the match did not finish');
+      const [a, b] = views as [HandView, HandView];
+      expect(a.ball).toBe(b.ball);
+      const caller = both[a.myTurn === 'CALL' || a.myTurn === 'CHOOSE' ? 0 : 1] as string;
+      if (a.status === 'TOSS_CALL') await call('POST', `${m.path}/toss`, caller, { call: 'TAILS' });
+      else if (a.status === 'TOSS_CHOICE')
+        await call('POST', `${m.path}/toss`, caller, { choseTo: 'BOWL' });
+      else {
+        const pickOf = (v: HandView, k: number) => v.next?.allowed[(i + k) % v.next.allowed.length];
+        if (i % 9 === 0) {
+          const five = await call('POST', `${m.path}/pick`, m.creator, { ball: a.ball, pick: 5 });
+          expect(five.body.error.code).toBe('HAND_REFUSED');
+          refused++;
+          await call('POST', `${m.path}/pick`, m.creator, { ball: a.ball, pick: pickOf(a, 0) });
+          const other = await m.see(m.friend);
+          expect(other.myPick).toBeNull(); // his own pick, none yet: mine is not shown
+          expect(other.ball).toBe(a.ball);
+          await call('POST', `${m.path}/pick`, m.friend, { ball: a.ball, pick: pickOf(b, i % 3) });
+        } else {
+          const sent = await Promise.all([
+            call('POST', `${m.path}/pick`, m.creator, { ball: a.ball, pick: pickOf(a, 0) }),
+            call('POST', `${m.path}/pick`, m.friend, { ball: a.ball, pick: pickOf(b, i % 3) }),
+          ]);
+          expect(sent.map((r) => r.status)).toEqual([204, 204]);
+        }
+        expect((await m.see(m.creator)).ball).toBe(a.ball + 1);
+      }
+      views = await Promise.all(both.map(m.see));
+    }
+    expect(refused).toBeGreaterThan(0);
+    const after = await until(m.seasonId, m.creator, (x) => x.matchday > m.matchday, 5_000);
+    const r = after.results.find((x) => x.matchNo === m.matchNo) as MatchSummary;
+    for (const inn of views[0]?.innings ?? []) {
+      const side = inn.franchiseId === r.home ? r.homeScore : r.awayScore;
+      expect(side).toEqual({ runs: inn.runs, wickets: inn.wickets, balls: inn.legalBalls });
+    }
+    expect([r.homeCovered, r.awayCovered]).toEqual([false, false]);
+  }, 170_000);
+
+  it('two owners: when one stops answering, the computer takes over after two balls, until he is back', async () => {
+    const m = await twoOwners('Gone');
+    let v = await m.see(m.creator);
+    expect(v.deadline).not.toBeNull();
+    for (let i = 0; v.status !== 'PLAYING'; i++) {
+      if (i > 4) throw new Error('the toss did not finish');
+      await m.expire();
+      v = await m.see(m.creator);
+    }
+    const pick = (who: string, x: HandView, k = 0) =>
+      call('POST', `${m.path}/pick`, who, { ball: x.ball, pick: x.next?.allowed[k] });
+    // Two balls missed: each waits for the clock, and two looks at the same moment play one ball.
+    for (const ball of [0, 1]) {
+      await pick(m.creator, v);
+      expect((await m.see(m.creator)).ball).toBe(ball);
+      await m.expire();
+      await Promise.all([m.see(m.creator), m.see(m.creator)]);
+      v = await m.see(m.creator);
+      expect(v.ball).toBe(ball + 1);
+      expect(v.computerFor).toEqual(ball === 0 ? undefined : [m.rival]);
+    }
+    // From now on my pick plays the ball at once.
+    await pick(m.creator, v);
+    v = await m.see(m.creator);
+    expect(v.ball).toBe(3);
+    // He comes back a moment late: that ball stands, the next one is his.
+    const late = await call('POST', `${m.path}/pick`, m.friend, { ball: 2, pick: 1 });
+    expect(late.status).toBe(204);
+    v = await m.see(m.creator);
+    expect([v.ball, v.computerFor]).toEqual([3, undefined]);
+    await pick(m.creator, v);
+    expect((await m.see(m.creator)).ball).toBe(3); // waiting for him again
+    expect((await pick(m.friend, await m.see(m.friend))).status).toBe(204);
+    v = await m.see(m.creator);
+    expect(v.ball).toBe(4);
+    // A late pick from an owner who is not away is still refused.
+    const old = await call('POST', `${m.path}/pick`, m.friend, { ball: 3, pick: 1 });
+    expect(old.body.error.code).toBe('HAND_CLOSED');
+    // He leaves for good: only the clock's two balls, then my picks alone finish the match.
+    let waits = 0;
+    for (let i = 0; v.status !== 'DONE'; i++) {
+      if (i > 700) throw new Error('the match did not finish');
+      const { ball } = v;
+      await pick(m.creator, v, i % 3);
+      v = await m.see(m.creator);
+      if (v.ball === ball) {
+        waits++;
+        await m.expire();
+        v = await m.see(m.creator);
+      }
+    }
+    expect(waits).toBe(2);
+    const best = v.playerOfMatch;
+    expect(best).toBeDefined();
+    await until(m.seasonId, m.creator, (x) => x.matchday > m.matchday, 5_000);
+    const card = (await call('GET', `/api/seasons/${m.seasonId}/scorecard/${m.matchNo}`, m.creator))
+      .body as { playerOfMatch?: unknown };
+    expect(card.playerOfMatch).toEqual(best);
+  }, 170_000);
+
+  it('a friend who chose a quick simulation is played by the server, and cannot pick', async () => {
+    const m = await twoOwners('Quick', 'QUICK');
+    let v = await m.see(m.creator);
+    expect([v.myTurn, v.deadline]).toEqual(['CALL', null]);
+    await call('POST', `${m.path}/toss`, m.creator, { call: 'HEADS' });
+    v = await m.see(m.creator);
+    if (v.myTurn === 'CHOOSE') await call('POST', `${m.path}/toss`, m.creator, { choseTo: 'BAT' });
+    v = await m.see(m.creator);
+    expect((await m.see(m.friend)).myTurn).toBeNull();
+    const no = await call('POST', `${m.path}/pick`, m.friend, { ball: 0, pick: 1 });
+    expect(no.body.error.code).toBe('HAND_REFUSED');
+    await call('POST', `${m.path}/pick`, m.creator, { ball: 0, pick: 1 });
+    expect((await m.see(m.creator)).ball).toBe(1);
   }, 90_000);
 });

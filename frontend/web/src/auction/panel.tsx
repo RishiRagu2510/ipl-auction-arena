@@ -6,11 +6,11 @@ import { Button, FranchiseBadge, TextField } from '@arena/ui';
 import { Gavel, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatLakh } from '../client';
-import { useWatchlist } from './watchlist';
 import { ArenaPanel } from './arena-panel';
 import { countdownCue, sounds } from './sound';
 import type { AuctionView } from './state';
 import { setName, skipOptions } from './state';
+import { useWatchlist } from './watchlist';
 
 export interface Team {
   franchiseId: number;
@@ -579,10 +579,14 @@ export function LotPanel({
               <p className="text-ink-muted">
                 Squad: <span className="font-semibold text-ink">{me.squadSize}/25</span> · Overseas:{' '}
                 <span className="font-semibold text-ink">{me.overseas}/8</span> · Remaining purse:{' '}
-                <span className="font-semibold text-gold-300">{formatLakh(me.purse)}</span> · Grade:{' '}
-                <span className="font-semibold text-ink">
-                  {me.squadSize >= 18 && me.purse >= 0 ? 'A (Ready for Season)' : 'B (Needs Depth)'}
-                </span>
+                <span className="font-semibold text-gold-300">{formatLakh(me.purse)}</span>
+                {/* No grade before the squad is filled: it would judge an unfinished squad. */}
+                {me.squadSize >= 18 ? (
+                  <>
+                    {' '}
+                    · Grade: <span className="font-semibold text-ink">A (Ready for Season)</span>
+                  </>
+                ) : null}
               </p>
             </div>
           ) : null}

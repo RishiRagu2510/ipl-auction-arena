@@ -1,5 +1,7 @@
 # AUCTION ARENA: Build Plan
 
+> Retention rules below are the original plan. The owner changed them on 26 December 2026: none in a mega season, up to 6 at fixed prices in a mini one (`docs/adr/0069`).
+
 This plan turns `README.md` (the design) into an order of work. It replaces the build order in section 7 of the README; the design, rules and decisions there stay as they are.
 
 **All time estimates are mine, are not measured, and assume two engineers.** Working alone, expect the calendar time to be longer. Tell me your team size and target date and I will redo them.

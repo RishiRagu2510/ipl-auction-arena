@@ -1,6 +1,6 @@
 /**
- * Optional Gemini-powered bot trade evaluation.
- * Reads GEMINI_API_KEY from the environment; falls back to accepting if unset or on error.
+ * Optional second opinion on a trade a bot already finds fair (botAcceptsTrade in @arena/rules).
+ * Reads GEMINI_API_KEY from the environment; agrees if unset or on error.
  */
 export async function geminiEvaluateTrade(input: {
   giveNames: string[];

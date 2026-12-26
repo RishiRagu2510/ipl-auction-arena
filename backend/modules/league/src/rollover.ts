@@ -3,7 +3,7 @@
 // frozen copy of the league's rules; contracts carry over untouched, and retention opens.
 // A season ends after its Final (P4-04) or the creator's "Simulate the rest" (P4-07); the
 // temporary "End season without matches" (P2-06) was removed in P4-07.
-import { AUCTION_DEFAULTS, seasonKind, seasonPurse } from '@arena/rules';
+import { AUCTION_DEFAULTS, retentionLimit, seasonKind, seasonPurse } from '@arena/rules';
 import { drawSeasonTables } from './draw';
 import { type LeagueDb, LeagueError } from './leagues';
 import type { SqlClient } from './sql';
@@ -117,7 +117,7 @@ export function startNextSeason(
       purse,
       phase: 'RETENTION',
       retentionDeadline: row.retention_deadline.getTime(),
-      maxRetentions: kind === 'MINI' ? l.mini_max_retentions : 6,
+      maxRetentions: retentionLimit(kind, { miniMaxRetentions: l.mini_max_retentions }),
     };
   });
 }

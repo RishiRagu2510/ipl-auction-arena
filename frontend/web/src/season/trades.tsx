@@ -38,6 +38,7 @@ export function TradesCard({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [saidNo, setSaidNo] = useState<number | null>(null);
   const id = useId();
   const team = (f: number) => teams.find((t) => t.franchiseId === f)?.name ?? `Franchise ${f}`;
 
@@ -207,9 +208,19 @@ export function TradesCard({
             busy={busy}
             live={live}
             onSend={(to, give, take, reset) =>
-              run(() => api.offerTrade(seasonId, { toFranchiseId: to, give, take }), reset)
+              run(async () => {
+                const t = await api.offerTrade(seasonId, { toFranchiseId: to, give, take });
+                setSaidNo(t.status === 'DECLINED' ? to : null); // a bot answers at once
+                if (t.status !== 'DECLINED') reset();
+              })
             }
           />
+        ) : null}
+
+        {saidNo !== null ? (
+          <p className="mb-4 text-sm text-amber-200" role="status" data-testid="bot-said-no">
+            {team(saidNo)} said no: they value what they would lose more. Offer a better player.
+          </p>
         ) : null}
 
         <section aria-labelledby={`${id}-done`}>

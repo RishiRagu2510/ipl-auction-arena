@@ -1,4 +1,4 @@
-// Auction sounds (owner decision: available, off by default, remembered on this device). Made with
+// Auction and match sounds (owner decision: available, off by default, remembered on this device). Made with
 // the Web Audio API, so there are no sound files: a ping for each bid (a lower double note when you
 // are outbid), a click for each of the timer's last seconds, a soft tick for "going", a low knock
 // when sold.
@@ -72,5 +72,19 @@ export const sounds = {
   sold: () => {
     tone(140, 260, 0.25, 'triangle');
     setTimeout(() => tone(110, 300, 0.2, 'triangle'), 90);
+  },
+  // Hand cricket: a falling note for a wicket, two rising notes for a four, three for a six.
+  wicket: () => {
+    tone(392, 160, 0.14, 'sawtooth');
+    setTimeout(() => tone(196, 380, 0.14, 'sawtooth'), 150);
+  },
+  four: () => {
+    tone(659, 110, 0.12, 'triangle');
+    setTimeout(() => tone(880, 200, 0.12, 'triangle'), 100);
+  },
+  six: () => {
+    tone(659, 100, 0.14, 'triangle');
+    setTimeout(() => tone(880, 100, 0.14, 'triangle'), 90);
+    setTimeout(() => tone(1319, 320, 0.14, 'triangle'), 180);
   },
 };

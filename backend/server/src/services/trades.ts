@@ -4,7 +4,7 @@
 // the season (or it starts by itself 48 hours after the window opened; a once-a-minute sweep).
 // Each player keeps his contract price; purses follow (the season purse less the players' prices).
 // The server checks every trade again at acceptance, inside one transaction.
-import { playersById } from '@arena/catalog';
+import { playersById, ratingsVersion, roleRatings } from '@arena/catalog';
 import type { ErrorCode, TradeOffer, TradeOfferRequest, TradesView } from '@arena/contracts';
 import {
   closeTradeWindow,
@@ -23,11 +23,18 @@ import {
   tradeSeason,
   voidTradesWith,
 } from '@arena/league';
-import { checkTrade, type TradeError, type TradePlayer } from '@arena/rules';
+import {
+  botAcceptsTrade,
+  checkTrade,
+  type TradeError,
+  type TradePlayer,
+  type TradeWorth,
+} from '@arena/rules';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import type { RoomEvents } from '../ws/room-events';
 import { geminiEvaluateTrade } from './gemini';
+import { leagueRatingOf } from './ratings';
 import { roomState } from './room-state';
 
 export interface TradesDeps {
@@ -178,6 +185,31 @@ async function checkNow(
   return check;
 }
 
+/** A bot's own view of an offer: `give` comes to it, `take` leaves it. */
+async function botLikes(
+  tx: Sql,
+  s: TradeSeason,
+  from: number,
+  bot: number,
+  give: readonly number[],
+  take: readonly number[],
+): Promise<boolean> {
+  const version = await ratingsVersion(tx);
+  const roles = version ? await roleRatings(tx, version) : null;
+  if (!roles) throw new Error('no approved role ratings');
+  const ratingOf = await leagueRatingOf(tx, s.leagueId, roles);
+  const { byFranchise } = await squadsOf(tx, s.leagueId);
+  const info = await playersById(tx, [...give, ...take]);
+  const worth = (franchise: number, ids: readonly number[]) =>
+    ids.map((id): TradeWorth => {
+      const p = info.get(id);
+      const held = byFranchise.get(franchise)?.find((x) => x.playerId === id);
+      if (!p || !held) throw new HttpError('TRADE_PLAYER_GONE');
+      return { role: p.role, basePrice: p.basePrice, price: held.price, ...ratingOf(id, p.role) };
+    });
+  return botAcceptsTrade(worth(from, give), worth(bot, take), roles);
+}
+
 /** An owner offers some of their players for some of another human owner's players. */
 export async function offerTrade(
   d: TradesDeps,
@@ -204,14 +236,14 @@ export async function offerTrade(
     });
     if (isBot) {
       const info = await playersById(tx, [...t.give, ...t.take]);
-      const sum = (ids: readonly number[]) =>
-        ids.reduce((s, id) => s + (info.get(id)?.basePrice ?? 0), 0);
-      const accept = await geminiEvaluateTrade({
-        giveNames: t.give.map((id) => info.get(id)?.name ?? `Player ${id}`),
-        takeNames: t.take.map((id) => info.get(id)?.name ?? `Player ${id}`),
-        giveTotalLakh: sum(t.give),
-        takeTotalLakh: sum(t.take),
-      });
+      const accept =
+        (await botLikes(tx, s, from, req.toFranchiseId, t.give, t.take)) &&
+        (await geminiEvaluateTrade({
+          giveNames: t.give.map((id) => info.get(id)?.name ?? `Player ${id}`),
+          takeNames: t.take.map((id) => info.get(id)?.name ?? `Player ${id}`),
+          giveTotalLakh: t.give.reduce((x, id) => x + (info.get(id)?.basePrice ?? 0), 0),
+          takeTotalLakh: t.take.reduce((x, id) => x + (info.get(id)?.basePrice ?? 0), 0),
+        }));
       if (accept) {
         await moveContracts(tx, s.leagueId, s.seasonNo, [
           ...t.give.map((playerId) => ({ playerId, from: t.fromFranchise, to: t.toFranchise })),

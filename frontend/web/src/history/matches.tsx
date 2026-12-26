@@ -6,6 +6,7 @@ import { Card, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../client';
 import { useFranchises } from '../queries';
+import { playerOfMatchLine } from '../season/hand-view';
 import { overs, resultLine, STAGE_WORDS } from '../season/lineup';
 import { PlayerLink } from './players';
 
@@ -98,6 +99,13 @@ export function ScorecardView({
             <p className="font-semibold" data-testid="scorecard-result">
               {resultLine(c.summary, name)}
             </p>
+            {c.playerOfMatch ? (
+              <p data-testid="scorecard-best">
+                Player of the match:{' '}
+                <PlayerLink playerId={c.playerOfMatch.playerId}>{c.playerOfMatch.name}</PlayerLink>{' '}
+                ({name(c.playerOfMatch.franchiseId)}), {playerOfMatchLine(c.playerOfMatch)}
+              </p>
+            ) : null}
             <p className="text-xs text-ink-faint">
               {c.captains
                 .map(

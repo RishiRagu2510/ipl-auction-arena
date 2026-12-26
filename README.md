@@ -41,7 +41,7 @@ Four modules that feed each other.
 3. **Season 1, mega auction:** every squad starts empty and you draft 18 to 25 players from the full pool, with a 10-second bid timer.
 4. **Play the season:** set your Playing XI and Impact Player substitutes before each match, then simulate quickly or make tactical calls over by over. When both owners are human you can instead play the match live in 3D (both must agree). You set tactics and field placements, other league members can watch, and the match can be paused and continued later. The server decides every ball, and the result counts in the table like any other.
 5. **Season ends:** the champion, awards and standings are written to your league history, and every player's rating is updated from how he played in your league.
-6. **Season 2, mini auction:** squads carry over. Each owner keeps up to 5 players at their existing price and releases the rest into the pool. Every unused slot becomes a Right to Match card (keep 3, get 2 cards).
+6. **Season 2, mini auction:** squads carry over. Each owner keeps up to 6 players at fixed prices and releases the rest into the pool. Every unused slot becomes a Right to Match card (keep 3, get 3 cards).
 7. **Season 3** is a mini auction too. **Season 4 is a mega auction** again, and the cycle repeats every 3 seasons.
 8. **Browse your history** at any time: past squads, auction buys, results, trophies and each player's record in your league. Leagues stay separate: nothing is combined across leagues.
 
@@ -60,14 +60,14 @@ A league runs season after season. Season 1 is a mega auction, and a mega auctio
 | | Mega auction (seasons 1, 4, 7...) | Mini auction (all other seasons) |
 |---|---|---|
 | Who is in the pool | Everyone, apart from retained players | Players released by their teams, players unsold before, plus newly added players |
-| Retentions | **Season 1: none**, because nobody has a squad yet. Later mega seasons: up to **6 retentions**, at most 5 capped and 2 uncapped. | Up to **5 players** per franchise (your rule, a league setting). Retentions and RTM cards share this limit. |
-| Price of a retained player | Fixed slabs: capped ₹18 Cr, ₹14 Cr, ₹11 Cr, ₹18 Cr, ₹14 Cr in that order; uncapped ₹4 Cr | The price they were last bought at |
-| RTM | **None** (your rule: RTM is for mini auctions only) | Cards = 5 minus players retained, so keeping 3 players gives 2 cards. A card lets a franchise match the winning bid on a player it released. League setting `rtm_in_mini` (default on). |
+| Retentions | **Season 1: none**, because nobody has a squad yet. **Every mega season: none.** Everyone goes back into the pool (owner decision, 26 December 2026; `docs/adr/0069`). | Up to **6 players** per franchise, at most 5 capped and 2 uncapped (your rule; a league setting can lower it). Retentions and RTM cards share this limit. |
+| Price of a retained player | Nobody is retained | Fixed prices: capped ₹18 Cr, ₹14 Cr, ₹11 Cr, ₹18 Cr, ₹14 Cr in the order picked; uncapped ₹4 Cr. What the player was bought for does not matter |
+| RTM | **None** (your rule: RTM is for mini auctions only) | Cards = 6 (the league's limit) minus players retained, so keeping 3 players gives 3 cards. A card lets a franchise match the winning bid on a player it released. League setting `rtm_in_mini` (default on). |
 | Purse | ₹120 Cr in season 1, plus ₹5 Cr each season (editable), minus retained prices | Same formula, minus retained prices |
 | Squad and overseas limits | 18 to 25 players, at most 8 overseas | Same |
 | Overseas price cap | None | Optional rule: an overseas player cannot earn more than the lower of ₹18 Cr and the highest price paid at the last mega auction |
 
-**Retention limit in a mini auction: check against official IPL.** You asked for a limit of 5 and to check the official site. I could not open ipl.com's rules page (it returned an error), but several secondary sources (Yahoo Sports, CricHeroes and others) agree: **at an official IPL mini auction there is no cap on retentions**, only the 25-player squad limit and the purse. The 6-player limit applies to a mega auction. So the limit of 5 is a *game rule*, and it is a good one, because without it every team would keep almost its whole squad and mini auctions would change nothing. It is stored per league as `mini_max_retentions` (default 5), so an "official IPL" preset can set it to 25. Please verify the official rule on ipl.com before you describe the game as following it.
+**Retentions are this game's own rule.** The official IPL works the other way round: teams retain players before a mega auction at fixed prices, and at a mini auction there is no cap on retentions apart from the 25-player squad and the purse (secondary sources; ipl.com's rules page could not be opened). Here a mega auction is a full reset, and the fixed prices make keeping a star in a mini season a real choice. Do not describe the game as following the official rule.
 
 **The 3-season cycle** is also a game setting. The sources I found describe real mega auctions as held "every three or four years", and the last two were in 2022 and 2025, which is three years apart.
 
@@ -80,43 +80,45 @@ export type SeasonKind = 'MEGA' | 'MINI';
 export const seasonKind = (seasonNo: number, megaEvery = 3): SeasonKind =>
   (seasonNo - 1) % megaEvery === 0 ? 'MEGA' : 'MINI';
 
-/** Official 2025 mega retention prices in lakhs, in the order capped players are retained. */
-export const MEGA_CAPPED_PRICES = [1800, 1400, 1100, 1800, 1400];
-export const MEGA_UNCAPPED_PRICE = 400;
+/** Fixed retention prices in lakhs (the official 2025 slabs), in the order capped players are kept. */
+export const RETAIN_CAPPED_PRICES = [1800, 1400, 1100, 1800, 1400];
+export const RETAIN_UNCAPPED_PRICE = 400;
+export const MAX_RETENTIONS = 6;
 
 export interface Pick { playerId: number; capped: boolean; lastPrice: number }
 export interface RetentionRules { miniMaxRetentions: number; hasPriorSquads: boolean; rtmInMini: boolean; purse: number }
 
+/** None in a mega season; the league's limit, at most 6, in a mini one. */
+export const retentionLimit = (kind: SeasonKind, r: { miniMaxRetentions: number }): number =>
+  kind === 'MEGA' ? 0 : Math.min(r.miniMaxRetentions, MAX_RETENTIONS);
+
 /** Returns error codes and the purse (in lakhs) the retained players cost. */
 export function checkRetentions(kind: SeasonKind, picks: Pick[], r: RetentionRules) {
+  if (!r.hasPriorSquads && picks.length) return { errors: ['NOTHING_TO_RETAIN'], cost: 0 };  // season 1
   const errors: string[] = [];
   if (new Set(picks.map(p => p.playerId)).size !== picks.length) errors.push('DUPLICATE_PLAYER');
-  if (!r.hasPriorSquads && picks.length) errors.push('NOTHING_TO_RETAIN');   // season 1
+  if (picks.length > retentionLimit(kind, r)) errors.push('TOO_MANY_RETENTIONS');
   let cost = 0;
   if (kind === 'MINI') {
-    if (picks.length > r.miniMaxRetentions) errors.push('TOO_MANY_RETENTIONS');
-    cost = picks.reduce((s, p) => s + p.lastPrice, 0);                      // keeps contract price
-  } else {
-    if (picks.length > 6) errors.push('TOO_MANY_RETENTIONS');
     const capped = picks.filter(p => p.capped), uncapped = picks.filter(p => !p.capped);
     if (capped.length > 5) errors.push('TOO_MANY_CAPPED');
     if (uncapped.length > 2) errors.push('TOO_MANY_UNCAPPED');
-    cost = capped.slice(0, 5).reduce((s, _, i) => s + MEGA_CAPPED_PRICES[i], 0)
-         + uncapped.length * MEGA_UNCAPPED_PRICE;
+    cost = capped.slice(0, 5).reduce((s, _, i) => s + RETAIN_CAPPED_PRICES[i], 0)
+         + uncapped.length * RETAIN_UNCAPPED_PRICE;
   }
   if (cost > r.purse) errors.push('PURSE_EXCEEDED');
   return { errors, cost };
 }
 
-/** RTM cards exist in mini seasons only. Retentions and RTM cards share the retention cap. */
+/** RTM cards exist in mini seasons only. Retentions and RTM cards share the retention limit. */
 export const rtmCards = (kind: SeasonKind, retained: number, r: RetentionRules): number =>
-  kind === 'MINI' && r.rtmInMini ? Math.max(0, r.miniMaxRetentions - retained) : 0;
+  kind === 'MINI' && r.rtmInMini ? Math.max(0, retentionLimit(kind, r) - retained) : 0;
 
 /** Purse for a season, in lakhs: 120 Cr in season 1, plus 5 Cr per season (editable defaults). */
 export const seasonPurse = (seasonNo: number, base = 12000, growth = 500) => base + growth * (seasonNo - 1);
 ```
 
-Mega retention needs to know whether each player is **capped** (has played for India), so the data pipeline must supply an `is_capped` flag.
+Retention needs to know whether each player is **capped** (has played for India), so the data pipeline must supply an `is_capped` flag.
 
 ### Season details and edge cases
 
@@ -124,7 +126,7 @@ These were open or missing in the first draft. Each choice is a default that a l
 
 | Topic | Decision |
 |---|---|
-| **RTM** | Mini auctions only (your rule). Retentions and RTM cards share the retention cap of 5, so an owner who keeps 3 players gets 2 RTM cards. When a released player is won by someone else, the franchise that released him may match, in the official IPL steps (owner decision, 19 December 2026; `docs/adr/0033`): it is offered the match; if it claims, the winning bidder makes one final raise (any whole lakh from the next bid step up to his maximum bid) or none; then it may match the raise. Each step has the league's bid timer (10 s by default); no answer means no match, and no raise means the holder buys at the winning bid. A card is used only when the holder gets the player. Mega auctions have no RTM. League setting `rtm_in_mini` (default on). The official IPL does the opposite: RTM only at mega auctions. |
+| **RTM** | Mini auctions only (your rule). Retentions and RTM cards share the retention limit of 6, so an owner who keeps 3 players gets 3 RTM cards. When a released player is won by someone else, the franchise that released him may match, in the official IPL steps (owner decision, 19 December 2026; `docs/adr/0033`): it is offered the match; if it claims, the winning bidder makes one final raise (any whole lakh from the next bid step up to his maximum bid) or none; then it may match the raise. Each step has the league's bid timer (10 s by default); no answer means no match, and no raise means the holder buys at the winning bid. A card is used only when the holder gets the player. Mega auctions have no RTM. League setting `rtm_in_mini` (default on). The official IPL does the opposite: RTM only at mega auctions. |
 | **Purse** | `seasonPurse` as above. Every season starts from a fresh purse minus retained prices. Unspent money does not carry over, and a mega season does not reset the growth. `purse_base` and `purse_growth` are league settings. |
 | **Player ratings** | Ratings start from the owner-approved default for the player's role (no real IPL history is used per player). After each season, the rollover updates every player's rating **for that league** from how he played in that league (see "Ratings after each season"). The new ratings are frozen when the next season is created, and past seasons never change. `ratings_version` in the season's ruleset records which ratings were used. |
 | **New players each year** | A yearly import adds entrants and updates `is_capped` and `is_active` (retired players are removed from future pools). A player's capped status changes only through an import, never from play inside a league. |
@@ -260,7 +262,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 | Between lots | 3 seconds after a player is sold or goes unsold before the next comes up (`lot_gap_seconds`, 0 to 30). |
 | Timer | Server-owned deadline, **10 seconds by default**, reset to the full time by every bid. "Going once" at 6 seconds left and "going twice" at 3 seconds left. The host can change it for the league (5 to 60 seconds). |
 | Skipping | The creator can **skip the rest of a set** or **skip to the tournament**, after confirming. The player on the block closes as usual (sold, with an RTM offer if one applies, or unsold). Skipped players count as unsold: after a skipped set they come back in the unsold round; after a skip to the tournament there is no unsold round. Either way they can fill short squads. Not while paused; no set skip in the unsold round (owner decisions, 20 December 2026; `docs/adr/0064`). |
-| Right to Match (RTM) | Mini auctions only. Cards = retention limit (5) minus players retained. See "Season details and edge cases". |
+| Right to Match (RTM) | Mini auctions only. Cards = retention limit (6) minus players retained. See "Season details and edge cases". |
 
 ### Tournament (the league format is this game's own; match rules follow the official TATA IPL 2026 playing conditions)
 
@@ -443,7 +445,7 @@ CREATE TABLE leagues (
   room_code char(8) NOT NULL UNIQUE,                      -- never expires; the same code for every season
   join_password_hash text NOT NULL,                       -- hashed, never stored or logged in plain text
   mega_every smallint NOT NULL DEFAULT 3 CHECK (mega_every >= 2),
-  mini_max_retentions smallint NOT NULL DEFAULT 5 CHECK (mini_max_retentions BETWEEN 0 AND 25),
+  mini_max_retentions smallint NOT NULL DEFAULT 6 CHECK (mini_max_retentions BETWEEN 0 AND 10),  -- the rules never allow more than 6
   rtm_in_mini boolean NOT NULL DEFAULT true,
   retention_minutes smallint NOT NULL DEFAULT 10 CHECK (retention_minutes BETWEEN 1 AND 10080),
   bid_timer_seconds smallint NOT NULL DEFAULT 10 CHECK (bid_timer_seconds BETWEEN 5 AND 60),
@@ -643,7 +645,7 @@ ALTER TABLE rooms ADD COLUMN season_id uuid UNIQUE REFERENCES seasons(id);
 ALTER TABLE tournaments ADD COLUMN season_id uuid UNIQUE REFERENCES seasons(id);
 ```
 
-The final script was executed on PostgreSQL (PGlite) against stubs of `users`, `franchises`, `players`, `rooms` and `tournaments`. It runs without errors, and these checks passed: a mini season accepts 5 retentions and rejects a 6th; a player cannot have two active contracts; one owner cannot hold two franchises in a league; the league settings reject out-of-range values (two meetings per pair at most, a bid timer between 5 and 60 seconds); empty and over-300-character chat messages are rejected; a rating of 100 and a profile without an age confirmation are rejected; and deleting a league removes its contracts. That last test found a bug (contracts blocked a league from being deleted), which is fixed in the script above. The season kind (mega or mini), the capped and uncapped limits and the rule that each table holds exactly 5 teams are checked in application code (`shared/rules`), not in SQL. **Not built:** deleting a whole league that has an auction and tournament needs a purge job. The Phase 1 bid ledger is append-only (a trigger blocks deletes), so the job must run under a privileged role that can bypass it, and it must delete `rooms` and `tournaments` for the league's seasons first.
+The final script was executed on PostgreSQL (PGlite) against stubs of `users`, `franchises`, `players`, `rooms` and `tournaments`. It runs without errors, and these checks passed: a mini season accepts 6 retentions and rejects a 7th; a player cannot have two active contracts; one owner cannot hold two franchises in a league; the league settings reject out-of-range values (two meetings per pair at most, a bid timer between 5 and 60 seconds); empty and over-300-character chat messages are rejected; a rating of 100 and a profile without an age confirmation are rejected; and deleting a league removes its contracts. That last test found a bug (contracts blocked a league from being deleted), which is fixed in the script above. The season kind (mega or mini), the capped and uncapped limits and the rule that each table holds exactly 5 teams are checked in application code (`shared/rules`), not in SQL. **Not built:** deleting a whole league that has an auction and tournament needs a purge job. The Phase 1 bid ledger is append-only (a trigger blocks deletes), so the job must run under a privileged role that can bypass it, and it must delete `rooms` and `tournaments` for the league's seasons first.
 
 **What players can see in History:**
 
@@ -891,7 +893,7 @@ Steps 1 to 3 (about 18 to 21 weeks) already produce a shippable product: sign-in
 | Rules and simulation | Property tests: no purse below zero, no squad over 25, no more than 4 overseas players in an XI, no bowler over 4 overs, no consecutive overs by one bowler, no more than 120 legal balls, no more than 10 wickets |
 | Determinism | The same seed gives identical output in Instant and paused modes |
 | Net run rate and standings | Worked examples, including a successful chase with 9 wickets down (not "all out") and all-out innings counted as 20 overs |
-| Seasons and retentions | Season kind follows the cycle (mega, mini, mini, mega). Season 1 allows no retentions. Mega: at most 6 retentions, 5 capped and 2 uncapped, prices follow the slabs, no RTM. Mini: at most 5 retentions at the last price, and RTM cards equal 5 minus the number retained. Retained prices are deducted from the purse and an over-budget submission is rejected |
+| Seasons and retentions | Season kind follows the cycle (mega, mini, mini, mega). Season 1 allows no retentions. Mega: no retentions, no RTM. Mini: at most 6 retentions, 5 capped and 2 uncapped, at the fixed prices in pick order, and RTM cards equal 6 minus the number retained. Retained prices are deducted from the purse and an over-budget submission is rejected |
 | Retention edge cases | A missed deadline applies `retention_default`; picks stay hidden until the window closes; retained players count toward the 25 and 8-overseas limits |
 | Joining and live rooms | The room code still works in season 4; a wrong password and an unknown code give the same reply; the 6th failed try in 15 minutes is blocked; a full league refuses a join; one account joins two leagues but cannot be live in two rooms at once; the same account cannot own two franchises in one league; a new password does not remove members; a replaced room code stops working at once |
 | Stats panel | Arena career equals the sum of its seasons; average, strike rate and economy show a dash (never NaN or Infinity) when the divisor is zero; Super Overs are excluded; season 1 shows "No Arena matches yet"; every owner sees identical numbers during a lot; the next 3 lots are preloaded; stats update after each match and match the scorecards; a past season's stats never change |
@@ -972,8 +974,8 @@ You said you will provide this data. `players.csv`, `teams.csv` and the Cricshee
 
 | Risk or decision | Plan |
 |---|---|
-| Mini-auction retention limit | **Decided:** 5 per franchise, a league setting (`mini_max_retentions`, default 5). The official IPL has no cap at mini auctions, so do not describe 5 as the official rule. An "official IPL" preset can set it to 25. |
-| RTM in mini or mega | **Decided and confirmed:** RTM exists in mini seasons only, and cards = 5 minus the players retained (keep 3, get 2). Mega seasons have no RTM. The official IPL has RTM only at mega auctions. |
+| Retentions | **Decided (26 December 2026; `docs/adr/0069`):** none in a mega season; up to 6 in a mini season (5 capped, 2 uncapped at most) at fixed prices. The limit is a league setting (`mini_max_retentions`, 0 to 6, default 6). The official IPL does it the other way round, so do not describe this as the official rule. |
+| RTM in mini or mega | **Decided and confirmed:** RTM exists in mini seasons only, and cards = 6 minus the players retained (keep 3, get 3). Mega seasons have no RTM. The official IPL has RTM only at mega auctions. |
 | Short league stage | **Decided:** default 4 matches per team (20 in total). The host can choose two meetings per pair (`group_meetings` 2: 8 per team, 40 in total). Points ties are common with 4 matches, so ties fall to wins, net run rate, then a seeded draw. This is a game format, not the official IPL one. **Reviewed 17 December 2026 (P0-10):** in the rules lab, net run rate decided about half of the playoff cut lines; the owner keeps 4 matches as the default. |
 | Room code and password | **Decided:** one code per league that never expires and works for every season; joining needs the password; the password is hashed; the creator can change the password or replace the code. |
 | Leagues per account | **Decided and confirmed:** several leagues per account (limit 10), but only one live room at a time, with no bot handover. Data from different leagues is never combined. |

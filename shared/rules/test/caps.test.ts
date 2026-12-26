@@ -1,7 +1,15 @@
 // Orange and Purple Caps (ROADMAP P4-04; docs/adr/0044): runs then strike rate, wickets then
 // economy, then shared. Player ids are real (players.csv); the figures are ones a T20 season gives.
 import { describe, expect, it } from 'vitest';
-import { mostSixes, mvp, mvpTenths, orangeCap, type PlayerTotals, purpleCap } from '../src/index';
+import {
+  mostSixes,
+  mvp,
+  mvpTenths,
+  orangeCap,
+  type PlayerTotals,
+  playerOfMatch,
+  purpleCap,
+} from '../src/index';
 import { REAL_PLAYERS } from './real-players';
 
 const [a, b, c, d] = REAL_PLAYERS.slice(0, 4).map((p) => p.playerId) as [
@@ -102,5 +110,24 @@ describe('Most Sixes and MVP (P4-06)', () => {
     expect(
       mvp([line(c, { wickets: 2 }), line(d, { sixes: 2 })]).holders.sort((x, y) => x - y),
     ).toEqual([c, d].sort((x, y) => x - y));
+  });
+});
+
+describe('player of the match', () => {
+  it('the most MVP points, even on the losing side', () => {
+    const bat = line(a, { runs: 60, fours: 4, sixes: 4 }); // 24 points
+    const bowl = line(b, { wickets: 5, dots: 9, franchiseId: 2 }); // 26.5 points
+    expect(playerOfMatch([bat, bowl], 1)?.playerId).toBe(b);
+  });
+  it('equal points: the winning side, then more runs', () => {
+    const lose = line(a, { sixes: 2, runs: 40, franchiseId: 2 });
+    const win = line(b, { wickets: 2 });
+    const winRuns = line(c, { sixes: 2, runs: 12 });
+    expect(playerOfMatch([lose, win], 1)?.playerId).toBe(b);
+    expect(playerOfMatch([lose, win, winRuns], 1)?.playerId).toBe(c);
+  });
+  it('nobody when nobody has a point', () => {
+    expect(playerOfMatch([line(a, { runs: 3 })], 1)).toBeNull();
+    expect(playerOfMatch([], null)).toBeNull();
   });
 });

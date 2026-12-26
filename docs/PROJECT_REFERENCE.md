@@ -40,11 +40,10 @@ Season flow: `SETUP → RETENTION (season 2 on) → AUCTION → TRADES → LEAGU
 
 ### Conflicts with the written rules (owner to confirm which is right)
 
+Retentions were settled on 26 December: the code's rules stand (ADR 0069).
+
 | Topic | README / CLAUDE.md | Code now |
 |---|---|---|
-| Mega retentions | Up to 6, at slab prices | None |
-| Mini retentions | Up to 5, at last price | Up to 6, at slab prices |
-| RTM cards | 5 minus kept | League limit (now 6) minus kept |
 | Trades | Human owners only; needs two or more | Bots too; one human is enough |
 | Bids | Next step only | Any amount from the next step up |
 | Lot order | Reproducible from the stored seed | `catalogPlayers` now sorts with `random()`, so the seed alone may not reproduce it |

@@ -168,24 +168,24 @@ describe('league history', () => {
     const s2 = (await history(l.creator, l.leagueId, 2)).body;
     const friend = s2.franchises[1];
     expect(friend.retention).toEqual({
-      kept: kept.map((p) => ({
+      kept: kept.map((p, i) => ({
         playerId: p.id,
         name: expect.any(String),
         role: expect.any(String),
         isOverseas: p.overseas,
-        price: p.base, // mini season: the price paid
+        price: [1800, 1400, 1100][i], // three capped players at the fixed prices
       })),
       by: 'OWNER',
-      rtmCards: 2,
+      rtmCards: 3,
     });
     expect(friend.players.map((p: { source: string }) => p.source)).toEqual([
       'RETAINED',
       'RETAINED',
       'RETAINED',
     ]);
-    expect(friend.spent).toBe(kept.reduce((t, p) => t + p.base, 0));
+    expect(friend.spent).toBe(1800 + 1400 + 1100);
     const creator = s2.franchises[5];
-    expect(creator.retention).toMatchObject({ kept: [], by: 'OWNER', rtmCards: 5 });
+    expect(creator.retention).toMatchObject({ kept: [], by: 'OWNER', rtmCards: 6 });
     expect(s2.franchises[0].retention.by).toBe('BOT');
 
     // The auction starts: every lot in order; then some results (written as the ledger would).

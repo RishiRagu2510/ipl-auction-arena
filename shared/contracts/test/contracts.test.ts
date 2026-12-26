@@ -255,6 +255,7 @@ describe('client commands', () => {
     'auction.start': {},
     'auction.pause': {},
     'auction.resume': {},
+    'auction.skip_player': {},
     'auction.skip_set': {},
     'auction.skip_to_tournament': {},
   };

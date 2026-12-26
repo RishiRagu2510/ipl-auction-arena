@@ -131,7 +131,10 @@ describe('lineupErrors', () => {
     expect(lineupErrors(s, l)).toContain(code);
   });
   it('refuses a fifth overseas player in the XI, but allows overseas substitutes', () => {
-    const big = squad(11, 25);
+    // A real squad with overseas players to spare (six or more).
+    const big = Array.from({ length: 50 }, (_, seed) => squad(seed, 25)).find(
+      (s) => s.filter((p) => p.isOverseas).length >= 6,
+    ) as LineupPlayer[];
     const overseas = big.filter((p) => p.isOverseas);
     expect(overseas.length).toBeGreaterThanOrEqual(6);
     const domestic = big.filter((p) => !p.isOverseas);

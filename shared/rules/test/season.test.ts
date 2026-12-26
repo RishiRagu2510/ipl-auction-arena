@@ -5,10 +5,11 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   checkRetentions,
-  MEGA_CAPPED_PRICES,
-  MEGA_UNCAPPED_PRICE,
+  RETAIN_CAPPED_PRICES,
+  RETAIN_UNCAPPED_PRICE,
   type RetentionPick,
   type RetentionRules,
+  retentionLimit,
   retentionPrices,
   rtmCards,
   seasonKind,
@@ -26,7 +27,7 @@ const UNCAPPED = REAL_PLAYERS.filter((p) => !p.isCapped);
 
 /** README defaults for season 2 onward. */
 const rules = (over: Partial<RetentionRules> = {}): RetentionRules => ({
-  miniMaxRetentions: 5,
+  miniMaxRetentions: 6,
   hasPriorSquads: true,
   rtmInMini: true,
   purse: seasonPurse(2),
@@ -74,22 +75,47 @@ describe('checkRetentions: season 1', () => {
   });
 });
 
-describe('checkRetentions: mini auction', () => {
-  it('keeps up to 5 players at their last price', () => {
-    const picks = REAL_PLAYERS.slice(0, 5).map(pick);
-    const cost = picks.reduce((s, p) => s + p.lastPrice, 0);
-    expect(checkRetentions('MINI', picks, rules())).toEqual({ errors: [], cost });
+describe('checkRetentions: mini auction (owner decision, 26 December 2026; docs/adr/0069)', () => {
+  it('charges the fixed prices in the order the capped players are picked, ₹4 Cr uncapped', () => {
+    const picks = [...CAPPED.slice(0, 3), UNCAPPED[0] as RealPlayer].map(pick);
+    expect(checkRetentions('MINI', picks, rules())).toEqual({
+      errors: [],
+      cost: 1800 + 1400 + 1100 + 400,
+    });
   });
 
-  it('rejects a 6th retention (README example)', () => {
-    expect(checkRetentions('MINI', REAL_PLAYERS.slice(0, 6).map(pick), rules()).errors).toEqual([
-      'TOO_MANY_RETENTIONS',
+  it('allows 5 capped and 1 uncapped, or 4 capped and 2 uncapped', () => {
+    const fiveOne = [...CAPPED.slice(0, 5), ...UNCAPPED.slice(0, 1)].map(pick);
+    expect(checkRetentions('MINI', fiveOne, rules())).toEqual({ errors: [], cost: 7500 + 400 });
+    const fourTwo = [...CAPPED.slice(0, 4), ...UNCAPPED.slice(0, 2)].map(pick);
+    expect(checkRetentions('MINI', fourTwo, rules())).toEqual({ errors: [], cost: 6100 + 800 });
+  });
+
+  it('rejects a 7th retention, a 6th capped and a 3rd uncapped player', () => {
+    expect(
+      checkRetentions('MINI', [...CAPPED.slice(0, 5), ...UNCAPPED.slice(0, 2)].map(pick), rules())
+        .errors,
+    ).toEqual(['TOO_MANY_RETENTIONS']);
+    expect(checkRetentions('MINI', CAPPED.slice(0, 6).map(pick), rules()).errors).toEqual([
+      'TOO_MANY_CAPPED',
+    ]);
+    expect(checkRetentions('MINI', UNCAPPED.slice(0, 3).map(pick), rules()).errors).toEqual([
+      'TOO_MANY_UNCAPPED',
     ]);
   });
 
-  it('uses the league setting mini_max_retentions', () => {
-    const picks = REAL_PLAYERS.slice(0, 6).map(pick);
-    expect(checkRetentions('MINI', picks, rules({ miniMaxRetentions: 25 })).errors).toEqual([]);
+  it('follows a lower league setting, and never allows more than 6', () => {
+    const three = CAPPED.slice(0, 3).map(pick);
+    expect(checkRetentions('MINI', three, rules({ miniMaxRetentions: 3 })).errors).toEqual([]);
+    expect(
+      checkRetentions('MINI', CAPPED.slice(0, 4).map(pick), rules({ miniMaxRetentions: 3 })).errors,
+    ).toEqual(['TOO_MANY_RETENTIONS']);
+    expect(retentionLimit('MINI', { miniMaxRetentions: 10 })).toBe(6);
+  });
+
+  it('ignores what the player was bought for', () => {
+    const picks = CAPPED.slice(0, 2).map((p) => ({ ...pick(p), lastPrice: 30 }));
+    expect(checkRetentions('MINI', picks, rules()).cost).toBe(1800 + 1400);
   });
 
   it('rejects a duplicate pick', () => {
@@ -98,55 +124,32 @@ describe('checkRetentions: mini auction', () => {
   });
 
   it('rejects picks that cost more than the purse', () => {
-    const picks = REAL_PLAYERS.filter((p) => p.basePrice === 200)
-      .slice(0, 5)
-      .map(pick); // 5 x ₹2 Cr = ₹10 Cr
-    expect(checkRetentions('MINI', picks, rules({ purse: 999 })).errors).toEqual([
+    const picks = CAPPED.slice(0, 2).map(pick);
+    expect(checkRetentions('MINI', picks, rules({ purse: 3199 })).errors).toEqual([
       'PURSE_EXCEEDED',
     ]);
+  });
+
+  it('holds the official 2025 retention prices in lakh', () => {
+    expect(RETAIN_CAPPED_PRICES).toEqual([1800, 1400, 1100, 1800, 1400]);
+    expect(RETAIN_UNCAPPED_PRICE).toBe(400);
   });
 });
 
 describe('checkRetentions: later mega auction', () => {
-  it('charges the capped slabs in the order the capped players are picked (README example)', () => {
-    const picks = [...CAPPED.slice(0, 3), UNCAPPED[0] as RealPlayer].map(pick);
-    expect(checkRetentions('MEGA', picks, rules()).cost).toBe(1800 + 1400 + 1100 + 400);
-  });
-
-  it('allows 5 capped and 1 uncapped, or 4 capped and 2 uncapped', () => {
-    const fiveOne = [...CAPPED.slice(0, 5), ...UNCAPPED.slice(0, 1)].map(pick);
-    expect(checkRetentions('MEGA', fiveOne, rules())).toEqual({ errors: [], cost: 7500 + 400 });
-    const fourTwo = [...CAPPED.slice(0, 4), ...UNCAPPED.slice(0, 2)].map(pick);
-    expect(checkRetentions('MEGA', fourTwo, rules())).toEqual({ errors: [], cost: 6100 + 800 });
-  });
-
-  it('rejects a 7th retention, a 6th capped and a 3rd uncapped player', () => {
-    expect(
-      checkRetentions('MEGA', [...CAPPED.slice(0, 5), ...UNCAPPED.slice(0, 2)].map(pick), rules())
-        .errors,
-    ).toEqual(['TOO_MANY_RETENTIONS']);
-    expect(checkRetentions('MEGA', CAPPED.slice(0, 6).map(pick), rules()).errors).toEqual([
-      'TOO_MANY_CAPPED',
+  it('nobody is kept', () => {
+    expect(retentionLimit('MEGA', rules())).toBe(0);
+    expect(checkRetentions('MEGA', [], rules())).toEqual({ errors: [], cost: 0 });
+    expect(checkRetentions('MEGA', CAPPED.slice(0, 1).map(pick), rules()).errors).toEqual([
+      'TOO_MANY_RETENTIONS',
     ]);
-    expect(checkRetentions('MEGA', UNCAPPED.slice(0, 3).map(pick), rules()).errors).toEqual([
-      'TOO_MANY_UNCAPPED',
-    ]);
-  });
-
-  it('ignores the last price at a mega auction', () => {
-    const picks = CAPPED.slice(0, 2).map((p) => ({ ...pick(p), lastPrice: 30 }));
-    expect(checkRetentions('MEGA', picks, rules()).cost).toBe(1800 + 1400);
-  });
-
-  it('holds the official 2025 retention prices in lakh', () => {
-    expect(MEGA_CAPPED_PRICES).toEqual([1800, 1400, 1100, 1800, 1400]);
-    expect(MEGA_UNCAPPED_PRICE).toBe(400);
   });
 });
 
-describe('rtmCards (mini auctions only; cards = 5 minus players retained)', () => {
-  it('gives 2 cards to a franchise that keeps 3 (README example)', () => {
-    expect(rtmCards('MINI', 3, rules())).toBe(2);
+describe('rtmCards (mini auctions only; cards = the limit, 6, less players retained)', () => {
+  it('gives 3 cards to a franchise that keeps 3 (README example)', () => {
+    expect(rtmCards('MINI', 3, rules())).toBe(3);
+    expect(rtmCards('MINI', 3, rules({ miniMaxRetentions: 10 }))).toBe(3);
   });
 
   it('gives no cards at a mega auction or when rtm_in_mini is off', () => {
@@ -155,27 +158,29 @@ describe('rtmCards (mini auctions only; cards = 5 minus players retained)', () =
   });
 
   it('never goes below zero', () => {
-    expect(rtmCards('MINI', 5, rules())).toBe(0);
+    expect(rtmCards('MINI', 6, rules())).toBe(0);
   });
 });
 
 describe('properties over shuffled real players', () => {
-  it('a mini retention is legal exactly when it keeps at most 5, and its cards fill the rest', () => {
+  it('a mini retention is legal exactly within the limits, and its cards fill the rest', () => {
     fc.assert(
       fc.property(
         fc.shuffledSubarray(REAL_PLAYERS as RealPlayer[], { minLength: 0, maxLength: 10 }),
         (players) => {
-          const { errors, cost } = checkRetentions('MINI', players.map(pick), rules());
-          expect(errors.length === 0).toBe(players.length <= 5);
-          expect(cost).toBe(players.reduce((s, p) => s + p.basePrice, 0));
+          const { errors } = checkRetentions('MINI', players.map(pick), rules());
+          const capped = players.filter((p) => p.isCapped).length;
+          expect(errors.length === 0).toBe(
+            players.length <= 6 && capped <= 5 && players.length - capped <= 2,
+          );
           if (errors.length === 0)
-            expect(players.length + rtmCards('MINI', players.length, rules())).toBe(5);
+            expect(players.length + rtmCards('MINI', players.length, rules())).toBe(6);
         },
       ),
     );
   });
 
-  it('a legal mega retention costs the first capped slabs plus ₹4 Cr per uncapped player', () => {
+  it('a legal mini retention costs the first capped prices plus ₹4 Cr per uncapped player', () => {
     fc.assert(
       fc.property(
         fc.shuffledSubarray(CAPPED as RealPlayer[], { minLength: 0, maxLength: 5 }),
@@ -188,10 +193,10 @@ describe('properties over shuffled real players', () => {
             .map((p, i) => ({ p, key: order[i] ?? 0 }))
             .sort((a, b) => a.key - b.key)
             .map((x) => x.p);
-          const slabs = MEGA_CAPPED_PRICES.slice(0, capped.length).reduce((s, x) => s + x, 0);
-          expect(checkRetentions('MEGA', picks.map(pick), rules())).toEqual({
+          const slabs = RETAIN_CAPPED_PRICES.slice(0, capped.length).reduce((s, x) => s + x, 0);
+          expect(checkRetentions('MINI', picks.map(pick), rules())).toEqual({
             errors: [],
-            cost: slabs + uncapped.length * MEGA_UNCAPPED_PRICE,
+            cost: slabs + uncapped.length * RETAIN_UNCAPPED_PRICE,
           });
         },
       ),
@@ -200,17 +205,12 @@ describe('properties over shuffled real players', () => {
 });
 
 describe('retentionPrices: what each retained player costs (P2-02 reveal, P2-03 purse)', () => {
-  it('mini: each at his last price', () => {
-    const picks = REAL_PLAYERS.slice(0, 3).map(pick);
-    expect(retentionPrices('MINI', picks)).toEqual(picks.map((p) => p.lastPrice));
-  });
-
-  it('mega: capped players take the slabs in pick order, uncapped ₹4 Cr', () => {
+  it('mini: capped players take the fixed prices in pick order, uncapped ₹4 Cr', () => {
     const [c1, c2, c3] = CAPPED.map(pick) as [RetentionPick, RetentionPick, RetentionPick];
     const [u1] = UNCAPPED.map(pick) as [RetentionPick];
-    expect(retentionPrices('MEGA', [c1, u1, c2, c3])).toEqual([
+    expect(retentionPrices('MINI', [c1, u1, c2, c3])).toEqual([
       1800,
-      MEGA_UNCAPPED_PRICE,
+      RETAIN_UNCAPPED_PRICE,
       1400,
       1100,
     ]);
@@ -225,7 +225,7 @@ describe('retentionPrices: what each retained player costs (P2-02 reveal, P2-03 
           const picks = players.map(pick);
           const total = retentionPrices(kind, picks).reduce((a, b) => a + b, 0);
           expect(total).toBe(checkRetentions(kind, picks, rules({ purse: 100_000 })).cost);
-          expect(MEGA_CAPPED_PRICES.length).toBe(5);
+          expect(RETAIN_CAPPED_PRICES.length).toBe(5);
         },
       ),
     );

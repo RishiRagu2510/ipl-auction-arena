@@ -2,6 +2,7 @@
 // decisions, 20 December 2026; docs/adr/0065). Player for player, between two human owners; each
 // player keeps his contract price, so a franchise's purse (the season purse less its players'
 // prices) moves by the difference. Every check here; the server runs it again at acceptance.
+import { DEFAULT_BOT_SETTINGS, type Role, type RoleRatings, roleRating } from './bots';
 import { canFieldXi } from './lineup';
 import { AUCTION_DEFAULTS } from './money';
 
@@ -105,4 +106,39 @@ export function checkTrade(t: TradeInput): TradeCheck {
     }
   }
   return { errors: [...errors], from, to };
+}
+
+export interface TradeWorth {
+  role: Role;
+  /** Base price and contract price, whole lakh. */
+  basePrice: number;
+  price: number;
+  /** Ratings in this league. */
+  bat: number;
+  bowl: number;
+}
+
+/**
+ * What a player is worth to a bot in a trade, whole lakh: half his base price, moved by his rating
+ * as in the auction, and half what he was bought for.
+ */
+export function tradeWorth(p: TradeWorth, roles: RoleRatings): number {
+  const start = roleRating({ role: p.role, ...roles[p.role] });
+  const factor = Math.max(0, 100 + DEFAULT_BOT_SETTINGS.ratingPct * (roleRating(p) - start));
+  return Math.floor((p.basePrice * factor + p.price * 100) / 200);
+}
+
+/**
+ * Whether a bot takes a trade: what it gets is worth at least what it gives, and its best new
+ * player at least three quarters of the best one it loses (a star is not bought with fillers).
+ */
+export function botAcceptsTrade(
+  gets: readonly TradeWorth[],
+  gives: readonly TradeWorth[],
+  roles: RoleRatings,
+): boolean {
+  const worth = (list: readonly TradeWorth[]) => list.map((p) => tradeWorth(p, roles));
+  const [got, given] = [worth(gets), worth(gives)];
+  const sum = (x: number[]) => x.reduce((t, n) => t + n, 0);
+  return sum(got) >= sum(given) && Math.max(0, ...got) * 4 >= Math.max(0, ...given) * 3;
 }

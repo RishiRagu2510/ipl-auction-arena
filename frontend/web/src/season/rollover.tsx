@@ -89,8 +89,11 @@ export function SeasonCard({
       <Card>
         <h2 className="mb-2 text-lg font-bold">Season {seasonNo} is over</h2>
         <p className="mb-3 text-sm text-ink-muted">
-          Season {next} is a {kind}. Every franchise gets a purse of {formatLakh(purse)}, keeps its
-          squad for now, and then chooses whom to retain. Settings can still change until it starts.
+          Season {next} is a {kind}. Every franchise gets a purse of {formatLakh(purse)}
+          {kind === 'mega auction'
+            ? '. Nobody is retained: every player goes back into the auction.'
+            : ', keeps its squad for now, and then chooses whom to retain.'}{' '}
+          Settings can still change until it starts.
         </p>
         {problem ? <Alert tone="error">{problem}</Alert> : null}
         {isCreator ? (
@@ -214,8 +217,8 @@ function RetentionStatus({
 
 const ERROR_WORDS: Record<string, string> = {
   TOO_MANY_RETENTIONS: 'That is more players than you may keep.',
-  TOO_MANY_CAPPED: 'At most 5 capped players in a mega season.',
-  TOO_MANY_UNCAPPED: 'At most 2 uncapped players in a mega season.',
+  TOO_MANY_CAPPED: 'At most 5 capped players.',
+  TOO_MANY_UNCAPPED: 'At most 2 uncapped players.',
   PURSE_EXCEEDED: 'They cost more than your purse.',
   DUPLICATE_PLAYER: 'A player can be picked once.',
 };
@@ -263,10 +266,8 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 font-semibold">
-        Keep up to {v.maxRetentions} players
-        {v.kind === 'MINI'
-          ? ' (capped: ₹18, 14, 11, 18, 14 Cr in the order you pick; uncapped ₹4 Cr)'
-          : ' (no retentions in mega auction)'}
+        Keep up to {v.maxRetentions} players: at most 5 capped (₹18, 14, 11, 18, 14 Cr in the order
+        you pick) and 2 uncapped (₹4 Cr each)
       </legend>
       <div
         className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
@@ -332,7 +333,7 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
                         <span className="font-mono font-semibold text-gold-300">
                           {formatLakh(priceOf.get(p.playerId) ?? 0)}
                         </span>
-                        {v.kind === 'MEGA' && picks.indexOf(p.playerId) > 0 ? (
+                        {p.isCapped && picks.indexOf(p.playerId) > 0 ? (
                           <Button
                             variant="ghost"
                             aria-label={`Pick ${p.name} earlier`}
@@ -355,9 +356,7 @@ function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }
       <p data-testid="retention-summary" aria-live="polite">
         Keeping {picks.length} of {v.maxRetentions} for {formatLakh(sum.cost)} · purse left{' '}
         {formatLakh(Math.max(0, sum.purseLeft))}
-        {v.kind === 'MINI' && v.rtmInMini
-          ? ` · ${sum.rtmCards} RTM ${sum.rtmCards === 1 ? 'card' : 'cards'}`
-          : ''}
+        {v.rtmInMini ? ` · ${sum.rtmCards} RTM ${sum.rtmCards === 1 ? 'card' : 'cards'}` : ''}
       </p>
       {sum.errors.map((e) => (
         <p key={e} className="text-bad" role="alert">

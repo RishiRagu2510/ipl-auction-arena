@@ -124,7 +124,7 @@ describe('opening', () => {
     const l = await seasonTwo('Open');
     const opened = await l.socket.nextOf('retention.opened');
     const deadline = opened.payload.deadline as number;
-    expect(opened.payload).toMatchObject({ seasonNo: 2, maxRetentions: 5 });
+    expect(opened.payload).toMatchObject({ seasonNo: 2, maxRetentions: 6 });
     expect(deadline - t0).toBeGreaterThan(9.5 * 60_000);
     expect(deadline - t0).toBeLessThan(10.5 * 60_000);
     const v = await view(l.friend, l.seasonId);
@@ -133,7 +133,7 @@ describe('opening', () => {
       kind: 'MINI',
       status: 'OPEN',
       deadline,
-      maxRetentions: 5,
+      maxRetentions: 6,
       rtmInMini: true,
       purse: 12500,
       submitted: 0,
@@ -155,7 +155,7 @@ describe('submitting', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual({
       playerIds: mine,
-      cost: (squads[1] ?? []).slice(0, 3).reduce((s, p) => s + p.base, 0),
+      cost: 1800 + 1400 + 1100, // three capped players
     });
     expect((await l.socket.nextOf('retention.submitted')).payload).toEqual({ count: 1 });
     const other = await view(l.creator, l.seasonId);
@@ -175,12 +175,19 @@ describe('submitting', () => {
     l.socket.ws.close();
   });
 
-  it('refuses a 6th pick, a duplicate, a player from another squad and an outsider', async () => {
+  it('refuses too many picks, a duplicate, a player from another squad and an outsider', async () => {
     const l = await seasonTwo('Refuse');
     const own = (squads[1] ?? []).map((p) => p.id);
     const code = async (cookie: string, ids: number[]) =>
       (await put(cookie, l.seasonId, ids)).body.error.code;
-    expect(await code(l.friend, own.slice(0, 6))).toBe('TOO_MANY_RETENTIONS');
+    // The creator's squad has both capped and uncapped players to spare.
+    const capped = (squads[5] ?? []).filter((p) => p.capped).map((p) => p.id);
+    const uncapped = (squads[5] ?? []).filter((p) => !p.capped).map((p) => p.id);
+    expect(await code(l.creator, [...capped.slice(0, 5), ...uncapped.slice(0, 2)])).toBe(
+      'TOO_MANY_RETENTIONS',
+    );
+    expect(await code(l.creator, capped.slice(0, 6))).toBe('TOO_MANY_CAPPED');
+    expect(await code(l.creator, uncapped.slice(0, 3))).toBe('TOO_MANY_UNCAPPED');
     expect(await code(l.friend, [own[0] as number, own[0] as number])).toBe('DUPLICATE_PLAYER');
     expect(await code(l.friend, [(squads[0] ?? [])[0]?.id as number])).toBe('NOT_IN_SQUAD');
     const outsider = await member('Refuse Outsider');
@@ -206,15 +213,15 @@ describe('closing', () => {
     const of = (f: number) => revealed.picks.find((p) => p.franchiseId === f)?.players ?? [];
     expect(of(2).map((p) => p.playerId)).toEqual(friendPicks);
     expect(of(6).map((p) => p.playerId)).toEqual(creatorPicks);
-    // Mini: each at the price paid for him.
-    expect(of(6).map((p) => p.price)).toEqual((squads[5] ?? []).slice(0, 4).map((p) => p.base));
-    // Bots kept up to 5 each, from their own squads; RTM cards = 5 minus players kept.
+    // The fixed prices, in the order picked.
+    expect(of(6).map((p) => p.price)).toEqual([1800, 1400, 1100, 1800]);
+    // Bots kept up to 6 each, from their own squads; RTM cards = 6 minus players kept.
     for (const f of [1, 3, 4, 5, 7, 8, 9, 10]) {
       const own = new Set((squads[f - 1] ?? []).map((p) => p.id));
-      expect(of(f).length).toBeLessThanOrEqual(5);
+      expect(of(f).length).toBeLessThanOrEqual(6);
       expect(of(f).every((p) => own.has(p.playerId))).toBe(true);
     }
-    for (const c of revealed.rtmCards) expect(c.cards).toBe(5 - of(c.franchiseId).length);
+    for (const c of revealed.rtmCards) expect(c.cards).toBe(6 - of(c.franchiseId).length);
     const v = await view(l.friend, l.seasonId);
     expect(v.status).toBe('CLOSED');
     expect(v.revealed).toEqual(revealed.picks);
@@ -237,7 +244,8 @@ describe('closing', () => {
     };
     const friend = revealed.picks.find((p) => p.franchiseId === 2)?.players.map((p) => p.playerId);
     // AUTO_TOP (docs/adr/0011): best league form first (season 2's frozen ratings, P5-05, minus
-    // the role's starting value), then the price paid, then the lower id; up to 5.
+    // the role's starting value), then the price paid, then the lower id; up to 6, with 5
+    // capped and 2 uncapped at most.
     const roles = (await roleRatings(
       app.db,
       (await ratingsVersion(app.db)) as string,
@@ -247,10 +255,15 @@ describe('closing', () => {
       const r = rated.get(p.id) ?? roles[p.role];
       return roleRating({ role: p.role, ...r }) - roleRating({ role: p.role, ...roles[p.role] });
     };
-    const order = [...(squads[1] ?? [])]
-      .sort((a, b) => form(b) - form(a) || b.base - a.base || a.id - b.id)
-      .map((p) => p.id);
-    expect(friend).toEqual(order.slice(0, 5));
+    const order = [...(squads[1] ?? [])].sort(
+      (a, b) => form(b) - form(a) || b.base - a.base || a.id - b.id,
+    );
+    const best: typeof order = [];
+    for (const p of order) {
+      const alike = best.filter((x) => x.capped === p.capped).length;
+      if (best.length < 6 && alike < (p.capped ? 5 : 2)) best.push(p);
+    }
+    expect(friend).toEqual(best.map((p) => p.id));
     // Season 1 was played, so the order is no longer simply the most expensive.
     expect(rated.size).toBeGreaterThan(100);
     expect(revealed.picks.find((p) => p.franchiseId === 6)?.players).toEqual([]);
@@ -325,7 +338,7 @@ describe('contracts and purses at the close (P2-03)', () => {
       purse: number;
       squadSize: number;
     }[];
-    const cost = keep.reduce((s, p) => s + p.base, 0);
+    const cost = 1800 + 1400 + 1100; // three capped players
     expect(franchises.find((f) => f.franchiseId === 2)).toMatchObject({
       purse: 12500 - cost,
       squadSize: 3,
@@ -339,7 +352,7 @@ describe('contracts and purses at the close (P2-03)', () => {
     const open = rows.filter((r) => r.to_season === null);
     expect(open.map((r) => [r.player_id, r.from_season, r.price, r.source])).toEqual(
       keep
-        .map((p) => [p.id, 2, p.base, 'RETAINED'])
+        .map((p, i) => [p.id, 2, [1800, 1400, 1100][i], 'RETAINED'])
         .sort((a, b) => (a[0] as number) - (b[0] as number)),
     );
     // Every season 1 contract ended with season 1, kept or not (the kept ones continue as RETAINED).
@@ -353,11 +366,11 @@ describe('contracts and purses at the close (P2-03)', () => {
   });
 
   it('a cost over the purse is refused with PURSE_EXCEEDED', async () => {
-    // A season whose purse is ₹5 Cr (set on the season itself: the league settings allow ₹10 Cr
-    // at least since P3-01): three ₹2 Cr players do not fit.
+    // A season whose purse is ₹40 Cr (set on the season itself): two capped players (₹18 and 14 Cr)
+    // fit, a third (₹11 Cr) does not.
     const l = await seasonTwo('Purse');
-    await app.db.query('UPDATE league.seasons SET purse = 500 WHERE id = $1', [l.seasonId]);
-    const dear = (squads[1] ?? []).filter((p) => p.base === 200).slice(0, 3);
+    await app.db.query('UPDATE league.seasons SET purse = 4000 WHERE id = $1', [l.seasonId]);
+    const dear = (squads[1] ?? []).filter((p) => p.capped).slice(0, 3);
     expect(dear).toHaveLength(3);
     const r = await put(
       l.friend,
@@ -377,16 +390,13 @@ describe('contracts and purses at the close (P2-03)', () => {
     l.socket.ws.close();
   });
 
-  it('mega season: capped players take the slabs in pick order, uncapped ₹4 Cr, at most 6', async () => {
-    // mega_every 2: seasons 1, 3, 5 ... are mega auctions. Season 2 (mini) keeps three players,
-    // then season 3's mega retention prices them by the slabs.
+  it('mega season: nobody is kept, and everyone kept before goes back into the pool', async () => {
+    // mega_every 2: seasons 1, 3, 5 ... are mega auctions. Season 2 (mini) keeps three players.
     const l = await seasonTwo('Mega', async (leagueId) => {
       await app.db.query('UPDATE league.leagues SET mega_every = 2 WHERE id = $1', [leagueId]);
     });
-    const own = squads[1] ?? [];
-    const [c1, c2] = own.filter((p) => p.capped).map((p) => p.id) as [number, number];
-    const [u1] = own.filter((p) => !p.capped).map((p) => p.id) as [number];
-    await put(l.friend, l.seasonId, [c1, c2, u1]);
+    const kept = (squads[1] ?? []).slice(0, 3).map((p) => p.id);
+    await put(l.friend, l.seasonId, kept);
     await put(l.creator, l.seasonId, []);
     await l.socket.nextOf('retention.revealed');
     // Test clock: season 2's auction and matches are not played here (its squads are only the
@@ -397,16 +407,14 @@ describe('contracts and purses at the close (P2-03)', () => {
     const seasonId = (await call('GET', `/api/leagues/${l.leagueId}`, l.creator)).body
       .seasonId as string;
     const v = await view(l.friend, seasonId);
-    expect([v.kind, v.maxRetentions, v.squad.length]).toEqual(['MEGA', 6, 3]);
-    const picks = [c2, u1, c1];
-    const r = await put(l.friend, seasonId, picks);
-    expect(r.body).toEqual({ playerIds: picks, cost: 1800 + 400 + 1400 });
+    expect([v.kind, v.maxRetentions, v.squad.length]).toEqual(['MEGA', 0, 3]);
+    expect((await put(l.friend, seasonId, kept.slice(0, 1))).body.error.code).toBe(
+      'TOO_MANY_RETENTIONS',
+    );
+    await put(l.friend, seasonId, []);
     await put(l.creator, seasonId, []);
     await l.socket.nextOf('retention.revealed');
-    const open = (await contracts(l.leagueId, 2)).filter((x) => x.to_season === null);
-    const price = new Map(open.map((x) => [x.player_id, x.price]));
-    expect(picks.map((id) => price.get(id))).toEqual([1800, 400, 1400]);
-    expect(open.every((x) => x.from_season === 3 && x.source === 'RETAINED')).toBe(true);
+    expect((await contracts(l.leagueId, 2)).filter((x) => x.to_season === null)).toEqual([]);
     l.socket.ws.close();
   });
 });

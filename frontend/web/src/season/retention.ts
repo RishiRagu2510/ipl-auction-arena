@@ -20,7 +20,7 @@ export function summarize(v: RetentionView, picks: number[]): Summary {
     return p ? [{ playerId: id, capped: p.isCapped, lastPrice: p.lastPrice }] : [];
   });
   const rules = {
-    miniMaxRetentions: v.kind === 'MINI' ? v.maxRetentions : 5,
+    miniMaxRetentions: v.maxRetentions,
     hasPriorSquads: v.seasonNo > 1,
     rtmInMini: v.rtmInMini,
     purse: v.purse,
@@ -40,7 +40,7 @@ export function summarize(v: RetentionView, picks: number[]): Summary {
 export const toggle = (picks: number[], id: number) =>
   picks.includes(id) ? picks.filter((x) => x !== id) : [...picks, id];
 
-/** Moves a pick one place earlier (in a mega season the order sets the slab price). */
+/** Moves a pick one place earlier (the order sets each capped player's price). */
 export function moveUp(picks: number[], id: number): number[] {
   const i = picks.indexOf(id);
   if (i <= 0) return picks;

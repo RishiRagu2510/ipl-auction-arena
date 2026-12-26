@@ -40,9 +40,9 @@ Use two browsers, for example Chrome and Safari (or one private window), so you 
 4. Check that:
    - [ ] Season 2 opens with **Season 2: retention**, and every purse shows **₹125 Cr** (₹120 Cr plus ₹5 Cr).
    - [ ] Each owner sees their own season 1 squad to choose from.
-   - [ ] You cannot keep more than **5** players. Try a 6th: it is refused.
+   - [ ] You cannot keep more than **6** players (at most 5 capped and 2 uncapped). Try more: it is refused.
    - [ ] After retention closes, each kept player's price has come off that owner's purse.
-   - [ ] Each owner's **RTM cards = 5 minus players kept**.
+   - [ ] Each owner's **RTM cards = 6 minus players kept**.
    - [ ] In the mini auction, when a player you released is sold to the other owner, you are offered **Right to match**. Use it once, and check that the player joins your squad at the winning price.
    - [ ] When the mini auction ends, every squad has 18 to 25 players and at most 8 overseas.
 

@@ -513,6 +513,9 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
         const os = xiPlayers.filter((p) => p.isOverseas).length;
         const batCount = xiPlayers.filter((p) => p.role === 'BAT' || p.role === 'WK' || p.role === 'AR').length;
         const gaps: string[] = [];
+        if (xiPlayers.length < 11) {
+          gaps.push(`Need ${11 - xiPlayers.length} more player(s) for XI`);
+        }
         if (wk === 0) {
           const bWk = bench.find((p) => p.role === 'WK');
           gaps.push(bWk ? `No WK in XI — add ${bWk.name}` : 'No specialist WK in XI');
@@ -526,7 +529,19 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
           gaps.push(bBat ? `Thin batting — consider ${bBat.name}` : 'Thin batting depth');
         }
         if (os > 4) gaps.push('Too many overseas (>4)');
-        const score = Math.min(100, Math.max(40, 60 + Math.min(20, bowlers * 4) + (wk > 0 ? 10 : 0) + (batCount >= 6 ? 10 : 0) - (os > 4 ? 20 : 0)));
+        const batScore = Math.min(10, Math.round((batCount / 7) * 10));
+        const bowlScore = Math.min(10, Math.round((bowlers / 5) * 10));
+        const score = Math.min(
+          100,
+          Math.max(
+            20,
+            Math.round((xiPlayers.length / 11) * 40) +
+              Math.min(25, bowlers * 5) +
+              (wk > 0 ? 15 : 0) +
+              (batCount >= 6 ? 20 : batCount * 3) -
+              (os > 4 ? 20 : 0),
+          ),
+        );
         return (
           <div className="mt-2 rounded-xl bg-night-800/50 p-3 text-xs text-ink-muted ring-1 ring-night-700/80">
             <div className="mb-1 flex items-center justify-between gap-2">
@@ -536,7 +551,7 @@ function LineupEditor({ v, seasonId, live }: { v: MatchesView; seasonId: string;
               </span>
             </div>
             <p>
-              Batters/AR: {batCount} · Bowling options: {bowlers} · WK: {wk} · OS: {os}/4
+              Bat {batScore}/10 · Bowl {bowlScore}/10 · WK: {wk} · OS: {os}/4
             </p>
             {gaps.length ? (
               <p className="mt-1 text-amber-200">{gaps.join(' · ')}</p>

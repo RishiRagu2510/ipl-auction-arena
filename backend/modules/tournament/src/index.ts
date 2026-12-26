@@ -24,6 +24,7 @@ export {
   addPlayoffFixture,
   allFixtures,
   archiveContent,
+  createHand,
   dropCards,
   dueHand,
   dueLive,

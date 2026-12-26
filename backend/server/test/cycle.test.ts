@@ -124,32 +124,27 @@ describe('the cycle', () => {
       expect(s.ruleset).toMatchObject({ kind: s.kind, megaEvery: 3, purse: s.purse });
       kinds.push(s.kind);
       const view = (await call('GET', `/api/seasons/${s.seasonId}/retention`, l.creator)).body;
-      expect(view).toMatchObject({ kind: s.kind, maxRetentions: s.kind === 'MEGA' ? 6 : 5 });
+      expect(view).toMatchObject({ kind: s.kind, maxRetentions: s.kind === 'MEGA' ? 0 : 6 });
     }
     expect(kinds).toEqual(['MEGA', 'MINI', 'MINI', 'MEGA', 'MINI', 'MINI', 'MEGA', 'MINI']);
   });
 
-  it('a mega season after season 1: 6 retentions (5 capped, 2 uncapped) at the slab prices, no RTM cards', async () => {
+  it('a mega season after season 1: nobody is kept, no RTM cards, every player is released', async () => {
     const l = await league('Mega');
     for (let n = 2; n <= 4; n++) await next(l.leagueId, l.creator);
     const d = await detail(l.leagueId, l.creator);
     expect(d).toMatchObject({ seasonNo: 4, seasonKind: 'MEGA' });
     const own = squads[5] ?? [];
-    const capped = own.filter((p) => p.capped).map((p) => p.id);
-    const uncapped = own.filter((p) => !p.capped).map((p) => p.id);
-    expect(capped.length).toBeGreaterThanOrEqual(5);
-    expect(uncapped.length).toBeGreaterThanOrEqual(2);
     const put = (ids: number[]) =>
       call('PUT', `/api/seasons/${d.seasonId}/retention`, l.creator, { playerIds: ids });
-    expect((await put([...capped.slice(0, 5), ...uncapped.slice(0, 2)])).body.error.code).toBe(
-      'TOO_MANY_RETENTIONS',
+    expect((await put([own[0]?.id as number])).body.error.code).toBe('TOO_MANY_RETENTIONS');
+    const ok = await put([]);
+    expect([ok.status, ok.body.cost]).toEqual([200, 0]);
+    const { rows } = await app.db.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM league.contracts WHERE league_id = $1 AND to_season IS NULL',
+      [l.leagueId],
     );
-    expect(capped.length).toBeGreaterThanOrEqual(6);
-    expect((await put(capped.slice(0, 6))).body.error.code).toBe('TOO_MANY_CAPPED');
-    expect((await put(uncapped.slice(0, 3))).body.error.code).toBe('TOO_MANY_UNCAPPED');
-    const ok = await put([...capped.slice(0, 5), uncapped[0] as number]);
-    expect(ok.status).toBe(200);
-    expect(ok.body.cost).toBe(1800 + 1400 + 1100 + 1800 + 1400 + 400);
+    expect(rows[0]?.n).toBe(0); // bots keep nobody either
     // The only human submitted: the window closed. Mega seasons have no RTM.
     const cards = await seasonRtmCards(app.db, d.seasonId);
     expect(cards.size).toBe(10);
@@ -166,7 +161,7 @@ describe('league settings', () => {
       bidTimerSeconds: 15,
     });
     expect(changed.status).toBe(200);
-    expect(changed.body).toMatchObject({ megaEvery: 2, bidTimerSeconds: 15, miniMaxRetentions: 5 });
+    expect(changed.body).toMatchObject({ megaEvery: 2, bidTimerSeconds: 15, miniMaxRetentions: 6 });
     const kinds = ['MEGA'];
     for (let n = 2; n <= 5; n++) kinds.push((await next(l.leagueId, l.creator)).kind);
     expect(kinds).toEqual(['MEGA', 'MINI', 'MEGA', 'MINI', 'MEGA']);

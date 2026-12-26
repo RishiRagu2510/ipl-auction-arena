@@ -224,7 +224,7 @@ describe('starting the next season (P2-01 "done when")', () => {
       kind: 'MINI',
       purse: 12500,
       megaEvery: 3,
-      miniMaxRetentions: 5,
+      miniMaxRetentions: 6,
       rtmInMini: true,
       retentionMinutes: 10,
       retentionDefault: 'AUTO_TOP',

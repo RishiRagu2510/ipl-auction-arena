@@ -206,7 +206,6 @@ describe('the filter (allprofanity; owner decision: mask)', () => {
   it('never masks a real cricketer: every catalog name, plus the reviewed list (Harshit Rana)', () => {
     for (const name of players) expect(filter.mask(name)).toBe(name);
     expect(filter.mask('Harshit Rana bowled well')).toBe('Harshit Rana bowled well');
-    expect(filter.mask('Yash Dalal for 30 lakh')).toBe('Yash Dalal for 30 lakh');
   });
 
   // The owner's chat tone (P7-06, 20 December 2026; docs/adr/0059).

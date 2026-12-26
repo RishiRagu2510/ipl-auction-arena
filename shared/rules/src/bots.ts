@@ -167,7 +167,7 @@ export interface RetainCandidate extends BotPlayer {
 
 /**
  * README AUTO_TOP, for an owner who misses the retention deadline: keep the best players, up to
- * the cap, within the purse and the mega capped/uncapped limits. "Best" is measured against each
+ * the cap, within the purse and the capped/uncapped limits. "Best" is measured against each
  * player's own role (docs/adr/0011): his rating minus his role's starting value (league form), then
  * the price paid for him, then the lower player id. Raw ratings across roles would always favour
  * pace bowlers (55) over batters (53) only because their scales start differently.
@@ -183,9 +183,9 @@ export function autoTopRetentions(
 
 /**
  * Bots (owner review, P0-10): walk the AUTO_TOP order but keep a player only if his fair price
- * to the bot (his value with no need premium) is at least his retention price: his last price in a
- * mini auction; the next slab, or ₹4 Cr uncapped, in a mega auction. A player bought at a premium
- * is released, so bots sometimes keep fewer, earn RTM cards and save purse.
+ * to the bot (his value with no need premium) is at least his retention price: the next
+ * fixed price, or ₹4 Cr uncapped (mini seasons; nobody is kept in a mega one). So bots often keep
+ * fewer, earn RTM cards and save purse.
  */
 export function botRetentions(
   kind: SeasonKind,

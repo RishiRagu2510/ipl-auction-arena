@@ -23,7 +23,7 @@ export {
   roleRating,
 } from './bots';
 export type { CapRace, PlayerTotals } from './caps';
-export { mostSixes, mvp, mvpTenths, orangeCap, purpleCap } from './caps';
+export { mostSixes, mvp, mvpTenths, orangeCap, playerOfMatch, purpleCap } from './caps';
 export type { Fill, FillFranchise, FillInput, FillPlayer, FillResult } from './fill';
 export { fillSquads } from './fill';
 export type { Lineup, LineupError, LineupPlayer } from './lineup';
@@ -67,11 +67,12 @@ export { finalRaiseRange, rtmMatchErrors, settleRtm } from './rtm';
 export type { RetentionError, RetentionPick, RetentionRules, SeasonKind } from './season';
 export {
   checkRetentions,
-  MEGA_CAPPED_PRICES,
-  MEGA_MAX_CAPPED,
-  MEGA_MAX_RETENTIONS,
-  MEGA_MAX_UNCAPPED,
-  MEGA_UNCAPPED_PRICE,
+  MAX_RETAINED_CAPPED,
+  MAX_RETAINED_UNCAPPED,
+  MAX_RETENTIONS,
+  RETAIN_CAPPED_PRICES,
+  RETAIN_UNCAPPED_PRICE,
+  retentionLimit,
   retentionPrices,
   rtmCards,
   seasonKind,
@@ -112,5 +113,6 @@ export type {
   TradePlayer,
   TradeSideAfter,
   TradeTeam,
+  TradeWorth,
 } from './trade';
-export { checkTrade } from './trade';
+export { botAcceptsTrade, checkTrade, tradeWorth } from './trade';

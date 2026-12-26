@@ -230,7 +230,7 @@ describe('bots in a whole mega auction of the real 2027 pool (P0-08 "done when")
 
 describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadline)', () => {
   const rule = (purse: number) => ({
-    miniMaxRetentions: 5,
+    miniMaxRetentions: 6,
     hasPriorSquads: true,
     rtmInMini: true,
     purse,
@@ -263,8 +263,8 @@ describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadli
             ).errors,
           ).toEqual([]);
           expect(picks.length).toBe(
-            kind === 'MINI'
-              ? 5
+            kind === 'MEGA'
+              ? 0
               : Math.min(
                   6,
                   Math.min(5, players.filter((p) => p.isCapped).length) +
@@ -293,7 +293,7 @@ describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadli
   });
 
   it('keeps the highest-rated players for their role first', () => {
-    const squad = POOL.filter((p) => p.role === 'BAT' && !p.isOverseas)
+    const squad = POOL.filter((p) => p.role === 'BAT' && !p.isOverseas && p.isCapped)
       .slice(0, 7)
       .map((p, i) => ({ ...p, bat: p.bat + i, lastPrice: p.basePrice }));
     const picks = autoTopRetentions('MINI', squad, rule(seasonPurse(2)), ROLES);
@@ -315,7 +315,7 @@ describe('autoTopRetentions (README AUTO_TOP, for an owner who misses the deadli
 
 describe('botRetentions (owner review: bots keep only good value)', () => {
   const rule = (purse: number) => ({
-    miniMaxRetentions: 5,
+    miniMaxRetentions: 6,
     hasPriorSquads: true,
     rtmInMini: true,
     purse,
@@ -323,18 +323,20 @@ describe('botRetentions (owner review: bots keep only good value)', () => {
   const AVG = Math.round(POOL.reduce((t, p) => t + p.basePrice, 0) / POOL.length);
   const ctx = { appetitePct: 100, poolAverageBase: AVG };
 
-  it('keeps nobody whose retention price is more than he is worth, so the bot earns RTM cards', () => {
-    // Contract prices are game output: here every player was bought for ₹30 Cr.
-    const squad = POOL.slice(0, 20).map((p) => ({ ...p, lastPrice: 3000 }));
-    expect(botRetentions('MINI', squad, rule(seasonPurse(2)), ROLES, ctx)).toEqual([]);
+  it('keeps nobody whose fixed price is more than he is worth, so the bot earns RTM cards', () => {
+    // A ₹2 Cr-base capped player costs ₹18 Cr to keep.
+    const star = POOL.find((p) => p.basePrice === 200 && !p.isOverseas && p.isCapped) as BotPlayer;
+    expect(
+      botRetentions('MINI', [{ ...star, lastPrice: 200 }], rule(seasonPurse(2)), ROLES, ctx),
+    ).toEqual([]);
   });
 
-  it('keeps good value: a ₹2 Cr-base player bought at his base price', () => {
-    const star = POOL.find((p) => p.basePrice === 200 && !p.isOverseas) as BotPlayer;
-    const squad = [{ ...star, lastPrice: 200 }];
+  it('keeps good value: a dear uncapped player for ₹4 Cr', () => {
+    const find = POOL.filter((p) => !p.isCapped).sort((a, b) => b.basePrice - a.basePrice)[0];
+    const squad = [{ ...(find as BotPlayer), basePrice: 200, lastPrice: 900 }];
     expect(
       botRetentions('MINI', squad, rule(seasonPurse(2)), ROLES, ctx).map((p) => p.playerId),
-    ).toEqual([star.playerId]);
+    ).toEqual([find?.playerId]);
   });
 
   it('never keeps more than AUTO_TOP would, and always keeps a legal set', () => {

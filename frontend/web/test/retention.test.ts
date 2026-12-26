@@ -27,7 +27,7 @@ const view = (over: Partial<RetentionView> = {}): RetentionView => ({
   kind: 'MINI',
   status: 'OPEN',
   deadline: 1797600600000,
-  maxRetentions: 5,
+  maxRetentions: 6,
   rtmInMini: true,
   purse: 12500,
   submitted: 0,
@@ -36,44 +36,45 @@ const view = (over: Partial<RetentionView> = {}): RetentionView => ({
   revealed: null,
   ...over,
 });
-const ids = (n: number, from = 0) => real.slice(from, from + n).map((p) => p.playerId);
 
 describe('summarize', () => {
-  it('mini: last prices, the purse left and the RTM cards', () => {
-    const s = summarize(view(), ids(3));
-    const cost = real.slice(0, 3).reduce((a, p) => a + p.lastPrice, 0);
-    expect(s).toMatchObject({
-      cost,
-      purseLeft: 12500 - cost,
-      rtmCards: 2,
+  const capped = real.filter((p) => p.isCapped).slice(0, 7);
+  const squad = [...capped, ...real.filter((p) => !p.isCapped)];
+  const first = (n: number) => capped.slice(0, n).map((p) => p.playerId);
+
+  it('mini: the fixed prices in pick order, the purse left and the RTM cards', () => {
+    expect(summarize(view({ squad }), first(3))).toMatchObject({
+      prices: [1800, 1400, 1100],
+      cost: 4300,
+      purseLeft: 12500 - 4300,
+      rtmCards: 3,
       errors: [],
       canSubmit: true,
     });
-    expect(s.prices).toEqual(real.slice(0, 3).map((p) => p.lastPrice));
   });
 
-  it("refuses a 6th pick and a cost over the purse, with the server's codes", () => {
-    expect(summarize(view(), ids(6)).errors).toContain('TOO_MANY_RETENTIONS');
-    expect(summarize(view({ purse: 100 }), ids(3)).errors).toContain('PURSE_EXCEEDED');
-    expect(summarize(view(), ids(6)).canSubmit).toBe(false);
+  it("refuses too many picks and a cost over the purse, with the server's codes", () => {
+    expect(summarize(view({ squad }), first(6)).errors).toEqual(['TOO_MANY_CAPPED']);
+    expect(summarize(view({ squad, maxRetentions: 2 }), first(3)).errors).toEqual([
+      'TOO_MANY_RETENTIONS',
+    ]);
+    expect(summarize(view({ squad, purse: 100 }), first(3)).errors).toContain('PURSE_EXCEEDED');
+    expect(summarize(view({ squad }), first(6)).canSubmit).toBe(false);
   });
 
-  it('mega: slabs in pick order, no RTM cards', () => {
-    const capped = real
-      .slice(0, 18)
-      .filter((p) => p.isCapped)
-      .map((p) => p.playerId);
-    const s = summarize(view({ kind: 'MEGA', maxRetentions: 6 }), capped.slice(0, 3));
-    expect([s.prices, s.cost, s.rtmCards]).toEqual([[1800, 1400, 1100], 4300, 0]);
+  it('mega: nobody is kept, no RTM cards', () => {
+    const mega = view({ squad, kind: 'MEGA', maxRetentions: 0 });
+    expect(summarize(mega, [])).toMatchObject({ cost: 0, rtmCards: 0, canSubmit: true });
+    expect(summarize(mega, first(1)).errors).toEqual(['TOO_MANY_RETENTIONS']);
   });
 
   it('keeping nobody is a valid choice', () => {
-    expect(summarize(view(), [])).toMatchObject({ cost: 0, rtmCards: 5, canSubmit: true });
+    expect(summarize(view(), [])).toMatchObject({ cost: 0, rtmCards: 6, canSubmit: true });
   });
 });
 
 describe('choosing', () => {
-  it('toggle adds at the end or removes; moveUp reorders (mega slab order)', () => {
+  it('toggle adds at the end or removes; moveUp reorders (the price order)', () => {
     expect(toggle([1, 2], 3)).toEqual([1, 2, 3]);
     expect(toggle([1, 2, 3], 2)).toEqual([1, 3]);
     expect(moveUp([1, 2, 3], 3)).toEqual([1, 3, 2]);

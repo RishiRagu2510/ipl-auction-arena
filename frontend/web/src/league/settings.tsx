@@ -31,7 +31,7 @@ const WHOLE: { key: keyof Form; min: number; max: number; words: string }[] = [
   { key: 'megaEvery', min: 2, max: 10, words: 'Mega auction every: 2 to 10 seasons.' },
   { key: 'bidTimerSeconds', min: 5, max: 60, words: 'Bid timer: 5 to 60 seconds.' },
   { key: 'lotGapSeconds', min: 0, max: 30, words: 'Gap between players: 0 to 30 seconds.' },
-  { key: 'miniMaxRetentions', min: 0, max: 10, words: 'Mini-season retentions: 0 to 10 players.' },
+  { key: 'miniMaxRetentions', min: 0, max: 6, words: 'Mini-season retentions: 0 to 6 players.' },
   { key: 'retentionMinutes', min: 1, max: 10080, words: 'Retention window: 1 to 10080 minutes.' },
 ];
 const CRORE: { key: keyof Form; min: number; max: number; words: string }[] = [
@@ -194,7 +194,7 @@ export function SettingsCard({
           inputMode="numeric"
           value={form.miniMaxRetentions}
           onChange={(e) => set('miniMaxRetentions', e.target.value)}
-          hint="0 to 10. RTM cards are this number less the players kept."
+          hint="0 to 6 (at most 5 capped, 2 uncapped), at fixed prices. RTM cards are this number less the players kept. Nobody is kept in a mega season."
         />
         <TextField
           label="Retention window (minutes)"

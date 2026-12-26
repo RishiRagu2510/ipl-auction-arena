@@ -4,6 +4,8 @@ import {
   type HandBall,
   type HandInput,
   type HandPick,
+  handAway,
+  handBack,
   handPick,
   playHand,
   scorecardProblems,
@@ -125,5 +127,27 @@ describe('hand cricket', () => {
     }
     expect(penalties).toBeGreaterThan(0);
     expect(superOvers).toBeGreaterThan(0);
+  });
+});
+
+describe('an owner who stops answering', () => {
+  const played: HandBall = { bat: 1, bowl: 2 };
+  const missed = (...ids: number[]): HandBall => ({ bat: null, bowl: 2, missed: ids });
+
+  it('is away after two missed balls in a row, and back with the next one he plays', () => {
+    expect(handAway([], HOME)).toBe(false);
+    expect(handAway([played, missed(HOME)], HOME)).toBe(false);
+    expect(handAway([missed(HOME), played], HOME)).toBe(false);
+    expect(handAway([missed(HOME), missed(HOME)], HOME)).toBe(true);
+    expect(handAway([missed(HOME), missed(HOME)], AWAY)).toBe(false);
+    expect(handAway([missed(HOME), missed(HOME), played], HOME)).toBe(false);
+  });
+
+  it('coming back changes no ball, and nothing for the other owner', () => {
+    const balls = [missed(HOME, AWAY), missed(HOME, AWAY)];
+    const back = handBack(balls, HOME);
+    expect(handAway(back, HOME)).toBe(false);
+    expect(handAway(back, AWAY)).toBe(true);
+    expect(playHand(base(back)).innings).toEqual(playHand(base(balls)).innings);
   });
 });

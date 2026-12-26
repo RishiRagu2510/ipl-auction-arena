@@ -1,4 +1,4 @@
-// Hand cricket: each ball the batting owner and the bowling owner pick 1 to 6.
+// Hand cricket: each ball the batting owner and the bowling owner pick 1, 2, 3, 4 or 6.
 // - Different numbers: the batter scores his number.
 // - Same number: out (bowled), except on a free hit, where he scores it.
 // - Bowler missed (null): no-ball. 1 run + batter's number as extras, next ball is a free hit.
@@ -24,6 +24,25 @@ export type HandPick = 1 | 2 | 3 | 4 | 5 | 6;
 export interface HandBall {
   bat: HandPick | null;
   bowl: HandPick | null;
+  /** Owners who sent no number for this ball; the rules above do not read it. */
+  missed?: number[];
+}
+
+/** An owner who misses this many balls in a row is away: the computer plays his side. */
+export const HAND_AWAY_AFTER = 2;
+
+/** Is this owner away? He is back with the first ball he does not miss. */
+export function handAway(balls: readonly HandBall[], owner: number): boolean {
+  const last = balls.slice(-HAND_AWAY_AFTER);
+  return last.length === HAND_AWAY_AFTER && last.every((b) => b.missed?.includes(owner));
+}
+
+/** He is back: his last ball no longer counts as missed (the ball itself stands). */
+export function handBack(balls: readonly HandBall[], owner: number): HandBall[] {
+  return balls.map((b, i) => {
+    if (i !== balls.length - 1 || !b.missed) return b;
+    return { ...b, missed: b.missed.filter((id) => id !== owner) };
+  });
 }
 
 export interface HandBowlerCall {

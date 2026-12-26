@@ -52,13 +52,12 @@ describe('the players list', () => {
     ]);
   });
 
-  it('upcoming: in the exact lot order, grouped by set', () => {
+  it('upcoming: by set number, then by name', () => {
     const groups = playersFor(players, 'UPCOMING', all);
     expect(groups.map((g) => [g.set, g.players.map((p) => p.player.name)])).toEqual([
-      [1, ['Shubman Gill']],
-      [3, ['Rishabh Pant']],
-      [1, ['Travis Head']],
+      [1, ['Shubman Gill', 'Travis Head']],
       [2, ['Glenn Phillips']],
+      [3, ['Rishabh Pant']],
     ]);
   });
 
@@ -83,8 +82,8 @@ describe('the players list', () => {
     expect(names({ query: 'nobody' })).toEqual([]);
   });
 
-  it('the accelerated round is a group of its own after the sets', () => {
-    const list = [entry(1, 'A', 2, 'UPCOMING'), entry(9, 'B', 1, 'UPCOMING', { round: 2 })];
-    expect(playersFor(list, 'UPCOMING', all).map((g) => g.set)).toEqual([2, 0]);
+  it('the accelerated round is a group of its own', () => {
+    const list = [entry(1, 'A', 1, 'UPCOMING'), entry(9, 'B', 2, 'UPCOMING', { round: 2 })];
+    expect(playersFor(list, 'UPCOMING', all).map((g) => g.set)).toEqual([1, 0]);
   });
 });

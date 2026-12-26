@@ -52,7 +52,7 @@ cd data && uv sync && uv run pytest              # Python data pipeline
 ## Facts worth remembering
 
 - Season 1 = mega auction, purse ₹120 Cr (12,000 lakh) plus ₹5 Cr per season. Squad 18 to 25, at most 8 overseas, base price at least ₹30L. Timer 10 s, reset on every bid.
-- Mega every 3 seasons (setting): up to 6 retentions (5 capped at 18, 14, 11, 18, 14 Cr; 2 uncapped at 4 Cr), no RTM. Mini: keep up to 5 at last price; RTM cards = 5 minus kept.
+- Mega every 3 seasons (setting): no retentions, no RTM. Mini: keep up to 6 (at most 5 capped at 18, 14, 11, 18, 14 Cr in pick order, and 2 uncapped at 4 Cr); RTM cards = 6 minus kept (docs/adr/0069).
 - After each auction, a trade window (two or more human owners): player for player between human owners, prices move with players, the creator starts the season or 48 hours pass (docs/adr/0065).
 - 10 teams in Table A and Table B (5 each), each plays the other 4 in its table once; top 2 of each table to playoffs (seeds: table winners 1 and 2, runners-up 3 and 4; then Qualifier 1, Eliminator, Qualifier 2, Final).
 - A room code never expires and is valid every season; joining needs the password; one account can be in many leagues but live in only one room at a time.

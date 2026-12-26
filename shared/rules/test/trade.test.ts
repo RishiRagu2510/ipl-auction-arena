@@ -2,7 +2,7 @@
 // player, between two human owners; each player keeps his contract price, so purses move by the
 // difference. Squads are real players (players.csv) at their real base prices.
 import { describe, expect, it } from 'vitest';
-import { checkTrade, type TradePlayer } from '../src/index';
+import { botAcceptsTrade, checkTrade, type TradePlayer, tradeWorth } from '../src/index';
 import { REAL_PLAYERS } from './real-players';
 
 const all: TradePlayer[] = REAL_PLAYERS.map((p) => ({
@@ -159,5 +159,37 @@ describe('checkTrade', () => {
         seasonPurse: PURSE,
       }).errors,
     ).toEqual(['CANNOT_FIELD_XI']);
+  });
+});
+
+describe('botAcceptsTrade', () => {
+  const roles = {
+    BAT: { bat: 53, bowl: 13 },
+    WK: { bat: 53, bowl: 13 },
+    AR: { bat: 51, bowl: 40 },
+    PACE: { bat: 34, bowl: 55 },
+    SPIN: { bat: 34, bowl: 55 },
+  };
+  const batter = (basePrice: number, price: number, up = 0) => ({
+    role: 'BAT' as const,
+    basePrice,
+    price,
+    bat: 53 + up,
+    bowl: 13,
+  });
+
+  it('takes an even or better swap, refuses a worse one', () => {
+    expect(botAcceptsTrade([batter(200, 500)], [batter(200, 500)], roles)).toBe(true);
+    expect(botAcceptsTrade([batter(200, 900)], [batter(200, 500)], roles)).toBe(true);
+    expect(botAcceptsTrade([batter(30, 30)], [batter(200, 1500)], roles)).toBe(false);
+  });
+  it('a star is not bought with fillers, however many', () => {
+    const fillers = Array.from({ length: 7 }, () => batter(200, 200));
+    expect(botAcceptsTrade(fillers, [batter(200, 1000)], roles)).toBe(false);
+  });
+  it('a better rating in the league is worth more', () => {
+    expect(tradeWorth(batter(200, 200, 10), roles)).toBeGreaterThan(
+      tradeWorth(batter(200, 200), roles),
+    );
   });
 });

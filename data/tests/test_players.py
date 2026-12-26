@@ -14,14 +14,14 @@ def real_rows() -> list[dict[str, str]]:
 def test_committed_players_csv_is_valid() -> None:
     rows, errors = load_players(PLAYERS)
     assert errors == []
-    assert len(rows) == 463  # the updated list (18 Dec 2026): 515 entries, 38 repeats, 14 incomplete
+    assert len(rows) == 447  # the owner's list of 24 Dec 2026
 
 
 def test_committed_players_csv_totals() -> None:
     rows = real_rows()
     count = lambda col, val: sum(r[col] == val for r in rows)  # noqa: E731
     assert count("is_overseas", "Y") == 124
-    assert count("is_capped", "Y") == 188  # 186 Capped plus 2 Associate
+    assert count("is_capped", "Y") == 184
     assert {r["auction_set"] for r in rows} == {str(n) for n in range(1, 41)}
     assert all(r["in_2027_pool"] == "Y" and r["current_ipl_team"] == "" for r in rows)
 

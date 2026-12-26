@@ -25,8 +25,10 @@ import {
   botAppetitePct,
   botRetentions,
   checkRetentions,
+  MAX_RETENTIONS,
   type RetainCandidate,
   type RetentionRules,
+  retentionLimit,
   retentionPrices,
   rtmCards,
 } from '@arena/rules';
@@ -43,12 +45,12 @@ export interface RetentionDeps {
 }
 
 const rulesOf = (s: RetentionSeason): RetentionRules => ({
-  miniMaxRetentions: Number(s.ruleset.miniMaxRetentions ?? 5),
+  miniMaxRetentions: Number(s.ruleset.miniMaxRetentions ?? MAX_RETENTIONS),
   hasPriorSquads: s.seasonNo > 1,
   rtmInMini: s.ruleset.rtmInMini !== false,
   purse: s.purse,
 });
-const maxOf = (s: RetentionSeason) => (s.kind === 'MINI' ? rulesOf(s).miniMaxRetentions : 6);
+const maxOf = (s: RetentionSeason) => retentionLimit(s.kind, rulesOf(s));
 
 /** A league's squads with what the rules need about each player (league ratings, P5-05). */
 async function candidates(db: Db, s: RetentionSeason) {
@@ -272,7 +274,7 @@ export async function announceRetention(
   if ((await humanOwners(d.db, s.leagueId)).size === 0) await closeRetention(d, s.seasonId);
 }
 
-/** Each franchise's RTM cards for a season: 5 minus its retentions in a mini season, else none. */
+/** Each franchise's RTM cards for a season: the league's limit less its retentions in a mini season, else none. */
 export async function seasonRtmCards(db: Db, seasonId: string): Promise<Map<number, number>> {
   const s = await retentionSeason(db, seasonId);
   if (!s) return new Map(); // season 1: no retention window, no cards

@@ -17,6 +17,7 @@ import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
 import type { ObjectStore } from '../storage/object-store';
 import { readSeasonArchive } from './archive';
+import { bestPlayer } from './player-of-match';
 
 /** A ball as the scorecard shows it: runs off the bat, W, or the extra ("1wd", "4nb", "2lb"). */
 export function ballText(e: BallEvent): string {
@@ -94,6 +95,7 @@ export async function scorecard(
   const info2 = await playersById(db, [...ids]);
   const named = (id: number) => ({ playerId: id, name: info2.get(id)?.name ?? `Player ${id}` });
   const nameOf = (id: number) => named(id).name;
+  const best = bestPlayer(card, nameOf);
   return {
     seasonNo: info.seasonNo,
     matchNo,
@@ -104,6 +106,7 @@ export async function scorecard(
     away: f.away,
     toss: card.toss,
     summary,
+    ...(best ? { playerOfMatch: best } : {}),
     captains: [f.home, f.away].map((franchiseId) => {
       const l = lineups.get(franchiseId);
       return {

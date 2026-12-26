@@ -399,7 +399,8 @@ export interface HandMatch {
   coin: 'HEADS' | 'TAILS' | null;
   tossWinner: number | null;
   choseTo: 'BAT' | 'BOWL' | null;
-  balls: Array<{ bat: number | null; bowl: number | null }>;
+  /** Each ball's numbers, and the owners who sent none (missed). */
+  balls: Array<{ bat: number | null; bowl: number | null; missed?: number[] }>;
   bowlers: Array<{ innings: 1 | 2; over: number; bowler: number }>;
   pending: Record<string, number>;
   deadline: number | null;
@@ -452,14 +453,28 @@ export async function handMatch(
   db: SqlClient,
   tournamentId: string,
   matchNo: number,
+  lock = false,
 ): Promise<HandMatch | null> {
   const { rows } = await db.query<HandRow>(
     `SELECT match_no, humans, status, caller, call, coin, toss_winner, chose_to,
             balls, bowlers, pending, deadline, remaining_ms
-       FROM tournament.hand WHERE tournament_id = $1 AND match_no = $2`,
+       FROM tournament.hand WHERE tournament_id = $1 AND match_no = $2${lock ? ' FOR UPDATE' : ''}`,
     [tournamentId, matchNo],
   );
   return rows[0] ? handOf(rows[0]) : null;
+}
+
+/** A new hand cricket match, unless another request has just made it. */
+export async function createHand(
+  db: SqlClient,
+  tournamentId: string,
+  m: Pick<HandMatch, 'matchNo' | 'humans' | 'caller' | 'deadline'>,
+): Promise<void> {
+  await db.query(
+    `INSERT INTO tournament.hand (tournament_id, match_no, humans, status, caller, deadline)
+     VALUES ($1, $2, $3, 'TOSS_CALL', $4, $5) ON CONFLICT (tournament_id, match_no) DO NOTHING`,
+    [tournamentId, m.matchNo, m.humans, m.caller, m.deadline ? new Date(m.deadline) : null],
+  );
 }
 
 export async function saveHand(db: SqlClient, tournamentId: string, m: HandMatch): Promise<void> {

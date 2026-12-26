@@ -59,14 +59,14 @@ describe('a league over 4 seasons', () => {
     for (const l of leagues) for (const r of l) expect(r.violations).toEqual([]);
   });
 
-  it('follows the season cycle, keeps nobody in season 1 and gives 5 minus kept RTM cards in mini seasons', () => {
+  it('follows the season cycle, keeps nobody in season 1 and gives 6 minus kept RTM cards in mini seasons', () => {
     for (const l of leagues) {
       expect(l.map((r) => r.kind)).toEqual([1, 2, 3, 4].map((n) => seasonKind(n)));
       expect(l[0]?.retained.every((n) => n === 0)).toBe(true);
       for (const r of l) {
         r.retained.forEach((kept, i) => {
           const expected = rtmCards(r.kind, kept, {
-            miniMaxRetentions: 5,
+            miniMaxRetentions: 6,
             hasPriorSquads: true,
             rtmInMini: true,
             purse: 0,

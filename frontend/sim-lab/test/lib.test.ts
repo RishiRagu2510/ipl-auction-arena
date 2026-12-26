@@ -19,8 +19,8 @@ const RATES = JSON.parse(read('out/base-rates.json'));
 const ROLES = JSON.parse(read('out/role-ratings-v1.json')).roles;
 
 describe('data files', () => {
-  it('reads the 463 real players and the 10 real teams', () => {
-    expect(POOL).toHaveLength(463);
+  it('reads the 447 real players and the 10 real teams', () => {
+    expect(POOL).toHaveLength(447);
     expect(TEAMS.map((t) => t.code)).toEqual([
       'CSK',
       'DC',

@@ -263,7 +263,11 @@ export function RoomPage() {
             void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
             break;
           case 'retention.opened':
-            say(`Retention is open: keep up to ${e.payload.maxRetentions} players.`);
+            say(
+              e.payload.maxRetentions
+                ? `Retention is open: keep up to ${e.payload.maxRetentions} players.`
+                : 'A mega season: nobody is retained, and every player goes into the auction.',
+            );
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
             void qc.invalidateQueries({ queryKey: ['retention'] });
             break;

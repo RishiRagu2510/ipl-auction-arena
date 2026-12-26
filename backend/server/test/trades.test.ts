@@ -212,9 +212,21 @@ describe('the trade window (docs/adr/0065)', () => {
     const t = await afterAuction('Refuse');
     const code = async (r: Promise<{ status: number; body: { error: { code: string } } }>) =>
       (await r).body.error.code;
-    // Without GEMINI_API_KEY a bot accepts any legal offer.
+    // A bot takes a fair swap and refuses to lose value: its dearest player for my cheapest, and
+    // the other way round.
+    const by = (f: number) =>
+      (squads[f - 1] ?? []).filter((p) => !p.overseas).sort((a, b) => a.base - b.base);
+    const [bot, me] = [by(9), by(CREATOR)];
+    const low = me[0]?.id as number;
+    const high = bot.at(-1)?.id as number;
+    expect(bot.at(-1)?.base).toBeGreaterThan(me[0]?.base as number);
+    expect((await offer(t.creator, t.seasonId, 9, [low], [high])).body).toMatchObject({
+      status: 'DECLINED',
+    });
+    const mine = me.at(-1);
+    const theirs = bot.find((p) => p.base <= (mine?.base ?? 0));
     expect(
-      (await offer(t.creator, t.seasonId, 9, [id(CREATOR, 8)], [id(9, 8)])).body,
+      (await offer(t.creator, t.seasonId, 9, [mine?.id as number], [theirs?.id as number])).body,
     ).toMatchObject({ status: 'ACCEPTED' });
     expect(
       await code(offer(t.creator, t.seasonId, CREATOR, [id(CREATOR, 6)], [id(CREATOR, 7)])),

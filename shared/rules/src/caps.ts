@@ -66,8 +66,9 @@ export const mostSixes = (all: readonly PlayerTotals[], top = 5): CapRace =>
   );
 
 /** MVP points in tenths (whole numbers only): 35 a wicket, 35 a six, 25 a four, 10 a dot ball. */
-export const mvpTenths = (p: PlayerTotals): number =>
-  35 * p.wickets + 35 * p.sixes + 25 * p.fours + 10 * p.dots;
+export const mvpTenths = (
+  p: Partial<PlayerTotals> & Pick<PlayerTotals, 'wickets' | 'sixes' | 'fours' | 'dots'>,
+): number => 35 * p.wickets + 35 * p.sixes + 25 * p.fours + 10 * p.dots;
 
 /** MVP: the most points; ties shared. */
 export const mvp = (all: readonly PlayerTotals[], top = 5): CapRace =>
@@ -77,3 +78,25 @@ export const mvp = (all: readonly PlayerTotals[], top = 5): CapRace =>
     (p) => mvpTenths(p) > 0,
     top,
   );
+
+/**
+ * Player of the match (docs/adr/0070): the most MVP points in the match; equal points to the
+ * winning side, then more runs, then more wickets. Null when nobody has a point.
+ */
+export function playerOfMatch<
+  T extends Pick<
+    PlayerTotals,
+    'playerId' | 'franchiseId' | 'runs' | 'fours' | 'sixes' | 'wickets' | 'dots'
+  >,
+>(lines: readonly T[], winner: number | null): T | null {
+  const won = (p: T) => Number(p.franchiseId === winner);
+  const [best] = [...lines].sort(
+    (a, b) =>
+      mvpTenths(b) - mvpTenths(a) ||
+      won(b) - won(a) ||
+      b.runs - a.runs ||
+      b.wickets - a.wickets ||
+      a.playerId - b.playerId,
+  );
+  return best && mvpTenths(best) > 0 ? best : null;
+}

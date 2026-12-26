@@ -83,6 +83,8 @@ describe('migrations', () => {
       'league/0009_stats.sql',
       'league/0010_ratings.sql',
       'league/0011_trades.sql',
+      'league/0012_mini_retentions_default.sql',
+      'league/0013_update_mini_retentions.sql',
       'auction/0001_auction.sql',
       'auction/0002_lots_and_bids.sql',
       'auction/0003_accelerated_round.sql',
@@ -94,6 +96,7 @@ describe('migrations', () => {
       'tournament/0005_tactical.sql',
       'tournament/0006_archive.sql',
       'tournament/0007_playoff_rounds.sql',
+      'tournament/0008_hand.sql',
     ]);
     const schemas = await db.query<{ n: string }>(
       `SELECT nspname AS n FROM pg_namespace WHERE nspname IN ('identity','catalog','league','auction','tournament') ORDER BY 1`,
@@ -118,12 +121,12 @@ describe('migrations', () => {
 });
 
 describe('seed of the real data', () => {
-  it('loads the 10 franchises, 463 players, approved role ratings and base rates, and can run again', async () => {
+  it('loads the 10 franchises, 447 players, approved role ratings and base rates, and can run again', async () => {
     const first = await seedCatalog(db);
     const again = await seedCatalog(db);
     expect(again).toEqual(first);
-    expect(first).toMatchObject({ franchises: 10, players: 463, roleRatingsVersion: 'v1' });
-    expect(await one('SELECT count(*)::int AS n FROM catalog.players')).toEqual({ n: 463 });
+    expect(first).toMatchObject({ franchises: 10, players: 447, roleRatingsVersion: 'v1' });
+    expect(await one('SELECT count(*)::int AS n FROM catalog.players')).toEqual({ n: 447 });
     expect(
       await one(
         `SELECT name, role, base_price_lakh, is_overseas FROM catalog.players WHERE id = 2`,
@@ -149,7 +152,7 @@ describe('seed of the real data', () => {
 
   it('matches the files it read', () => {
     const f = readSeedFiles();
-    expect(f.players.filter((p) => p.isOverseas)).toHaveLength(132);
+    expect(f.players.filter((p) => p.isOverseas)).toHaveLength(124);
     expect(f.teams.map((t) => t.shortCode)).toEqual([
       'CSK',
       'DC',
@@ -206,14 +209,15 @@ describe('README constraint checks', () => {
       }
     });
 
-  it('a mini season accepts 5 retentions and rejects a 6th', async () => {
+  it('a mini season accepts 6 retentions (the default) and rejects a 7th', async () => {
     const { season } = await testLeague('MINI');
-    const players = await realPlayers(6);
-    await retain(season, players.slice(0, 5));
-    expect(await fails(() => retain(season, players.slice(5, 6)))).toMatch(/TOO_MANY_RETENTIONS/);
+    const players = await realPlayers(7);
+    await retain(season, players.slice(0, 6));
+    expect(await fails(() => retain(season, players.slice(6, 7)))).toMatch(/TOO_MANY_RETENTIONS/);
   });
 
-  it('a mega season accepts 6 retentions and rejects a 7th', async () => {
+  // The rules keep nobody in a mega season (docs/adr/0069); the database's older limit is only a net.
+  it('a mega season never holds more than 6 retentions', async () => {
     const { season } = await testLeague('MEGA');
     const players = await realPlayers(7);
     await retain(season, players.slice(0, 6));

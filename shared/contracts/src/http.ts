@@ -753,6 +753,21 @@ export const HandBowlerRequest = z.strictObject({
 });
 export type HandBowlerRequest = z.infer<typeof HandBowlerRequest>;
 
+/** The best player of one match, with his figures in it (docs/adr/0070). */
+export const PlayerOfMatch = z.strictObject({
+  playerId: PlayerId,
+  name: z.string(),
+  franchiseId: FranchiseId,
+  batted: z.boolean(),
+  runs: z.int().min(0),
+  balls: z.int().min(0),
+  out: z.boolean(),
+  ballsBowled: z.int().min(0),
+  runsConceded: z.int().min(0),
+  wickets: z.int().min(0),
+});
+export type PlayerOfMatch = z.infer<typeof PlayerOfMatch>;
+
 export const HandView = z.strictObject({
   matchNo: z.int().min(1).max(100),
   stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
@@ -841,6 +856,10 @@ export const HandView = z.strictObject({
       text: z.string(),
     })
     .nullable(),
+  /** Franchises the computer plays for now, as their owners stopped answering; left out if none. */
+  computerFor: z.array(FranchiseId).optional(),
+  /** Once the match is over. */
+  playerOfMatch: PlayerOfMatch.optional(),
 });
 export type HandView = z.infer<typeof HandView>;
 
@@ -989,6 +1008,7 @@ export const Scorecard = z.strictObject({
   away: FranchiseId,
   toss: z.strictObject({ winner: FranchiseId, choseTo: z.enum(['BAT', 'BOWL']) }),
   summary: MatchSummary,
+  playerOfMatch: PlayerOfMatch.optional(),
   /** Each side's captain and wicketkeeper (labels; owner decision, P4-03). */
   captains: z.array(
     z.strictObject({

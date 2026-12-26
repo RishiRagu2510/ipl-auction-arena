@@ -206,13 +206,13 @@ describe('the season 2 pool', () => {
     expect(season?.ruleset).toMatchObject({ kind: 'MINI', purse: 12500, rtmInMini: true });
     expect(typeof season?.ruleset.seed).toBe('number');
 
-    // The live auction has the RTM cards (5 minus 3 kept) and knows who released whom.
+    // The live auction has the RTM cards (6 minus 3 kept) and knows who released whom.
     const fr = await app.valkey.hgetall(`${env.VALKEY_PREFIX}:auc:${l.leagueId}:fr`);
-    expect(fr['cards:2']).toBe('2');
+    expect(fr['cards:2']).toBe('3');
     expect(fr[`rel:${(squads[1] ?? [])[5]?.id}`]).toBe('2');
     expect(fr[`rel:${kept[0]}`]).toBeUndefined();
     // Purses: the season purse less the kept players' prices.
-    const keptCost = (squads[1] ?? []).slice(0, 3).reduce((t, p) => t + p.base, 0);
+    const keptCost = 1800 + 1400 + 1100; // three capped players
     expect(Number(fr['purse:2'])).toBe(12500 - keptCost);
     expect(fr['squad:2']).toBe('3');
     // A second start changes nothing.
