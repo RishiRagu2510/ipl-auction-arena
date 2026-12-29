@@ -105,6 +105,7 @@ const ROLE_WORDS = {
 } as const;
 
 export function LotPanel({
+  leagueId,
   view,
   players,
   teams,
@@ -127,6 +128,7 @@ export function LotPanel({
   onRtmDecide,
   onRtmRaise,
 }: {
+  leagueId: string;
   view: AuctionView;
   players?: Array<{ franchiseId: number | null; player: { role: Role } }> | undefined;
   teams: Team[];
@@ -445,6 +447,8 @@ export function LotPanel({
             ) : null}
             {me ? (
               <Coach
+                leagueId={leagueId}
+                live={live && !view.paused}
                 lot={lot}
                 me={me}
                 mine={(players ?? [])

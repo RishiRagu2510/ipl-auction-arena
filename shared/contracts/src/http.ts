@@ -283,6 +283,23 @@ export const AuctionPlayersResponse = z.strictObject({
   ),
 });
 
+/** The AI squad coach (docs/adr/0078): GET /api/leagues/:id/auction/advice, for my team only. */
+export const AuctionAdvice = z.strictObject({
+  /** The lot it is about; null between lots, while paused and during a right to match. */
+  lotId: z.string().nullable(),
+  advice: z
+    .strictObject({
+      call: z.enum(['BUY', 'MAYBE', 'SKIP']),
+      /** The highest price worth paying; null for SKIP. */
+      stopAt: Lakh.nullable(),
+      reason: z.string().max(200).nullable(),
+    })
+    .nullable(),
+  /** Why there is none: the AI is off, at its limit for now, or did not answer. */
+  why: z.enum(['OFF', 'LIMIT', 'FAILED']).nullable(),
+});
+export type AuctionAdvice = z.infer<typeof AuctionAdvice>;
+
 /** Every franchise's squad this season (P1-12): players under contract, plus this auction's sales so far. */
 /** Continue after the auction: true once the season has left its auction. */
 export const AuctionFinishResponse = z.strictObject({ ready: z.boolean() });

@@ -8,6 +8,7 @@ import {
   AcceptTermsRequest,
   AnalyticsConsentRequest,
   AnalyticsConsentResponse,
+  AuctionAdvice,
   AuctionFinishResponse,
   AuctionPlayersResponse,
   CallRequest,
@@ -127,6 +128,7 @@ import type { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import type { Db } from '../db/client';
 import { deleteAccount } from '../services/accounts';
+import { auctionAdvice } from '../services/advice';
 import { track } from '../services/analytics';
 import { auctionPlayers } from '../services/auction-players';
 import { careerOf, leaguePlayers } from '../services/careers';
@@ -698,6 +700,19 @@ export function apiRoutes(
         players: auctionPlayers(lots, summaries, live?.lot?.lotId ?? null),
       };
     },
+  );
+
+  app.get(
+    '/leagues/:id/auction/advice',
+    {
+      schema: {
+        tags: ['leagues'],
+        summary: "The AI squad coach's view of the player on the block, for my team (members only)",
+        params: LeagueParams,
+        response: { 200: AuctionAdvice, ...errors },
+      },
+    },
+    async (req) => auctionAdvice(db, engine, req.params.id, await player(auth, db, req)),
   );
 
   app.get(

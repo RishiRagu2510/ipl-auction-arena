@@ -24,6 +24,7 @@
     "live:restore": "tsx backend/server/scripts/live.ts restore",
     "live:nightly": "tsx backend/server/scripts/live.ts nightly",
     "auth:check-google": "tsx backend/server/scripts/check-google.ts",
+    "ai:check": "tsx backend/server/scripts/check-ai.ts",
     "server": "tsx backend/server/src/main.ts",
     "dev": "turbo run dev --filter=@arena/server --filter=@arena/web",
     "e2e": "pnpm --filter @arena/web e2e"

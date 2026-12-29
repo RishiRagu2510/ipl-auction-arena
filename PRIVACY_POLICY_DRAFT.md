@@ -29,7 +29,7 @@ To run the Game, keep your history, send sign-in codes, send reminders you asked
 ## 4. Who can see it
 
 - **Members of your league** can see your display name, your franchise, your game data and your chat messages in that league. Members of other leagues cannot.
-- **Service providers** who help us run the Game, under agreements that limit how they use data: hosting [DigitalOcean, Bangalore region, working default], email delivery [provider to be chosen], Google (for Google sign-in), monitoring [Grafana Cloud: server measurements and logs, with no names or emails], error reports [Sentry: scrubbed browser error reports]. [Add others, including any push provider. Lawyer: Grafana Cloud and Sentry may store data outside India; check the regions chosen.]
+- **Service providers** who help us run the Game, under agreements that limit how they use data: hosting [DigitalOcean, Bangalore region, working default], email delivery [provider to be chosen], Google (for Google sign-in, and for the AI squad coach, which is sent facts about the game with no names or emails), monitoring [Grafana Cloud: server measurements and logs, with no names or emails], error reports [Sentry: scrubbed browser error reports]. [Add others, including any push provider. Lawyer: Grafana Cloud and Sentry may store data outside India; check the regions chosen.]
 - **Authorities**, if the law requires.
 
 ## 5. How long we keep it

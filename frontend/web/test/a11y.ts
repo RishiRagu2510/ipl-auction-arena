@@ -29,6 +29,7 @@ export async function axe(page: Page, screen: string, include?: string): Promise
   // From the top: a page scrolled part of the way has buttons passing under the sticky bar, which axe
   // takes for small ones. focusRing checks that nothing stays covered when focused.
   await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(250); // colours have finished changing
   let b = new AxeBuilder({ page }).withTags(WCAG_TAGS);
   if (include) b = b.include(include);
   const r = await b.analyze();
@@ -92,23 +93,32 @@ export async function focusRing(page: Page, screen: string, stops = 40): Promise
   const seen = new Set<string>();
   for (let i = 0; i < stops; i++) {
     await page.keyboard.press('Tab');
-    const r = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return null;
-      const id = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}[${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}]`;
-      const s = getComputedStyle(el);
-      const ring =
-        (s.outlineStyle !== 'none' && Number.parseFloat(s.outlineWidth) >= 1) ||
-        (s.boxShadow !== 'none' && s.boxShadow !== '') ||
-        el.matches(':focus-visible') === false; // focus not shown on purpose only without :focus-visible
-      const b = el.getBoundingClientRect();
-      const cx = Math.min(Math.max(b.left + b.width / 2, 0), window.innerWidth - 1);
-      const cy = Math.min(Math.max(b.top + b.height / 2, 0), window.innerHeight - 1);
-      const top = document.elementFromPoint(cx, cy);
-      const covered = top !== null && top !== el && !el.contains(top) && !top.contains(el);
-      // A visually hidden element (a skip link before focus) has no size; skip it.
-      return { id, ring, covered: covered && b.width > 1, onScreen: b.width > 1 };
-    });
+    const look = () =>
+      page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body) return null;
+        const id = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}[${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}]`;
+        const s = getComputedStyle(el);
+        const ring =
+          (s.outlineStyle !== 'none' && Number.parseFloat(s.outlineWidth) >= 1) ||
+          (s.boxShadow !== 'none' && s.boxShadow !== '') ||
+          el.matches(':focus-visible') === false; // focus not shown on purpose only without :focus-visible
+        const b = el.getBoundingClientRect();
+        const cx = Math.min(Math.max(b.left + b.width / 2, 0), window.innerWidth - 1);
+        const cy = Math.min(Math.max(b.top + b.height / 2, 0), window.innerHeight - 1);
+        const top = document.elementFromPoint(cx, cy);
+        const covered = top !== null && top !== el && !el.contains(top) && !top.contains(el);
+        // A visually hidden element (a skip link before focus) has no size; skip it.
+        return { id, ring, covered: covered && b.width > 1, onScreen: b.width > 1 };
+      });
+    let r = await look();
+    if (r?.covered) {
+      // A live list may have moved since the key was pressed: focus it again and look once more. What
+      // is really covered still is.
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      r = await look();
+    }
     if (!r) continue;
     if (seen.has(r.id)) break; // wrapped round
     seen.add(r.id);

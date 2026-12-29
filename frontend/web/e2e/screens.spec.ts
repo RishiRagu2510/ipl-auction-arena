@@ -31,8 +31,30 @@ test('the auction, trades, leaders and retention screens', async ({ page }, info
   await page.getByRole('button', { name: 'Create league' }).click();
   await expect(page).toHaveURL(/\/league\/[0-9a-f-]+$/);
   await page.goto(`${page.url()}/room`);
+  // The AI's place taken (no key here): the server's reply with advice put in.
+  await page.route('**/auction/advice', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    await route.fulfill({
+      response: res,
+      json: body.lotId
+        ? {
+            ...body,
+            advice: {
+              call: 'BUY',
+              stopAt: 650,
+              reason: 'You have no batters yet, and few good ones are still to come.',
+            },
+            why: null,
+          }
+        : body,
+    });
+  });
   await page.getByRole('button', { name: 'Start the auction' }).click();
   await expect(page.getByTestId('room-feed')).toContainText(' bids ', { timeout: 20_000 });
+  const coach = page.getByTestId('coach');
+  await expect(coach).toContainText('You have no batters yet');
+  await expect(coach).toContainText('Google Gemini');
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
   await both('auction');

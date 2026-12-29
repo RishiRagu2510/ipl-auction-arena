@@ -33,7 +33,7 @@ Season flow: `SETUP → RETENTION (season 2 on) → AUCTION → TRADES → LEAGU
 | **Trades with bots**, bot-to-bot trades, a trade window even with one human owner | `services/trades.ts`, `services/finish.ts` | Uncommitted |
 | Gemini decides a bot's answer to a trade; accepts if there is no key or the call fails | `services/gemini.ts` | Uncommitted |
 | Custom bid amounts (any amount from the next step up), Skip player | `backend/modules/auction/src/lua.ts`, `frontend/web/src/auction/panel.tsx` | Uncommitted |
-| "AI Squad Coach" (a formula in the browser, no AI call), shortlist, invite link | `frontend/web/src/auction/` (`panel.tsx`, `watchlist.ts`), `pages/league.tsx` | Uncommitted |
+| AI Squad Coach (Gemini through the server, a budget rule without it: ADR 0078), shortlist, invite link | `frontend/web/src/auction/` (`panel.tsx`, `watchlist.ts`), `pages/league.tsx` | Uncommitted |
 | Admin: edit a player, list all accounts | `backend/server/src/http/admin.ts` | Uncommitted |
 | Player pool 463 → 447 (30 names out, 14 in; most ids renumbered) | `data/input/players.csv` | 458 committed, 447 uncommitted |
 | Hosting on separate web and API addresses | `firebase.json`, `VITE_API_URL`, `CORS_ORIGIN`, cookie settings in `identity/src/auth.ts` | API address support is uncommitted |

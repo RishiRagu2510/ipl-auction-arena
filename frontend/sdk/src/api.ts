@@ -9,6 +9,7 @@ import {
   AdminUsersResponse,
   AnalyticsConsentResponse,
   ApiError,
+  AuctionAdvice,
   AuctionFinishResponse,
   AuctionPlayersResponse,
   AuditResponse,
@@ -181,6 +182,7 @@ export function createApi(o: ApiOptions = {}) {
       call('DELETE', `/leagues/${id}/members/${userId}`, null),
     seat: (id: string) => call('POST', `/leagues/${id}/seat`, SeatResponse),
     squads: (id: string) => call('GET', `/leagues/${id}/squads`, SquadsResponse),
+    auctionAdvice: (id: string) => call('GET', `/leagues/${id}/auction/advice`, AuctionAdvice),
     auctionPlayers: (id: string) =>
       call('GET', `/leagues/${id}/auction/players`, AuctionPlayersResponse),
     finishAuction: (id: string) =>

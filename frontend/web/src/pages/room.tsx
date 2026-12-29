@@ -484,6 +484,7 @@ export function RoomPage() {
           <div className="order-1 flex flex-col gap-6 lg:order-none lg:col-start-1">
             {view.phase === 'AUCTION' || view.lot ? (
               <LotPanel
+                leagueId={leagueId}
                 view={view}
                 players={auctionPlayers.data?.players}
                 teams={teamList}
