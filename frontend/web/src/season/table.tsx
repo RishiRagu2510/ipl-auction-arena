@@ -9,7 +9,14 @@ import { useFranchises } from '../queries';
 import { overs, STAGE_WORDS } from './lineup';
 import { Milestones, PlayoffRace, useHighlights } from './story-view';
 
-export function TableCard({ seasonId }: { seasonId: string }) {
+export function TableCard({
+  seasonId,
+  part,
+}: {
+  seasonId: string;
+  /** Only the table with the playoffs, or only the leaders and milestones; both when left out. */
+  part?: 'TABLE' | 'STATS';
+}) {
   const q = useQuery({ queryKey: ['table', seasonId], queryFn: () => api.seasonTable(seasonId) });
   const teams = useFranchises();
   const name = (id: number) =>
@@ -17,6 +24,21 @@ export function TableCard({ seasonId }: { seasonId: string }) {
   const h = useHighlights(seasonId);
   const v = q.data;
   if (!v?.tables) return null;
+  const stats = (
+    <>
+      <Caps v={v} name={name} />
+      {h ? <Milestones h={h} name={name} /> : null}
+    </>
+  );
+  if (part === 'STATS')
+    return (
+      <Card>
+        <div className="flex flex-col gap-4 text-sm" data-testid="season-stats">
+          <h2 className="text-lg font-bold">Season {v.seasonNo}: leaders</h2>
+          {stats}
+        </div>
+      </Card>
+    );
   return (
     <Card>
       <div className="flex flex-col gap-4 text-sm" data-testid="season-table">
@@ -46,8 +68,7 @@ export function TableCard({ seasonId }: { seasonId: string }) {
         </p>
         {h ? <PlayoffRace h={h} name={name} /> : null}
         {v.playoffs.length ? <Bracket v={v} name={name} /> : null}
-        <Caps v={v} name={name} />
-        {h ? <Milestones h={h} name={name} /> : null}
+        {part ? null : stats}
       </div>
     </Card>
   );

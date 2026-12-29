@@ -57,6 +57,8 @@ test('trade window: offer, accept, see it, start the season', async ({
   await take.check();
   await expect(card.getByTestId('trade-preview')).toContainText('After the trade: your purse');
   await expect(card.getByRole('button', { name: 'Send offer' })).toBeEnabled();
+  // Not half under the tabs, wherever the last click left the page.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(300); // its colour has finished changing
   await audit(page, 'trades: an offer with its effect');
   await card.getByRole('button', { name: 'Send offer' }).click();

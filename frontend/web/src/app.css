@@ -24,6 +24,15 @@
 html:has([data-testid="reactions"]) {
   scroll-padding-top: 4.5rem;
 }
+/* With the room's tabs under it (docs/adr/0076): two rows of them on a phone, one elsewhere. */
+html:has([data-testid="room-tabs"]) {
+  scroll-padding-top: 10rem;
+}
+@media (min-width: 40rem) {
+  html:has([data-testid="room-tabs"]) {
+    scroll-padding-top: 8rem;
+  }
+}
 
 /* The phone bid bar (room) is fixed to the bottom: keep whatever has focus scrolled clear of it
    (WCAG 2.4.11). */

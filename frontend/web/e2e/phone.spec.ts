@@ -2,7 +2,7 @@
 // enough to press. One owner plays from sign-up to season 2's retention window. Needs DEV_LINEUP_MS
 // and DEV_READY_MS of about 20 seconds. Throwaway example.test account.
 import { expect, type Page, test } from '@playwright/test';
-import { codes, signUp } from '../test/e2e-steps';
+import { codes, openTab, signUp } from '../test/e2e-steps';
 
 test.use({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
 
@@ -78,6 +78,7 @@ test('every screen fits a phone', async ({ page }, info) => {
   await look('trades');
   // A quick match, to its end.
   const quick = page.getByTestId('quick');
+  await openTab(page, 'Quick match');
   await quick.getByRole('button', { name: 'Play now' }).click();
   const press = (name: string) => quick.getByRole('button', { name, exact: true });
   const close = press('Close');
@@ -97,10 +98,23 @@ test('every screen fits a phone', async ({ page }, info) => {
   await look('quick match over');
   await close.click();
   await expect(quick.getByRole('button', { name: 'Play now' })).toBeVisible();
+  await openTab(page, 'Trades');
   await page.getByRole('button', { name: 'Start the season' }).click();
   await page.getByRole('button', { name: 'Yes, start the season' }).click();
   await expect(page.getByRole('button', { name: 'Start the matches' })).toBeVisible();
   await look('season before the matches');
+  for (const tab of [
+    'Results',
+    'Predictions',
+    'Table',
+    'Stats',
+    'Quick match',
+    'Chat',
+    'Matches',
+  ]) {
+    await openTab(page, tab);
+    await look(`season ${tab}`);
+  }
   await page.getByRole('button', { name: 'Start the matches' }).click();
   await expect(page.getByTestId('lineup')).toBeVisible({ timeout: 90_000 });
   await look('lineup');

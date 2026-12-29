@@ -2,7 +2,7 @@
 // and a quick reaction in the room. Throwaway example.test account. Uses short steps
 // (DEV_LINEUP_MS, DEV_READY_MS of about 15 to 30 seconds).
 import { expect, test } from '@playwright/test';
-import { codes, signUp } from '../test/e2e-steps';
+import { codes, openTab, signUp } from '../test/e2e-steps';
 
 test('season awards, sharing and reactions', async ({ page }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
@@ -42,6 +42,25 @@ test('season awards, sharing and reactions', async ({ page }, info) => {
   const shared = await text();
   expect(shared).toMatch(/^🏏 Auction Arena: season 1\n🏆 Champion: /);
   await page.screenshot({ path: info.outputPath('awards.png'), fullPage: true });
+  // The rest is in tabs, left to right; the arrow keys move between them.
+  const tabs = page.getByRole('tablist', { name: 'Season sections' });
+  await expect(tabs.getByRole('tab')).toHaveText([
+    'Awards',
+    'Best XI',
+    'Predictions',
+    'Table',
+    'Stats',
+    'Quick match',
+    'Chat',
+  ]);
+  await expect(page.getByTestId('season-table')).toBeHidden();
+  await openTab(page, 'Predictions');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('season-table')).toBeVisible();
+  await expect(awards).toBeHidden();
+  await page.screenshot({ path: info.outputPath('table.png'), fullPage: true });
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('chat-input')).toBeVisible();
   // The same card and a scorecard to share, in the league's history.
   await page.goto(`${league}/history?season=1`);
   await expect(awards).toBeVisible();

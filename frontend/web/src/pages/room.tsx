@@ -18,11 +18,14 @@ import { Reactions } from '../chat/reactions';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
 import { AwardsCard } from '../season/awards';
-import { MatchesCard } from '../season/matches';
+import { MatchesCard, ResultsCard } from '../season/matches';
 import { PredictionsCard } from '../season/predictions';
 import { QuickCard } from '../season/quick';
 import { SeasonCard } from '../season/rollover';
+import { type RoomSection, sectionTabs } from '../season/sections';
+import { TeamOfSeason } from '../season/story-view';
 import { TableCard } from '../season/table';
+import { Section, SectionTabs } from '../season/tabs';
 import { TradesCard } from '../season/trades';
 import { Loading, Title } from '../shell';
 
@@ -67,6 +70,11 @@ export function RoomPage() {
   const [announce, setAnnounce] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [sound, setSound] = useState(soundOn);
+  // Outside the auction the room is in tabs (docs/adr/0076), with a dot where something is new.
+  const [section, setSection] = useState<RoomSection>('MAIN');
+  const [news, setNews] = useState<ReadonlySet<RoomSection>>(new Set());
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
   const [mobileTab, setMobileTab] = useState<'SQUADS' | 'PLAYERS' | 'CHAT' | 'FEED'>('SQUADS');
   // The commentator (owner decisions, 20 December 2026): off by default; text and the browser's voice.
   const [commentary, setCommentary] = useState(commentaryOn);
@@ -101,6 +109,9 @@ export function RoomPage() {
     // After the ledger has written the lot (a moment after the event), read the list again.
     const refreshPlayers = () =>
       setTimeout(() => void qc.invalidateQueries({ queryKey: ['auction-players', leagueId] }), 400);
+    const mark = (id: RoomSection) => {
+      if (sectionRef.current !== id) setNews((n) => new Set(n).add(id));
+    };
     const say = (text: string, toFeed = true) => {
       setAnnounce(text);
       if (toFeed) setFeed((f) => [{ id: ++lineId.current, text }, ...f].slice(0, 14));
@@ -116,6 +127,7 @@ export function RoomPage() {
       onStatus: setStatus,
       onEvent: (e: ServerEvent) => {
         for (const fn of chatListeners.current) fn(e);
+        if (e.type === 'chat.message') mark('CHAT');
         // The view before this event (the sold player's details come from the lot on show).
         const before = viewRef.current;
         const after =
@@ -256,12 +268,16 @@ export function RoomPage() {
           case 'quick.update':
             void qc.invalidateQueries({ queryKey: ['quick', leagueId] });
             void qc.invalidateQueries({ queryKey: ['quick-hand', leagueId] });
-            if (e.payload.status === 'INVITED' && e.payload.guest === myFranchiseRef.current)
+            if (e.payload.status === 'INVITED' && e.payload.guest === myFranchiseRef.current) {
               say(`${name(e.payload.host)} asks you for a quick match.`);
+              mark('QUICK');
+            }
             break;
           case 'trade.offered':
-            if (e.payload.to === myFranchiseRef.current)
+            if (e.payload.to === myFranchiseRef.current) {
               say(`${name(e.payload.from)} sent you a trade offer.`);
+              mark('MAIN');
+            }
             void qc.invalidateQueries({ queryKey: ['trades'] });
             break;
           case 'trade.updated':
@@ -301,6 +317,7 @@ export function RoomPage() {
             else if (e.payload.step === 'LINEUPS')
               say(`Matchday ${e.payload.matchday}: set your lineup.`);
             else say(`Matchday ${e.payload.matchday}: ready check.`);
+            if (e.payload.status === 'RUNNING') mark('MAIN');
             void qc.invalidateQueries({ queryKey: ['matches'] });
             break;
           case 'live.window':
@@ -312,6 +329,7 @@ export function RoomPage() {
             break;
           case 'matches.played':
             say(`Matchday ${e.payload.matchday} has been played.`);
+            mark('RESULTS');
             void qc.invalidateQueries({ queryKey: ['matches'] });
             void qc.invalidateQueries({ queryKey: ['table'] });
             break;
@@ -375,9 +393,24 @@ export function RoomPage() {
     if (button && !button.disabled) button.click();
   };
 
+  const tabs = sectionTabs(view?.phase, Boolean(view?.lot));
+  const mainTab = tabs[0]?.label;
+  // A new part of the season (trades, matches, awards) opens by itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the first tab changes
+  useEffect(() => {
+    setSection('MAIN');
+    setNews(new Set());
+  }, [mainTab]);
+  const open = (id: RoomSection) => {
+    setSection(id);
+    setNews((n) => new Set([...n].filter((x) => x !== id)));
+    window.scrollTo(0, 0);
+  };
+
   if (league.isPending) return <Loading />;
   const l = league.data;
   const teamList: Team[] = teams.data ?? [];
+  const playing = ['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE'].includes(view?.phase ?? '');
   // A phone shows one section at a time during the auction only; otherwise chat and feed are there.
   const tabbed = view?.phase === 'AUCTION' || Boolean(view?.lot);
   const owners = new Map(
@@ -404,24 +437,29 @@ export function RoomPage() {
       </p>
       <div
         // Stays in view, except on a phone during the auction: the bid bar has the room there.
-        className={`${view?.lot ? 'lg:sticky' : 'sticky'} top-0 z-30 -mx-2 flex items-center gap-3 rounded-b-xl bg-night-950/90 px-2 py-1 backdrop-blur`}
+        className={`${view?.lot ? 'lg:sticky' : 'sticky'} top-0 z-30 -mx-2 flex flex-col gap-1 rounded-b-xl bg-night-950/90 px-2 py-1 backdrop-blur`}
       >
-        <span
-          className={`size-3 rounded-full ${live ? 'bg-good' : status.kind === 'reconnecting' || status.kind === 'connecting' ? 'bg-gold-400' : 'bg-bad'}`}
-          aria-hidden="true"
-        />
-        <span data-testid="room-status" role="status">
-          {STATUS_WORDS[status.kind]}
-        </span>
-        <div className="ml-auto">
-          <Reactions
-            feed={chatFeed}
-            live={live}
-            ageOf={(at) => (conn.current?.clock.serverNow() ?? Date.now()) - at}
-            teamName={teamName}
-            onReact={(reaction) => conn.current?.send('react', { reaction })}
+        <div className="flex items-center gap-3">
+          <span
+            className={`size-3 rounded-full ${live ? 'bg-good' : status.kind === 'reconnecting' || status.kind === 'connecting' ? 'bg-gold-400' : 'bg-bad'}`}
+            aria-hidden="true"
           />
+          <span data-testid="room-status" role="status">
+            {STATUS_WORDS[status.kind]}
+          </span>
+          <div className="ml-auto">
+            <Reactions
+              feed={chatFeed}
+              live={live}
+              ageOf={(at) => (conn.current?.clock.serverNow() ?? Date.now()) - at}
+              teamName={teamName}
+              onReact={(reaction) => conn.current?.send('react', { reaction })}
+            />
+          </div>
         </div>
+        {tabs.length ? (
+          <SectionTabs tabs={tabs} active={section} news={news} onOpen={open} />
+        ) : null}
       </div>
       {status.kind === 'elsewhere' ? (
         <Alert tone="error">
@@ -513,54 +551,78 @@ export function RoomPage() {
                 </div>
               </Card>
             ) : null}
-            {view.phase === 'ARCHIVED' && l?.seasonId ? <AwardsCard seasonId={l.seasonId} /> : null}
-            {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE'].includes(view.phase) && l?.seasonId ? (
-              <MatchesCard
-                seasonId={l.seasonId}
-                seasonNo={view.seasonNo}
-                isCreator={Boolean(l?.isCreator)}
-                live={live}
-                isBot={(id) => view.franchises.find((f) => f.franchiseId === id)?.isBot ?? true}
-              />
-            ) : null}
-            {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE', 'ARCHIVED'].includes(view.phase) &&
-            l?.seasonId ? (
-              <PredictionsCard seasonId={l.seasonId} live={live} />
-            ) : null}
-            {['LEAGUE_STAGE', 'PLAYOFFS', 'COMPLETE', 'ARCHIVED'].includes(view.phase) &&
-            l?.seasonId ? (
-              <TableCard seasonId={l.seasonId} />
-            ) : null}
-            {view.phase === 'TRADES' && l?.seasonId ? (
-              <TradesCard
-                seasonId={l.seasonId}
-                seasonNo={view.seasonNo}
-                isCreator={Boolean(l?.isCreator)}
-                live={live}
-                teams={teamList}
-              />
-            ) : null}
-            <SeasonCard
-              leagueId={leagueId}
-              seasonId={l?.seasonId ?? null}
-              seasonNo={view.seasonNo}
-              phase={view.phase}
-              isCreator={Boolean(l?.isCreator)}
-              live={live}
-              settings={l?.settings}
-              onStartAuction={() => {
-                setProblem(null);
-                conn.current?.send('auction.start', {});
-              }}
-            />
-            {view.phase !== 'SETUP' && view.phase !== 'AUCTION' && !view.lot ? (
-              <QuickCard
+            <Section id="MAIN" tabbed={tabs.length > 0} active={section}>
+              {view.phase === 'ARCHIVED' && l?.seasonId ? (
+                <AwardsCard seasonId={l.seasonId} withTeam={false} />
+              ) : null}
+              {playing && l?.seasonId ? (
+                <MatchesCard
+                  seasonId={l.seasonId}
+                  seasonNo={view.seasonNo}
+                  isCreator={Boolean(l?.isCreator)}
+                  live={live}
+                />
+              ) : null}
+              {view.phase === 'TRADES' && l?.seasonId ? (
+                <TradesCard
+                  seasonId={l.seasonId}
+                  seasonNo={view.seasonNo}
+                  isCreator={Boolean(l?.isCreator)}
+                  live={live}
+                  teams={teamList}
+                />
+              ) : null}
+              <SeasonCard
                 leagueId={leagueId}
-                myFranchise={myFranchise}
-                teams={teamList}
-                owners={owners}
+                seasonId={l?.seasonId ?? null}
+                seasonNo={view.seasonNo}
+                phase={view.phase}
+                isCreator={Boolean(l?.isCreator)}
                 live={live}
+                settings={l?.settings}
+                onStartAuction={() => {
+                  setProblem(null);
+                  conn.current?.send('auction.start', {});
+                }}
               />
+            </Section>
+            {view.phase === 'ARCHIVED' && l?.seasonId ? (
+              <Section id="BEST" tabbed active={section}>
+                <TeamOfSeason seasonId={l.seasonId} />
+              </Section>
+            ) : null}
+            {playing && l?.seasonId ? (
+              <Section id="RESULTS" tabbed active={section}>
+                <ResultsCard
+                  seasonId={l.seasonId}
+                  seasonNo={view.seasonNo}
+                  isBot={(id) => view.franchises.find((f) => f.franchiseId === id)?.isBot ?? true}
+                />
+              </Section>
+            ) : null}
+            {(playing || view.phase === 'ARCHIVED') && l?.seasonId ? (
+              <>
+                <Section id="PREDICT" tabbed active={section}>
+                  <PredictionsCard seasonId={l.seasonId} live={live} />
+                </Section>
+                <Section id="TABLE" tabbed active={section}>
+                  <TableCard seasonId={l.seasonId} part="TABLE" />
+                </Section>
+                <Section id="STATS" tabbed active={section}>
+                  <TableCard seasonId={l.seasonId} part="STATS" />
+                </Section>
+              </>
+            ) : null}
+            {tabs.length ? (
+              <Section id="QUICK" tabbed active={section}>
+                <QuickCard
+                  leagueId={leagueId}
+                  myFranchise={myFranchise}
+                  teams={teamList}
+                  owners={owners}
+                  live={live}
+                />
+              </Section>
             ) : null}
           </div>
           {view.phase === 'AUCTION' || view.lot ? (
@@ -594,7 +656,12 @@ export function RoomPage() {
               ))}
             </div>
           ) : null}
-          <div className="order-3 flex flex-col gap-3 lg:order-none lg:col-start-1">
+          <div
+            {...(tabs.length
+              ? { role: 'tabpanel', id: 'panel-CHAT', 'aria-labelledby': 'tab-CHAT' }
+              : {})}
+            className={`order-3 flex-col gap-3 lg:order-none lg:col-start-1 ${tabs.length && section !== 'CHAT' ? 'hidden' : 'flex'}`}
+          >
             <div className={!tabbed || mobileTab === 'CHAT' ? 'block' : 'hidden lg:block'}>
               <ChatPanel
                 leagueId={leagueId}

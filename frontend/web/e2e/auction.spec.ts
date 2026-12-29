@@ -199,7 +199,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await expect(page.getByRole('heading', { name: 'Season 1 is over' })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByTestId('champion')).toBeVisible();
+  await expect(page.getByTestId('awards')).toContainText('Champion');
   // P4-08: the history shows the trophy cabinet, the season's matches and a scorecard with its
   // ball-by-ball (read from the season's archive file).
   const hist = await page.context().newPage();

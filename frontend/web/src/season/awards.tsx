@@ -19,7 +19,14 @@ const PLAYER_AWARDS: Array<{ award: Award; colour: string }> = [
   { award: 'MVP', colour: 'text-gold-300 ring-gold-400/40' },
 ];
 
-export function AwardsCard({ seasonId }: { seasonId: string }) {
+export function AwardsCard({
+  seasonId,
+  withTeam = true,
+}: {
+  seasonId: string;
+  /** The team of the season too; the room has it in its own tab. */
+  withTeam?: boolean;
+}) {
   const q = useQuery({ queryKey: ['table', seasonId], queryFn: () => api.seasonTable(seasonId) });
   const best = useBestPredictors(seasonId);
   const teams = useFranchises();
@@ -49,7 +56,7 @@ export function AwardsCard({ seasonId }: { seasonId: string }) {
             ) : null}
           </div>
         ) : null}
-        <ul className="grid grid-cols-1 gap-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
           {PLAYER_AWARDS.map(({ award, colour }) => {
             // A shared award has a row for each holder.
             const holders = v.awards.filter((a) => a.award === award);
@@ -83,7 +90,7 @@ export function AwardsCard({ seasonId }: { seasonId: string }) {
             </li>
           ) : null}
         </ul>
-        <TeamOfSeason seasonId={seasonId} name={name} />
+        {withTeam ? <TeamOfSeason seasonId={seasonId} /> : null}
         <ShareLink text={awardsShare(v, name, window.location.origin)} />
       </div>
     </Card>

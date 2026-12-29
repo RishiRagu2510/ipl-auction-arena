@@ -3,7 +3,7 @@
 // steps, as season-end.spec.ts.
 import { expect, test } from '@playwright/test';
 import { audit, findings, report } from '../test/a11y';
-import { codes, signUp } from '../test/e2e-steps';
+import { codes, openTab, signUp } from '../test/e2e-steps';
 
 test('the playoff race, milestones, match charts and team of the season', async ({
   page,
@@ -32,6 +32,7 @@ test('the playoff race, milestones, match charts and team of the season', async 
   await page.getByRole('button', { name: 'Start the matches' }).click();
   // The first matchday plays when its two steps end.
   const race = page.getByTestId('playoff-race');
+  await openTab(page, 'Table');
   await expect(race).toBeVisible({ timeout: 90_000 });
   await race.getByText('What every team needs').click();
   await expect(race.getByRole('listitem')).toHaveCount(10);
@@ -39,15 +40,19 @@ test('the playoff race, milestones, match charts and team of the season', async 
   expect(await wide()).toBe(false);
   await page.getByTestId('season-table').screenshot({ path: info.outputPath('race.png') });
 
+  await openTab(page, 'Matches');
   await page.getByRole('button', { name: 'Simulate the rest…' }).click();
   await page.getByRole('button', { name: 'Simulate the rest of season 1' }).click();
   const team = page.getByTestId('team-of-season');
+  await expect(page.getByTestId('awards')).toBeVisible({ timeout: 60_000 });
+  await openTab(page, 'Best XI');
   await expect(team.getByRole('listitem')).toHaveCount(11, { timeout: 60_000 });
   await expect(race).toHaveCount(0);
-  await expect(page.getByTestId('milestones')).toBeVisible();
   await audit(page, 'story: team of the season');
   expect(await wide()).toBe(false);
   await team.screenshot({ path: info.outputPath('team.png') });
+  await openTab(page, 'Stats');
+  await audit(page, 'story: milestones');
   await page.getByTestId('milestones').screenshot({ path: info.outputPath('milestones.png') });
 
   await page.goto(`${league}/history?season=1`);

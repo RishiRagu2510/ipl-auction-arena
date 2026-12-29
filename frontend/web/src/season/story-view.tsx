@@ -4,6 +4,7 @@ import type { Highlights, Scorecard } from '@arena/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../client';
+import { useFranchises } from '../queries';
 import { overs, STAGE_WORDS } from './lineup';
 import {
   bestStand,
@@ -124,7 +125,10 @@ const ROLES: [string, Highlights['team'][number]['role'][]][] = [
 ];
 
 /** The best XI, with the awards. */
-export function TeamOfSeason({ seasonId, name }: { seasonId: string; name: Name }) {
+export function TeamOfSeason({ seasonId }: { seasonId: string }) {
+  const teams = useFranchises();
+  const name: Name = (id) =>
+    teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
   const team = useHighlights(seasonId)?.team ?? [];
   if (!team.length) return null;
   return (
@@ -137,7 +141,7 @@ export function TeamOfSeason({ seasonId, name }: { seasonId: string; name: Name 
         The best XI by MVP points: 4 batters, a keeper, 2 all-rounders and 4 bowlers, at most 4
         overseas.
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {ROLES.map(([title, roles]) => {
           const players = team.filter((p) => roles.includes(p.role));
           return players.length ? (

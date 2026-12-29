@@ -107,3 +107,7 @@ export async function signInOrUp(page: Page, email: string, name: string) {
   }
   await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
 }
+
+/** Opens a part of the room outside the auction (docs/adr/0076). */
+export const openTab = (page: Page, name: string) =>
+  page.getByRole('tablist', { name: 'Season sections' }).getByRole('tab', { name }).click();

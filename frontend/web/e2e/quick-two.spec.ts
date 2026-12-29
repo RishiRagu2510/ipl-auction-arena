@@ -1,7 +1,7 @@
 // A friend is asked for a quick match, accepts, both play a ball, and the first one leaves; then the
 // record against each other in the league's history (docs/adr/0072). Throwaway example.test accounts.
 import { expect, type Page, test } from '@playwright/test';
-import { codes, createLeague, joinLeague, signUp } from '../test/e2e-steps';
+import { codes, createLeague, joinLeague, openTab, signUp } from '../test/e2e-steps';
 
 test('a quick match between two friends', async ({ page, browser }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
@@ -30,6 +30,7 @@ test('a quick match between two friends', async ({ page, browser }, info) => {
   await expect(quick(page).getByLabel('Play against')).toContainText('Chennai Super Kings (Bala)', {
     timeout: 40_000,
   });
+  for (const p of [page, friend]) await openTab(p, 'Quick match');
   await quick(page).getByRole('button', { name: 'Ask to play' }).click();
   await expect(quick(page)).toContainText('Waiting for Bala to answer');
   await expect(quick(friend)).toContainText('Asha (Mumbai Indians) asks you for a quick match.');

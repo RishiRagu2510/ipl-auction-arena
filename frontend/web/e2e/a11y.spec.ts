@@ -6,7 +6,7 @@
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { audit, findings, report, zoomAllowed } from '../test/a11y';
-import { codeFor, codes, createLeague, signInOrUp, signUp } from '../test/e2e-steps';
+import { codeFor, codes, createLeague, openTab, signInOrUp, signUp } from '../test/e2e-steps';
 
 // Each test's findings are appended to one report (a failed test restarts the worker).
 test.afterEach(() => {
@@ -218,6 +218,10 @@ test('a whole season: auction, matches, the end of the season, history, retentio
     timeout: 12 * 60_000,
   });
   await audit(page, 'room: trade window');
+  for (const tab of ['Quick match', 'Chat', 'Trades']) {
+    await openTab(page, tab);
+    await audit(page, `room: trade window, ${tab}`);
+  }
   await page.getByRole('button', { name: 'Start the season' }).click();
   await page.getByRole('button', { name: 'Yes, start the season' }).click();
   await expect(page.getByRole('button', { name: 'Start the matches' })).toBeVisible();
@@ -236,9 +240,20 @@ test('a whole season: auction, matches, the end of the season, history, retentio
   }
   await expect(match.getByTestId('hand-picks')).toBeVisible();
   await audit(page, 'matches: hand cricket');
-  await expect(page.getByTestId('season-table')).toBeVisible({ timeout: 150_000 });
+  await openTab(page, 'Results');
   await expect(page.getByTestId('results')).toBeVisible({ timeout: 150_000 });
-  await audit(page, 'matches: results and table');
+  for (const tab of [
+    'Results',
+    'Predictions',
+    'Table',
+    'Stats',
+    'Quick match',
+    'Chat',
+    'Matches',
+  ]) {
+    await openTab(page, tab);
+    await audit(page, `season: ${tab}`);
+  }
 
   await page.getByRole('button', { name: 'Simulate the rest…' }).click();
   await audit(page, 'simulate the rest: confirm');
@@ -246,7 +261,11 @@ test('a whole season: auction, matches, the end of the season, history, retentio
   await expect(page.getByRole('heading', { name: 'Season 1 is over' })).toBeVisible({
     timeout: 60_000,
   });
-  await audit(page, 'season over: champion, bracket, awards');
+  await audit(page, 'season over: awards');
+  for (const tab of ['Best XI', 'Table', 'Stats', 'Awards']) {
+    await openTab(page, tab);
+    await audit(page, `season over: ${tab}`);
+  }
 
   const hist = await page.context().newPage();
   await hist.goto(`${leagueUrl}/history?season=1`);
