@@ -1,18 +1,20 @@
 // The season's points tables, playoff bracket, champion and the Orange and Purple Cap races
 // (P4-04; docs/adr/0044). Shown in the room during and after the matches, and in Season history.
-import type { SeasonTable } from '@arena/contracts';
+import type { Highlights, SeasonTable } from '@arena/contracts';
 import { Card, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
 import { overs, STAGE_WORDS } from './lineup';
+import { Milestones, PlayoffRace, useHighlights } from './story-view';
 
 export function TableCard({ seasonId }: { seasonId: string }) {
   const q = useQuery({ queryKey: ['table', seasonId], queryFn: () => api.seasonTable(seasonId) });
   const teams = useFranchises();
   const name = (id: number) =>
     teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
+  const h = useHighlights(seasonId);
   const v = q.data;
   if (!v?.tables) return null;
   return (
@@ -29,15 +31,23 @@ export function TableCard({ seasonId }: { seasonId: string }) {
         ) : null}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {(['A', 'B'] as const).map((t) => (
-            <Standings key={t} label={`Table ${t}`} rows={v.tables?.[t] ?? []} name={name} />
+            <Standings
+              key={t}
+              label={`Table ${t}`}
+              rows={v.tables?.[t] ?? []}
+              name={name}
+              race={h?.race ?? []}
+            />
           ))}
         </div>
         <p className="text-xs text-ink-faint">
-          Points, then wins, then net run rate, then wickets per ball, then a draw of lots. The top
-          2 of each table reach the playoffs.
+          Q: through to the playoffs. Points, then wins, then net run rate, then wickets per ball,
+          then a draw of lots. The top 2 of each table reach the playoffs.
         </p>
+        {h ? <PlayoffRace h={h} name={name} /> : null}
         {v.playoffs.length ? <Bracket v={v} name={name} /> : null}
         <Caps v={v} name={name} />
+        {h ? <Milestones h={h} name={name} /> : null}
       </div>
     </Card>
   );
@@ -47,11 +57,14 @@ function Standings({
   label,
   rows,
   name,
+  race,
 }: {
   label: string;
   rows: NonNullable<SeasonTable['tables']>['A'];
   name: (id: number) => string;
+  race: Highlights['race'];
 }) {
+  const status = (id: number) => race.find((r) => r.franchiseId === id)?.status;
   return (
     <div className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
       <ScrollX label={label}>
@@ -78,7 +91,11 @@ function Standings({
                 <td className="py-1.5 pr-2 text-ink-faint">{r.position}</td>
                 <td className="py-1.5">
                   {name(r.franchiseId)}
-                  {r.qualified ? <span className="ml-1 text-xs text-good">Q</span> : null}
+                  {r.qualified || status(r.franchiseId) === 'THROUGH' ? (
+                    <span className="ml-1 text-xs text-good">Q</span>
+                  ) : status(r.franchiseId) === 'OUT' ? (
+                    <span className="ml-1 text-xs text-ink-muted">Out</span>
+                  ) : null}
                 </td>
                 <td className="px-1 py-1.5 text-right tabular-nums">{r.played}</td>
                 <td className="px-1 py-1.5 text-right tabular-nums">{r.won}</td>

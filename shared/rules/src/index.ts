@@ -48,6 +48,8 @@ export {
 } from './money';
 export type { PredictedStage, PredictionRow } from './predictions';
 export { predictionPoints, predictionTable } from './predictions';
+export type { RaceRow } from './race';
+export { playoffRace } from './race';
 export type { SeededRandom } from './random';
 export { seededRandom } from './random';
 export type {
@@ -106,6 +108,8 @@ export {
 } from './standings';
 export type { MatchLine, PlayerStats } from './stats';
 export { addStats, careerStats, emptyStats, headToHead, matchStats } from './stats';
+export type { SeasonPlayer } from './team-of-season';
+export { teamOfSeason } from './team-of-season';
 export type { Fixture, TableName, Tables } from './tournament';
 export { drawTables, tableFixtures, tournamentFixtures } from './tournament';
 export type {

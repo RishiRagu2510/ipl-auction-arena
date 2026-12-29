@@ -436,6 +436,7 @@ describe('API documentation', () => {
       '/api/seasons/{id}/hand/{matchNo}/bowler',
       '/api/seasons/{id}/hand/{matchNo}/pick',
       '/api/seasons/{id}/hand/{matchNo}/toss',
+      '/api/seasons/{id}/highlights',
       '/api/seasons/{id}/lineup',
       '/api/seasons/{id}/live/{matchNo}',
       '/api/seasons/{id}/live/{matchNo}/call',

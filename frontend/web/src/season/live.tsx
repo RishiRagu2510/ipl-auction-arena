@@ -10,6 +10,8 @@ import { api } from '../client';
 import { useFranchises } from '../queries';
 import { type Choice, callOf, defaultChoice, isBreak, scoreLines, windowLabel } from './calls';
 import { resultLine, STAGE_WORDS } from './lineup';
+import { creaseFigures } from './story';
+import { Landmark } from './story-view';
 
 export function LivePanel({ seasonId, matchNo }: { seasonId: string; matchNo: number }) {
   const q = useQuery({
@@ -65,6 +67,7 @@ export function LivePanel({ seasonId, matchNo }: { seasonId: string; matchNo: nu
             {scoreLines(v, name).join(' · ')}
             {v.target ? <span className="text-ink-muted"> · target {v.target}</span> : null}
           </p>
+          <Landmark now={creaseFigures(v)} />
           {v.atCrease.length ? (
             <div className="overflow-x-auto rounded-lg bg-night-900/70 p-2 ring-1 ring-night-700">
               <table className="w-full text-left text-xs">

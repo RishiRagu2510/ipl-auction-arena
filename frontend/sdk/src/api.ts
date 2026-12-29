@@ -26,6 +26,7 @@ import {
   HandPickRequest,
   HandTossRequest,
   HandView,
+  Highlights,
   HistorySeasonsResponse,
   ImportPreview,
   ImportRequest,
@@ -259,6 +260,7 @@ export function createApi(o: ApiOptions = {}) {
     leaguePlayers: (leagueId: string) => call('GET', `/leagues/${leagueId}/players`, LeaguePlayers),
     career: (leagueId: string, playerId: number) =>
       call('GET', `/leagues/${leagueId}/players/${playerId}/career`, PlayerCareer),
+    highlights: (seasonId: string) => call('GET', `/seasons/${seasonId}/highlights`, Highlights),
     seasonTable: (seasonId: string) => call('GET', `/seasons/${seasonId}/table`, SeasonTable),
     // Match predictions (docs/adr/0074).
     predictions: (seasonId: string) => call('GET', `/seasons/${seasonId}/predictions`, Predictions),

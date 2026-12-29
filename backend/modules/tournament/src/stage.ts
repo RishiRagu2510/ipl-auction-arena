@@ -689,6 +689,60 @@ export async function playerTotals(
   }));
 }
 
+export interface BigLine {
+  matchNo: number;
+  playerId: number;
+  franchiseId: number;
+  runs: number;
+  balls: number;
+  out: boolean;
+  wickets: number;
+  runsConceded: number;
+}
+
+/** Every score of 50 or more and every 5 wickets or more this season, in match order. */
+export async function bigLines(db: SqlClient, tournamentId: string): Promise<BigLine[]> {
+  const { rows } = await db.query<{
+    match_no: number;
+    player_id: string;
+    franchise_id: number;
+    runs: number;
+    balls: number;
+    out: boolean;
+    wickets: number;
+    runs_conceded: number;
+  }>(
+    `SELECT match_no, player_id, franchise_id, runs, balls, out, wickets, runs_conceded
+       FROM tournament.player_lines
+      WHERE tournament_id = $1 AND (runs >= 50 OR wickets >= 5) ORDER BY match_no, player_id`,
+    [tournamentId],
+  );
+  return rows.map((r) => ({
+    matchNo: r.match_no,
+    playerId: Number(r.player_id),
+    franchiseId: r.franchise_id,
+    runs: r.runs,
+    balls: r.balls,
+    out: r.out,
+    wickets: r.wickets,
+    runsConceded: r.runs_conceded,
+  }));
+}
+
+/** The full scorecards of these matches that are still in the database. */
+export async function matchCards<T>(
+  db: SqlClient,
+  tournamentId: string,
+  matchNos: readonly number[],
+): Promise<{ matchNo: number; card: T }[]> {
+  const { rows } = await db.query<{ match_no: number; card: T }>(
+    `SELECT match_no, card FROM tournament.results
+      WHERE tournament_id = $1 AND match_no = ANY($2::int[]) AND card IS NOT NULL`,
+    [tournamentId, [...matchNos]],
+  );
+  return rows.map((r) => ({ matchNo: r.match_no, card: r.card }));
+}
+
 /** The stored summaries, in match order. */
 export async function resultSummaries<T>(db: SqlClient, tournamentId: string): Promise<T[]> {
   const { rows } = await db.query<{ summary: T }>(

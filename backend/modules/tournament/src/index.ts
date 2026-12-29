@@ -10,6 +10,7 @@ export type { StoredPrediction } from './predictions';
 export { forgetPredictions, savePrediction, seasonPredictions } from './predictions';
 export type { SqlClient } from './sql';
 export type {
+  BigLine,
   FixtureStage,
   HandMatch,
   LineupSource,
@@ -26,6 +27,7 @@ export {
   addPlayoffFixture,
   allFixtures,
   archiveContent,
+  bigLines,
   createHand,
   dropCards,
   dueHand,
@@ -37,6 +39,7 @@ export {
   liveMatches,
   markReady,
   matchCard,
+  matchCards,
   matchdayLineups,
   matchesBothPlayed,
   playerTotals,

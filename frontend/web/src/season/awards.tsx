@@ -9,6 +9,7 @@ import { useFranchises } from '../queries';
 import { useBestPredictors } from './predictions';
 import { AWARD_WORDS, awardsShare, awardValue } from './share';
 import { ShareLink } from './share-link';
+import { TeamOfSeason } from './story-view';
 
 type Award = SeasonTable['awards'][number]['award'];
 const PLAYER_AWARDS: Array<{ award: Award; colour: string }> = [
@@ -82,6 +83,7 @@ export function AwardsCard({ seasonId }: { seasonId: string }) {
             </li>
           ) : null}
         </ul>
+        <TeamOfSeason seasonId={seasonId} name={name} />
         <ShareLink text={awardsShare(v, name, window.location.origin)} />
       </div>
     </Card>

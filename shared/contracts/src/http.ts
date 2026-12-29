@@ -1100,6 +1100,51 @@ export const SeasonTable = z.strictObject({
   ),
 });
 
+// The season's story (docs/adr/0075): GET /api/seasons/:id/highlights.
+const Milestone = z.strictObject({
+  kind: z.enum(['FIFTY', 'HUNDRED', 'FIVE_WICKETS', 'HAT_TRICK']),
+  playerId: PlayerId,
+  name: z.string(),
+  franchiseId: FranchiseId,
+  opponent: FranchiseId,
+  matchNo: z.int().min(1).max(44),
+  stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
+  /** "73* (41)" or "5/22"; a hat-trick has none. */
+  figures: z.string().nullable(),
+});
+export const Highlights = z.strictObject({
+  seasonNo: SeasonNo,
+  myFranchise: FranchiseId,
+  /** What each team still needs for the playoffs; empty before the first result. */
+  race: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      table: z.enum(['A', 'B']),
+      status: z.enum(['THROUGH', 'OUT', 'RACE']),
+      left: z.int().min(0).max(8),
+      /** Wins that make sure of a place; null: they depend on others. */
+      winsNeeded: z.int().min(0).max(8).nullable(),
+      canLose: z.int().min(0).max(8),
+    }),
+  ),
+  /** The latest match first. */
+  milestones: z.array(Milestone),
+  /** The best XI, once the season is over. */
+  team: z.array(
+    z.strictObject({
+      playerId: PlayerId,
+      name: z.string(),
+      franchiseId: FranchiseId,
+      role: Role,
+      isOverseas: z.boolean(),
+      runs: z.int().min(0),
+      wickets: z.int().min(0),
+      mvpTenths: z.int().min(0),
+    }),
+  ),
+});
+export type Highlights = z.infer<typeof Highlights>;
+
 // History screens for matches (P4-08; docs/adr/0048): a match's scorecard and ball-by-ball, from
 // the database or the season's archive file, and the league's trophy cabinet. Members only.
 const CardPlayer = z.strictObject({ playerId: PlayerId, name: z.string() });

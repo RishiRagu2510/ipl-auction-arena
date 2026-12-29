@@ -23,6 +23,7 @@ import {
   HandPickRequest,
   HandTossRequest,
   HandView,
+  Highlights,
   HistorySeasonsResponse,
   JoinLeagueRequest,
   JoinLeagueResponse,
@@ -130,6 +131,7 @@ import { auctionPlayers } from '../services/auction-players';
 import { careerOf, leaguePlayers } from '../services/careers';
 import { assertNameAllowed, withNames } from '../services/chat';
 import { requestFinish } from '../services/finish';
+import { highlights } from '../services/highlights';
 import { historySeasons, seasonHistory } from '../services/history';
 import {
   finishSeason,
@@ -1050,6 +1052,18 @@ export function apiRoutes(
       },
     },
     async (req) => seasonTable(db, req.params.id, await player(auth, db, req)),
+  );
+  app.get(
+    '/seasons/:id/highlights',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Members: the playoff race, milestones and the team of the season',
+        params: SeasonParams,
+        response: { 200: Highlights, ...errors },
+      },
+    },
+    async (req) => highlights(db, archiveReads, req.params.id, await player(auth, db, req)),
   );
   app.post(
     '/seasons/:id/matches/start',

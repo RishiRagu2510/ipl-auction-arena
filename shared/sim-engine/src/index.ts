@@ -14,6 +14,7 @@ export {
   playHand,
   tossChoice,
 } from './hand';
+export { hatTricks } from './hat-tricks';
 export type { PlayerLine } from './lines';
 export { matchLines } from './lines';
 export type {

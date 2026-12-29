@@ -12,8 +12,10 @@ test('after a change of terms, accept the new versions to keep playing', async (
   await signUp(page, `terms.${run}@example.test`, 'Meera');
   let accepted = false;
   await page.route('**/api/me', async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
+    // A request the page has already left behind (it moved on) needs no answer.
+    const res = await route.fetch().catch(() => null);
+    const body = await res?.json().catch(() => null);
+    if (!res || !body) return route.abort().catch(() => {});
     await route.fulfill({
       response: res,
       json: accepted ? body : { ...body, state: 'NEEDS_TERMS' },

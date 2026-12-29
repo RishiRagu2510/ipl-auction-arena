@@ -10,6 +10,7 @@ import { playerOfMatchLine } from '../season/hand-view';
 import { overs, resultLine, STAGE_WORDS } from '../season/lineup';
 import { scorecardShare } from '../season/share';
 import { ShareLink } from '../season/share-link';
+import { MatchStory } from '../season/story-view';
 import { PlayerLink } from './players';
 
 const useName = () => {
@@ -133,6 +134,7 @@ export function ScorecardView({
               window.location.origin,
             )}
           />
+          <MatchStory c={c} seasonId={seasonId} name={name} />
           {c.innings.map((inn, i) => (
             <Innings key={inn.franchiseId} inn={inn} n={i + 1} name={name} />
           ))}

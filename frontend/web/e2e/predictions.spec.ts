@@ -37,6 +37,8 @@ test('predict the matches, then see the leaderboard', async ({ page }, info) => 
     await expect(matches.nth(i).locator('button[aria-pressed=true]')).toHaveCount(1);
   }
   await expect(card.getByText('Your match: you can only back your team.')).toHaveCount(4);
+  // A button half under the bottom bar, wherever the last click left the page, is no small target.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(300);
   await audit(page, 'predictions: picking');
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

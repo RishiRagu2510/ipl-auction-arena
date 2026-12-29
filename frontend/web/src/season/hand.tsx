@@ -22,6 +22,8 @@ import {
 } from './hand-view';
 import { matchShare } from './share';
 import { ShareLink } from './share-link';
+import { handFigures } from './story';
+import { Landmark } from './story-view';
 
 /** Where the card reads its match and sends its moves: a season match or a quick one. */
 export interface HandSource {
@@ -225,6 +227,8 @@ export function HandCard({
           ))}
         </div>
       ) : null}
+
+      <Landmark key={v.matchNo} now={handFigures(v)} />
 
       {chase ? (
         <p
