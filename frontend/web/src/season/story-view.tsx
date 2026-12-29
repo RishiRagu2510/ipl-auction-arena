@@ -17,6 +17,7 @@ import {
   turningPoint,
   wicketsIn,
 } from './story';
+import { TeamBadge } from './team-badge';
 
 type Name = (franchiseId: number) => string;
 
@@ -27,46 +28,57 @@ export const useHighlights = (seasonId: string) =>
     queryFn: () => api.highlights(seasonId),
   }).data;
 
+/** What my team needs, while the league stage is on. */
+export function MyRace({ h, name }: { h: Highlights; name: Name }) {
+  const mine = h.race.find((r) => r.franchiseId === h.myFranchise);
+  if (!mine || !h.race.some((r) => r.left > 0)) return null;
+  return (
+    <p
+      className="flex items-center gap-3 rounded-2xl bg-gold-400/10 px-4 py-3 ring-1 ring-gold-400/40"
+      data-testid="my-race"
+    >
+      <TeamBadge id={mine.franchiseId} />
+      <span>
+        <span className="block text-xs text-ink-muted">What {name(mine.franchiseId)} need</span>
+        <span className="text-base font-bold text-gold-300">{raceLine(mine)}</span>
+      </span>
+    </p>
+  );
+}
+
 /** What each team needs, while the league stage is on. */
 export function PlayoffRace({ h, name }: { h: Highlights; name: Name }) {
   if (!h.race.some((r) => r.left > 0)) return null;
-  const mine = h.race.find((r) => r.franchiseId === h.myFranchise);
   return (
-    <div data-testid="playoff-race">
-      <h3 className="mb-2 font-semibold">Playoff race</h3>
-      {mine ? (
-        <p className="rounded-lg bg-gold-400/10 px-3 py-2 ring-1 ring-gold-400/30">
-          <span className="font-semibold text-gold-300">{name(mine.franchiseId)}:</span>{' '}
-          {raceLine(mine)}
-        </p>
-      ) : null}
-      <details>
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-gold-300">
-          What every team needs
-        </summary>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {(['A', 'B'] as const).map((t) => (
-            <div key={t}>
-              <h4 className="mb-1 text-xs font-semibold text-ink-muted">Table {t}</h4>
-              <ul className="flex flex-col gap-1">
-                {h.race
-                  .filter((r) => r.table === t)
-                  .map((r) => (
-                    <li key={r.franchiseId} className="rounded-lg bg-night-800 px-3 py-2">
-                      <span className="font-semibold">{name(r.franchiseId)}</span>
+    <details data-testid="playoff-race">
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-gold-300">
+        What every team needs
+      </summary>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {(['A', 'B'] as const).map((t) => (
+          <div key={t} className="rounded-2xl bg-night-800/50 p-3 ring-1 ring-night-700 sm:p-4">
+            <h3 className="mb-1 font-bold">Table {t}</h3>
+            <ul className="flex flex-col divide-y divide-night-700/50">
+              {h.race
+                .filter((r) => r.table === t)
+                .map((r) => (
+                  <li key={r.franchiseId} className="flex items-center gap-3 py-2">
+                    <TeamBadge id={r.franchiseId} />
+                    <span>
+                      <span className="block font-semibold">{name(r.franchiseId)}</span>
                       <span
                         className={`block text-xs ${r.status === 'THROUGH' ? 'text-good' : 'text-ink-muted'}`}
                       >
                         {raceLine(r)}
                       </span>
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </details>
-    </div>
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 

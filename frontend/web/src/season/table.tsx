@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
 import { overs, STAGE_WORDS } from './lineup';
-import { Milestones, PlayoffRace, useHighlights } from './story-view';
+import { Milestones, MyRace, PlayoffRace, useHighlights } from './story-view';
+import { TeamBadge } from './team-badge';
 
 export function TableCard({
   seasonId,
@@ -51,7 +52,8 @@ export function TableCard({
             ) : null}
           </p>
         ) : null}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {h ? <MyRace h={h} name={name} /> : null}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {(['A', 'B'] as const).map((t) => (
             <Standings
               key={t}
@@ -59,12 +61,17 @@ export function TableCard({
               rows={v.tables?.[t] ?? []}
               name={name}
               race={h?.race ?? []}
+              mine={h?.myFranchise ?? null}
             />
           ))}
         </div>
-        <p className="text-xs text-ink-faint">
-          Q: through to the playoffs. Points, then wins, then net run rate, then wickets per ball,
-          then a draw of lots. The top 2 of each table reach the playoffs.
+        <p className="text-xs text-ink-muted">
+          <span
+            aria-hidden="true"
+            className="mr-1.5 inline-block h-3 w-1 rounded-full bg-good align-middle"
+          />
+          The top 2 of each table reach the playoffs; Q means a place is sure. Level on points:
+          wins, then net run rate, then wickets per ball, then a draw of lots.
         </p>
         {h ? <PlayoffRace h={h} name={name} /> : null}
         {v.playoffs.length ? <Bracket v={v} name={name} /> : null}
@@ -79,55 +86,80 @@ function Standings({
   rows,
   name,
   race,
+  mine,
 }: {
   label: string;
   rows: NonNullable<SeasonTable['tables']>['A'];
   name: (id: number) => string;
   race: Highlights['race'];
+  mine: number | null;
 }) {
   const status = (id: number) => race.find((r) => r.franchiseId === id)?.status;
   return (
-    <div className="rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
+    <div className="rounded-2xl bg-night-800/50 p-3 ring-1 ring-night-700 sm:p-4">
       <ScrollX label={label}>
         <table className="w-full text-left" aria-label={label}>
-          <caption className="mb-2 text-left text-sm font-bold text-ink">{label}</caption>
-          <thead className="border-b border-night-700 text-xs text-ink-faint">
+          <caption className="mb-2 text-left text-base font-bold text-ink">{label}</caption>
+          <thead className="border-b border-night-700 text-xs text-ink-muted">
             <tr>
-              <th className="py-1.5 pr-2">#</th>
-              <th className="py-1.5">Team</th>
-              <th className="px-1 py-1.5 text-right">P</th>
-              <th className="px-1 py-1.5 text-right">W</th>
-              <th className="px-1 py-1.5 text-right">L</th>
-              <th className="px-1 py-1.5 text-right">NR</th>
-              <th className="px-1 py-1.5 text-right">Pts</th>
-              <th className="py-1.5 pl-1 text-right">NRR</th>
+              <th className="py-1.5 pl-3 pr-2 font-medium">#</th>
+              <th className="py-1.5 font-medium">Team</th>
+              {['P', 'W', 'L', 'NR', 'NRR', 'Pts'].map((x) => (
+                <th key={x} className="px-1.5 py-1.5 text-right font-medium">
+                  {x}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-night-700/50">
-            {rows.map((r) => (
-              <tr
-                key={r.franchiseId}
-                className={`${r.qualified ? 'font-semibold' : ''} ${r.position <= 2 ? 'bg-good/5' : ''}`}
-              >
-                <td className="py-1.5 pr-2 text-ink-faint">{r.position}</td>
-                <td className="py-1.5">
-                  {name(r.franchiseId)}
-                  {r.qualified || status(r.franchiseId) === 'THROUGH' ? (
-                    <span className="ml-1 text-xs text-good">Q</span>
-                  ) : status(r.franchiseId) === 'OUT' ? (
-                    <span className="ml-1 text-xs text-ink-muted">Out</span>
-                  ) : null}
-                </td>
-                <td className="px-1 py-1.5 text-right tabular-nums">{r.played}</td>
-                <td className="px-1 py-1.5 text-right tabular-nums">{r.won}</td>
-                <td className="px-1 py-1.5 text-right tabular-nums">{r.lost}</td>
-                <td className="px-1 py-1.5 text-right tabular-nums">{r.noResult}</td>
-                <td className="px-1 py-1.5 text-right font-semibold tabular-nums">{r.points}</td>
-                <td className="py-1.5 pl-1 text-right font-mono tabular-nums">
-                  {r.nrr.startsWith('-') || r.nrr === '0.000' ? r.nrr : `+${r.nrr}`}
-                </td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const my = r.franchiseId === mine;
+              const s = status(r.franchiseId);
+              const nrr = r.nrr.startsWith('-') || r.nrr === '0.000' ? r.nrr : `+${r.nrr}`;
+              return (
+                <tr key={r.franchiseId} className={my ? 'bg-gold-400/10' : ''}>
+                  <td
+                    className={`border-l-4 py-2.5 pl-2 pr-2 tabular-nums ${r.position <= 2 ? 'border-good font-bold' : 'border-transparent text-ink-muted'}`}
+                  >
+                    {r.position}
+                  </td>
+                  <td className="py-2.5">
+                    <span className="flex items-center gap-2">
+                      <TeamBadge id={r.franchiseId} />
+                      <span
+                        className={`sr-only sm:not-sr-only ${my ? 'font-bold text-gold-300' : 'font-semibold'}`}
+                      >
+                        {name(r.franchiseId)}
+                      </span>
+                      {r.qualified || s === 'THROUGH' ? (
+                        <span className="rounded bg-good/15 px-1.5 text-xs font-bold text-good">
+                          Q
+                        </span>
+                      ) : s === 'OUT' ? (
+                        <span className="text-xs text-ink-muted">Out</span>
+                      ) : null}
+                    </span>
+                  </td>
+                  {[r.played, r.won, r.lost, r.noResult].map((x, i) => (
+                    <td
+                      // biome-ignore lint/suspicious/noArrayIndexKey: fixed columns
+                      key={i}
+                      className="px-1.5 py-2.5 text-right tabular-nums text-ink-muted"
+                    >
+                      {x}
+                    </td>
+                  ))}
+                  <td
+                    className={`px-1.5 py-2.5 text-right tabular-nums ${nrr.startsWith('+') ? 'text-good' : 'text-ink-muted'}`}
+                  >
+                    {nrr}
+                  </td>
+                  <td className="px-1.5 py-2.5 text-right text-base font-bold tabular-nums">
+                    {r.points}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </ScrollX>
@@ -144,12 +176,23 @@ function Bracket({ v, name }: { v: SeasonTable; name: (id: number) => string }) 
           Seeds: {v.seeds.map((id, i) => `#${i + 1} ${name(id)}`).join(' · ')}
         </p>
       ) : null}
-      <ul className="flex flex-col gap-1">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {v.playoffs.map((m) => (
-          <li key={m.stage} className="rounded-lg bg-night-800 px-3 py-1.5">
-            <span className="mr-2 text-xs text-ink-faint">{STAGE_WORDS[m.stage]}</span>
-            {name(m.home)} v {name(m.away)}
-            {m.winner ? <span className="text-good"> · {name(m.winner)} won</span> : null}
+          <li
+            key={m.stage}
+            className={`rounded-2xl bg-night-800/50 p-3 ring-1 ${m.stage === 'FINAL' ? 'ring-gold-400/60' : 'ring-night-700'}`}
+          >
+            <p className="mb-2 text-xs font-semibold text-ink-muted">{STAGE_WORDS[m.stage]}</p>
+            {[m.home, m.away].map((id) => (
+              <p
+                key={id}
+                className={`flex items-center gap-2 py-1 ${m.winner === id ? 'font-bold' : m.winner ? 'text-ink-muted' : 'font-semibold'}`}
+              >
+                <TeamBadge id={id} />
+                {name(id)}
+                {m.winner === id ? <span className="ml-auto text-xs text-good">Won</span> : null}
+              </p>
+            ))}
           </li>
         ))}
       </ul>

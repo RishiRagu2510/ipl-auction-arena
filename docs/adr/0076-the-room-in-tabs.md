@@ -25,4 +25,10 @@ side in tabs instead.
   fall of wickets), and Ball by ball (both innings side by side, each ball a coloured mark that also says
   what it was).
 
+- **Matches, lineup and table** (owner: "make this UI better"). The matchday shows its three steps. The
+  lineup has each player in one list only: the batting order on the left; substitutes, not picked and
+  the team check on the right. With a full XI a player is swapped in for another, in his place. A live
+  match has the score on top, then the numbers to pick, then the figures. The table marks my team and
+  the playoff places, and says first what my team needs.
+
 Only the web app changes.

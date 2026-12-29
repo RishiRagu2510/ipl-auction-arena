@@ -17,6 +17,8 @@ import {
   scoreText,
   sideNotes,
   strikeRate,
+  swapIn,
+  xiReport,
 } from '../src/season/lineup';
 
 const squad: Squad = readFileSync(
@@ -59,6 +61,43 @@ describe('the lineup draft', () => {
     d = place(d, ids[0] as number, 'SUB');
     expect(d.captainId).toBeNull();
     expect(check(squad, d).problems).toContain('Pick exactly 11 players for the XI.');
+  });
+  it('swaps a player into a full XI, in the same place; the other takes his old one', () => {
+    const d: Draft = {
+      xi: ids.slice(0, 11),
+      subs: [ids[11] as number],
+      captainId: ids[2] as number,
+      keeperId: ids[1] as number,
+    };
+    const fromSub = swapIn(d, ids[11] as number, ids[2] as number);
+    expect(fromSub.xi[2]).toBe(ids[11]);
+    expect(fromSub.xi).toHaveLength(11);
+    expect(fromSub.subs).toEqual([ids[2]]);
+    expect([fromSub.captainId, fromSub.keeperId]).toEqual([null, ids[1]]);
+    // From outside the lineup: the other leaves it.
+    const fromOut = swapIn(d, ids[12] as number, ids[0] as number);
+    expect([fromOut.xi[0], fromOut.subs]).toEqual([ids[12], [ids[11]]]);
+    // Not for someone in the XI already, or in place of someone who is not.
+    expect(swapIn(d, ids[0] as number, ids[1] as number)).toBe(d);
+    expect(swapIn(d, ids[12] as number, ids[13] as number)).toBe(d);
+  });
+  it('says how balanced the XI is', () => {
+    const roles = ['BAT', 'BAT', 'BAT', 'BAT', 'AR', 'WK', 'AR', 'PACE', 'PACE', 'SPIN'] as const;
+    const mixed: Squad = squad.map((p, i) => ({ ...p, role: roles[i] ?? 'SPIN' }));
+    const d = { ...draftOf(null), xi: ids.slice(0, 11) };
+    expect(xiReport(mixed, d)).toEqual({
+      score: 100,
+      batting: 10,
+      bowling: 10,
+      overseas: 0,
+      keepers: 1,
+      gaps: [],
+    });
+    // Without the keeper: he is suggested.
+    const gaps = xiReport(mixed, place(d, ids[5] as number, 'OUT')).gaps;
+    expect(gaps).toEqual([`No specialist keeper: consider ${squad[5]?.name}`]);
+    // Eleven batters: nobody to bowl.
+    expect(xiReport(squad, d).gaps).toContain('5 more bowling options');
   });
   it('moves batters up and down, not past the ends', () => {
     const d = draftOf({

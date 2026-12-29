@@ -46,6 +46,61 @@ export function move(d: Draft, playerId: number, by: -1 | 1): Draft {
   return { ...d, xi };
 }
 
+/** Brings a player into a full XI in another's place in the order; that one takes his old place. */
+export function swapIn(d: Draft, inId: number, outId: number): Draft {
+  if (!d.xi.includes(outId) || d.xi.includes(inId)) return d;
+  return {
+    xi: d.xi.map((id) => (id === outId ? inId : id)),
+    subs: d.subs.map((id) => (id === inId ? outId : id)),
+    captainId: d.captainId === outId ? null : d.captainId,
+    keeperId: d.keeperId === outId ? null : d.keeperId,
+  };
+}
+
+export interface XiReport {
+  score: number;
+  batting: number;
+  bowling: number;
+  overseas: number;
+  keepers: number;
+  gaps: string[];
+}
+
+/** How balanced the XI is, from the players' roles only (advice; the server's checks decide). */
+export function xiReport(squad: Squad, d: Draft): XiReport {
+  const xi = squad.filter((p) => d.xi.includes(p.playerId));
+  const bench = squad.filter((p) => !d.xi.includes(p.playerId));
+  const has = (roles: string[]) => (p: Squad[number]) => roles.includes(p.role);
+  const bowls = has(['PACE', 'SPIN', 'AR']);
+  const keepers = xi.filter(has(['WK'])).length;
+  const bowlers = xi.filter(bowls).length;
+  const batters = xi.filter(has(['BAT', 'WK', 'AR'])).length;
+  const overseas = xi.filter((p) => p.isOverseas).length;
+  const try1 = (p: Squad[number] | undefined) => (p ? `: consider ${p.name}` : '');
+  const short = 5 - bowlers;
+  const gaps = [
+    ...(keepers === 0 ? [`No specialist keeper${try1(bench.find(has(['WK'])))}`] : []),
+    ...(short > 0
+      ? [`${short} more bowling ${short === 1 ? 'option' : 'options'}${try1(bench.find(bowls))}`]
+      : []),
+    ...(batters < 6 ? [`Thin batting${try1(bench.find(has(['BAT', 'AR'])))}`] : []),
+  ];
+  const score =
+    Math.round((xi.length / 11) * 40) +
+    Math.min(25, bowlers * 5) +
+    (keepers ? 15 : 0) +
+    (batters >= 6 ? 20 : batters * 3) -
+    (overseas > 4 ? 20 : 0);
+  return {
+    score: Math.min(100, Math.max(20, score)),
+    batting: Math.min(10, Math.round((batters / 7) * 10)),
+    bowling: Math.min(10, Math.round((bowlers / 5) * 10)),
+    overseas,
+    keepers,
+    gaps,
+  };
+}
+
 export const WORDS: Record<LineupError | 'NO_CAPTAIN' | 'NO_KEEPER', string> = {
   LINEUP_SIZE: `Pick exactly ${XI_SIZE} players for the XI.`,
   TOO_MANY_SUBSTITUTES: `Name at most ${MAX_SUBSTITUTES} Impact substitutes.`,

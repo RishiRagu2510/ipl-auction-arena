@@ -26,6 +26,9 @@ export const findings: Finding[] = [];
 
 /** axe-core over the page (or one part of it), WCAG A and AA. */
 export async function axe(page: Page, screen: string, include?: string): Promise<Finding[]> {
+  // From the top: a page scrolled part of the way has buttons passing under the sticky bar, which axe
+  // takes for small ones. focusRing checks that nothing stays covered when focused.
+  await page.evaluate(() => window.scrollTo(0, 0));
   let b = new AxeBuilder({ page }).withTags(WCAG_TAGS);
   if (include) b = b.include(include);
   const r = await b.analyze();

@@ -57,31 +57,35 @@ export function SeasonCard({
   if (phase === 'LEAGUE_STAGE' || phase === 'PLAYOFFS')
     return (
       <Card>
-        <h2 className="mb-2 text-lg font-bold">Season {seasonNo} is under way</h2>
-        <p className="mb-3 text-sm text-ink-muted">
-          After the Final the champion and awards are written and the season is archived; then the
-          creator starts season {next}. Squads carry over.
-        </p>
-        {problem ? <Alert tone="error">{problem}</Alert> : null}
-        {!isCreator ? null : confirming ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="w-full text-sm">
-              Simulate every match of season {seasonNo} still to play, now? Owners who are not here
-              are covered by the AI, and matches being played over by over finish at once. The
-              table, champion and awards are written as usual.
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 className="font-bold">Season {seasonNo} is under way</h2>
+            <p className="text-sm text-ink-muted">
+              {isCreator && confirming
+                ? `Simulate every match of season ${seasonNo} still to play, now? Owners who are not here are covered by the AI, and matches being played over by over finish at once. The table, champion and awards are written as usual.`
+                : `After the Final come the champion and the awards; then the creator starts season ${next}. Squads carry over.`}
             </p>
-            <Button busy={busy} onClick={() => run(() => api.finishSeason(leagueId))}>
-              Simulate the rest of season {seasonNo}
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
           </div>
-        ) : (
-          <Button variant="secondary" disabled={!live} onClick={() => setConfirming(true)}>
-            Simulate the rest…
-          </Button>
-        )}
+          {!isCreator ? null : confirming ? (
+            <div className="flex flex-wrap gap-2">
+              <Button busy={busy} onClick={() => run(() => api.finishSeason(leagueId))}>
+                Simulate the rest of season {seasonNo}
+              </Button>
+              <Button variant="secondary" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" disabled={!live} onClick={() => setConfirming(true)}>
+              Simulate the rest…
+            </Button>
+          )}
+        </div>
+        {problem ? (
+          <div className="mt-3">
+            <Alert tone="error">{problem}</Alert>
+          </div>
+        ) : null}
       </Card>
     );
   if (phase === 'ARCHIVED')

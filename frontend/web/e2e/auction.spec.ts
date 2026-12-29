@@ -157,9 +157,9 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   const xi = [...overseasXi, ...pool.filter((p) => !p.isOverseas).slice(0, 11 - overseasXi.length)];
   const subs = pool.filter((p) => !xi.includes(p)).slice(0, 5);
   const lineup = page.getByTestId('lineup');
-  // The first 11 pressed make the XI, the next 5 the substitutes.
-  for (const p of [...xi, ...subs])
-    await lineup.getByRole('button', { name: `${p.name}: place` }).click();
+  for (const p of xi) await lineup.getByRole('button', { name: `Put ${p.name} in the XI` }).click();
+  for (const p of subs)
+    await lineup.getByRole('button', { name: `Sub: make ${p.name} a substitute` }).click();
   await lineup.getByRole('radio').nth(0).check(); // captain: the first batter
   await lineup.getByRole('radio').nth(3).check(); // keeper: the second batter
   await lineup.getByRole('button', { name: 'Save lineup' }).click();

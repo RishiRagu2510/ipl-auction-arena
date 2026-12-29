@@ -1,10 +1,10 @@
 // One played match as a small scoreboard: both teams with their scores, the winner marked, and the
 // margin. Pressing it opens the scorecard. Used in the room's Results and in League history.
 import type { MatchSummary } from '@arena/contracts';
-import { FranchiseBadge } from '@arena/ui';
 import { ChevronRight, Trophy } from 'lucide-react';
 import { useFranchises } from '../queries';
 import { margin, STAGE_WORDS, scoreText } from './lineup';
+import { TeamBadge } from './team-badge';
 
 export function ScoreBox({
   m,
@@ -65,20 +65,9 @@ export function ScoreRows({ m }: { m: MatchSummary }) {
       {[m.battedFirst, second].map((id) => {
         const won = m.winner === id;
         const s = scoreText(id === m.home ? m.homeScore : m.awayScore);
-        const t = team(id);
         return (
           <span key={id} className="flex items-center gap-3">
-            {t ? (
-              // The name is beside it.
-              <span aria-hidden="true">
-                <FranchiseBadge
-                  shortCode={t.shortCode}
-                  name={t.name}
-                  colour={t.primaryColour}
-                  size="sm"
-                />
-              </span>
-            ) : null}
+            <TeamBadge id={id} />
             <span
               className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm ${won ? 'font-bold text-ink' : 'text-ink-muted'}`}
             >

@@ -7,6 +7,8 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { setSoundOn, soundOn, sounds } from '../auction/sound';
 import { api } from '../client';
+import { Balls } from './ball-marks';
+import { BattersTable, BowlersTable } from './hand-figures';
 import {
   awayLine,
   ballCue,
@@ -24,6 +26,7 @@ import { matchShare } from './share';
 import { ShareLink } from './share-link';
 import { handFigures } from './story';
 import { Landmark } from './story-view';
+import { TeamBadge } from './team-badge';
 
 /** Where the card reads its match and sends its moves: a season match or a quick one. */
 export interface HandSource {
@@ -170,9 +173,16 @@ export function HandCard({
   const overKey = n && n.legalInOver === 0 && n.over > 0 ? `${n.innings}-${n.over}` : null;
   const showOverPopup = overKey !== null && seenOver !== overKey;
 
+  // Who batted first on top; before that, the home team.
+  const order = v.innings[0]?.franchiseId === v.away ? [v.away, v.home] : [v.home, v.away];
+  const figures = (id: number) => {
+    const b = n && v.innings[n.innings - 1]?.bowling?.find((x) => x.playerId === id);
+    return b ? `${b.wickets}/${b.runs} in ${oversOf(b.legalBalls)}` : 'Has not bowled';
+  };
+
   return (
     <div
-      className="flex flex-col gap-3 rounded-xl bg-night-800 p-4 text-sm ring-1 ring-night-700"
+      className="flex flex-col gap-3 rounded-2xl bg-night-800/70 p-3 text-sm ring-1 ring-night-700 sm:p-4"
       data-testid={`hand-${v.matchNo}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -186,7 +196,7 @@ export function HandCard({
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                className={`min-h-8 rounded-md px-3 text-xs font-semibold transition ${
                   tab === t ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -218,15 +228,39 @@ export function HandCard({
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-2" data-testid="hand-score">
+        {order.map((id) => {
+          const inn = v.innings.find((x) => x.franchiseId === id);
+          const batting = n?.batting === id;
+          return (
+            <div
+              key={id}
+              className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-night-900/70 px-3 py-2.5 ring-1 ${batting ? 'ring-gold-400/60' : 'ring-night-700'}`}
+            >
+              <TeamBadge id={id} />
+              <span className="sr-only text-sm font-semibold sm:not-sr-only sm:min-w-0 sm:flex-1">
+                {name(id)}
+                {batting ? <span className="ml-1.5 text-xs text-gold-300">batting</span> : null}
+              </span>
+              <span className="ml-auto text-right">
+                {inn ? (
+                  <>
+                    <span className="text-2xl font-bold leading-tight tabular-nums">
+                      {inn.runs}/{inn.wickets}
+                    </span>{' '}
+                    <span className="block text-xs text-ink-muted">
+                      {oversOf(inn.legalBalls)} overs
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs text-ink-muted">Yet to bat</span>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
       {tLine ? <p className="text-xs text-ink-muted">{tLine}</p> : null}
-
-      {v.innings.length ? (
-        <div className="flex flex-wrap gap-3 text-sm font-semibold text-ink">
-          {v.innings.map((inn) => (
-            <span key={inn.franchiseId}>{scoreLine(inn, name)}</span>
-          ))}
-        </div>
-      ) : null}
 
       <Landmark key={v.matchNo} now={handFigures(v)} />
 
@@ -241,81 +275,22 @@ export function HandCard({
 
       {(tab === 'SCORECARD' || !n) && v.innings.length ? (
         <div className="flex flex-col gap-3">
-          {(tab === 'SCORECARD' ? v.innings : v.innings.slice(-1)).map((inn, idx) => (
+          {(tab === 'SCORECARD' ? v.innings : v.innings.slice(-1)).map((inn) => (
             <div
               key={inn.franchiseId}
-              className="overflow-x-auto rounded-lg bg-night-900/70 p-2.5 text-xs ring-1 ring-night-700"
+              className="rounded-xl bg-night-900/70 p-3 ring-1 ring-night-700"
             >
-              <p className="mb-2 font-semibold text-ink">
-                Innings {tab === 'SCORECARD' ? idx + 1 : v.innings.length}: {scoreLine(inn, name)}
+              <p className="mb-2 font-bold">
+                Innings {v.innings.indexOf(inn) + 1}: {scoreLine(inn, name)}
               </p>
-              {inn.batting?.length ? (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-night-700 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                      <th className="py-1 pr-2">Batters</th>
-                      <th className="px-2 py-1 text-right">R</th>
-                      <th className="px-2 py-1 text-right">B</th>
-                      <th className="py-1 pl-2 text-right">SR</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-night-700/50">
-                    {(tab === 'SCORECARD' ? inn.batting : inn.batting.slice(-2)).map((b) => (
-                      <tr key={b.playerId}>
-                        <td
-                          className={`py-1 pr-2 font-semibold ${b.out ? 'text-ink-muted' : 'text-ink'}`}
-                        >
-                          {b.name}
-                          {b.out ? (
-                            <span className="ml-1.5 text-[10px] text-ink-faint">out</span>
-                          ) : null}
-                        </td>
-                        <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
-                          {b.runs}
-                        </td>
-                        <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                          {b.balls}
-                        </td>
-                        <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                          {b.balls ? ((b.runs * 100) / b.balls).toFixed(1) : '0.0'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
-              {inn.bowling?.length ? (
-                <table className="mt-2 w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-y border-night-700 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                      <th className="py-1 pr-2">Bowlers</th>
-                      <th className="px-2 py-1 text-right">O</th>
-                      <th className="px-2 py-1 text-right">R</th>
-                      <th className="px-2 py-1 text-right">W</th>
-                      <th className="py-1 pl-2 text-right">ECON</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-night-700/50">
-                    {(tab === 'SCORECARD' ? inn.bowling : inn.bowling.slice(-2)).map((b) => (
-                      <tr key={b.playerId}>
-                        <td className="py-1 pr-2 font-semibold text-ink">{b.name}</td>
-                        <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                          {oversOf(b.legalBalls)}
-                        </td>
-                        <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                          {b.runs}
-                        </td>
-                        <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
-                          {b.wickets}
-                        </td>
-                        <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                          {b.legalBalls ? ((b.runs * 6) / b.legalBalls).toFixed(2) : '0.00'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
+              <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-6">
+                {inn.batting?.length ? (
+                  <BattersTable rows={tab === 'SCORECARD' ? inn.batting : inn.batting.slice(-2)} />
+                ) : null}
+                {inn.bowling?.length ? (
+                  <BowlersTable rows={tab === 'SCORECARD' ? inn.bowling : inn.bowling.slice(-2)} />
+                ) : null}
+              </div>
             </div>
           ))}
         </div>
@@ -338,139 +313,14 @@ export function HandCard({
           </div>
         </div>
       ) : null}
-      {tab === 'LIVE' && n ? (
-        <div className="overflow-x-auto rounded-lg bg-night-900/70 p-2.5 text-xs ring-1 ring-night-700">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-ink-muted">
-            <span>
-              Innings {n.innings} · Over {oversOf(n.over * 6 + n.legalInOver)}
-              {n.legalInOver === 0 && n.over > 0 ? (
-                <span className="ml-2 rounded bg-night-800 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300 ring-1 ring-gold-400/30">
-                  End of Over {n.over}
-                </span>
-              ) : null}
-              {n.freeHit ? (
-                <span className="ml-2 rounded bg-gold-400/20 px-1.5 py-0.5 text-[10px] font-bold text-gold-300">
-                  FREE HIT
-                </span>
-              ) : null}
-            </span>
-            <span>
-              Bowler: <strong className="text-ink">{n.bowler.name}</strong>
-            </span>
-          </div>
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-night-700 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                <th className="py-1 pr-2">Batters</th>
-                <th className="px-2 py-1 text-right">R</th>
-                <th className="px-2 py-1 text-right">B</th>
-                <th className="py-1 pl-2 text-right">SR</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-night-700/50">
-              {[n.striker, n.nonStriker]
-                .map((b) => ({ ...b, out: false }))
-                .map((b) => (
-                  <tr key={b.playerId}>
-                    <td
-                      className={`py-1 pr-2 font-semibold ${b.out ? 'text-ink-muted' : 'text-ink'}`}
-                    >
-                      {b.name}
-                      {b.playerId === n.striker.playerId ? (
-                        <span className="text-gold-400">*</span>
-                      ) : null}
-                      {b.out ? (
-                        <span className="ml-1.5 text-[10px] text-ink-faint">out</span>
-                      ) : null}
-                    </td>
-                    <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
-                      {b.runs}
-                    </td>
-                    <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.balls}</td>
-                    <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                      {b.balls ? ((b.runs * 100) / b.balls).toFixed(1) : '0.0'}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-          <table className="mt-2 w-full text-left text-xs">
-            <thead>
-              <tr className="border-y border-night-700 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                <th className="py-1 pr-2">Bowlers</th>
-                <th className="px-2 py-1 text-right">O</th>
-                <th className="px-2 py-1 text-right">R</th>
-                <th className="px-2 py-1 text-right">W</th>
-                <th className="py-1 pl-2 text-right">ECON</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-night-700/50">
-              {bowlersNow(v).map((b) => (
-                <tr key={b.playerId}>
-                  <td
-                    className={`py-1 pr-2 font-semibold ${b.current ? 'text-ink' : 'text-ink-muted'}`}
-                  >
-                    {b.name}
-                    {b.current ? <span className="text-gold-400">*</span> : null}
-                    <span className="ml-1.5 text-[10px] font-normal text-ink-faint">
-                      {b.current ? 'this over' : 'last over'}
-                    </span>
-                  </td>
-                  <td className="px-2 py-1 text-right tabular-nums text-ink-muted">
-                    {oversOf(b.legalBalls)}
-                  </td>
-                  <td className="px-2 py-1 text-right tabular-nums text-ink-muted">{b.runs}</td>
-                  <td className="px-2 py-1 text-right font-bold tabular-nums text-ink">
-                    {b.wickets}
-                  </td>
-                  <td className="py-1 pl-2 text-right tabular-nums text-ink-muted">
-                    {b.legalBalls ? ((b.runs * 6) / b.legalBalls).toFixed(2) : '0.00'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
-      {tab === 'LIVE' && timeline.length ? (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-night-900/50 px-3 py-2 text-xs ring-1 ring-night-700/70">
-          <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-            Timeline
-          </span>
-          {timeline.map((item, idx) => {
-            const newOver = idx > 0 && idx % 6 === 0;
-            return (
-              <span
-                key={item.ball}
-                title={item.title}
-                className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 font-mono text-[11px] font-bold ${
-                  newOver ? 'ml-2 ' : ''
-                }${
-                  item.text === 'W' || item.text === 'OUT'
-                    ? 'bg-bad/20 text-bad ring-1 ring-bad/40'
-                    : item.text === '6'
-                      ? 'bg-gold-400/20 text-gold-300 ring-1 ring-gold-400/40'
-                      : item.text === '4'
-                        ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
-                        : item.text === 'No-ball'
-                          ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                          : 'bg-night-900 text-ink-muted ring-1 ring-night-700'
-                }`}
-              >
-                {item.text === 'No-ball' ? 'NB' : item.text === 'OUT' ? 'W' : item.text}
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
-
       {away ? (
         <p className="text-ink-muted" data-testid="away-line">
           {away}
         </p>
       ) : null}
-      {tab === 'LIVE' ? <p className="font-medium text-gold-300">{prompt(v, name)}</p> : null}
+      {tab === 'LIVE' ? (
+        <p className="text-base font-bold text-gold-300">{prompt(v, name)}</p>
+      ) : null}
       {problem ? <Alert tone="error">{problem}</Alert> : null}
 
       {v.status === 'TOSS_CALL' && v.myTurn === 'CALL' ? (
@@ -516,6 +366,7 @@ export function HandCard({
             {buttons.map((b) => (
               <Button
                 key={b.n}
+                className="min-h-14 text-xl"
                 variant={b.chosen ? 'primary' : 'secondary'}
                 disabled={!b.enabled || busy || !live}
                 onClick={() => run(() => source.pick(v.ball, b.n))}
@@ -547,13 +398,51 @@ export function HandCard({
                       : 'bg-night-900/70 text-ink ring-night-700 hover:bg-night-900 hover:ring-night-500'
                   }`}
                 >
-                  {o.name}
+                  <span className="block">{o.name}</span>
+                  <span className="block font-normal text-ink-muted">{figures(o.playerId)}</span>
                 </button>
               );
             })}
           </div>
         </div>
       ) : null}
+      {tab === 'LIVE' && n ? (
+        <div className="flex flex-col gap-3 rounded-xl bg-night-900/70 p-3 ring-1 ring-night-700">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-ink-muted">
+              Innings {n.innings} · Over {oversOf(n.over * 6 + n.legalInOver)}
+            </span>
+            {n.legalInOver === 0 && n.over > 0 ? (
+              <span className="rounded bg-night-800 px-1.5 py-0.5 text-[11px] font-semibold text-gold-300 ring-1 ring-gold-400/30">
+                End of Over {n.over}
+              </span>
+            ) : null}
+            {n.freeHit ? (
+              <span className="rounded bg-gold-400 px-1.5 py-0.5 text-[11px] font-bold text-night-950">
+                FREE HIT
+              </span>
+            ) : null}
+            {timeline.length ? (
+              <span className="flex items-center gap-2 sm:ml-auto">
+                <span className="text-xs text-ink-muted">Last balls</span>
+                <Balls
+                  balls={timeline.slice(-6).map((x) => (x.text === 'No-ball' ? 'nb' : x.text))}
+                />
+              </span>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 md:gap-6">
+            <BattersTable rows={[{ ...n.striker, strike: true }, n.nonStriker]} />
+            <BowlersTable
+              rows={bowlersNow(v).map((b) => ({
+                ...b,
+                note: b.current ? 'this over' : 'last over',
+              }))}
+            />
+          </div>
+        </div>
+      ) : null}
+
       {v.status === 'DONE' && v.innings.length ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-good/10 px-3.5 py-2.5 ring-1 ring-good/30">
           <p className="font-bold text-good">{outcomeLine(v, name)}</p>
