@@ -1,7 +1,7 @@
 // Auction and match sounds (owner decision: available, off by default, remembered on this device). Made with
 // the Web Audio API, so there are no sound files: a ping for each bid (a lower double note when you
 // are outbid), a click for each of the timer's last seconds, a soft tick for "going", a low knock
-// when sold.
+// when sold; in a match, wickets, fours and sixes, and a tune with a cheer for each landmark.
 const KEY = 'arena.sound';
 
 export function soundOn(): boolean {
@@ -37,6 +37,37 @@ function tone(freq: number, ms: number, gain: number, type: OscillatorType) {
     // No audio on this device: stay silent.
   }
 }
+
+/** A crowd's cheer: soft noise that swells and fades. */
+function crowd(ms: number, gain: number) {
+  try {
+    ctx ??= new AudioContext();
+    const n = Math.ceil((ctx.sampleRate * ms) / 1000);
+    const buffer = ctx.createBuffer(1, n, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    src.buffer = buffer;
+    f.type = 'bandpass';
+    f.frequency.value = 1100;
+    f.Q.value = 0.6;
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + ms / 4000);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start();
+  } catch {
+    // No audio on this device: stay silent.
+  }
+}
+
+/** Notes one after another: [frequency, starts after ms, lasts ms]. */
+const tune = (notes: [number, number, number][], type: OscillatorType = 'triangle') => {
+  for (const [freq, at, ms] of notes) setTimeout(() => tone(freq, ms, 0.14, type), at);
+};
 
 /** Which sound a bid makes: "outbid" when you were leading and another franchise bids. */
 export function bidCue(
@@ -86,5 +117,50 @@ export const sounds = {
     tone(659, 100, 0.14, 'triangle');
     setTimeout(() => tone(880, 100, 0.14, 'triangle'), 90);
     setTimeout(() => tone(1319, 320, 0.14, 'triangle'), 180);
+  },
+  // Landmarks in a match, each with its own tune and the crowd (owner request, 29 December 2026).
+  fifty: () => {
+    tune([
+      [523, 0, 150],
+      [659, 140, 150],
+      [784, 280, 450],
+    ]);
+    crowd(1600, 0.12);
+  },
+  hundred: () => {
+    tune([
+      [523, 0, 150],
+      [659, 140, 150],
+      [784, 280, 150],
+      [1047, 420, 300],
+      [784, 700, 150],
+      [1047, 850, 800],
+    ]);
+    crowd(3000, 0.2);
+  },
+  fiveWickets: () => {
+    tune([
+      [392, 0, 160],
+      [392, 180, 160],
+      [523, 360, 200],
+      [659, 560, 600],
+    ]);
+    crowd(2200, 0.16);
+  },
+  // Three knocks, one for each wicket, then the cheer.
+  hatTrick: () => {
+    tune(
+      [
+        [196, 0, 200],
+        [196, 260, 200],
+        [196, 520, 200],
+      ],
+      'sawtooth',
+    );
+    tune([
+      [784, 800, 150],
+      [1047, 950, 700],
+    ]);
+    setTimeout(() => crowd(2600, 0.2), 700);
   },
 };

@@ -10,6 +10,16 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
   test.skip(info.project.name !== 'chrome', 'one browser is enough');
   test.setTimeout(400_000);
+  // Counts the crowd's cheers (sound.ts): one with every landmark said while the sound is on.
+  await page.addInitScript(() => {
+    const w = window as unknown as { cheers: number };
+    w.cheers = 0;
+    const make = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function () {
+      w.cheers++;
+      return make.call(this);
+    };
+  });
   const run = Date.now().toString(36);
   await signUp(page, `hand.${run}@example.test`, 'Hand');
   await page.getByLabel('League name').fill(`Hand ${run}`);
@@ -31,10 +41,15 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   await expect(step).toContainText('being played');
   const day = Number(/Matchday (\d+)/.exec((await step.textContent()) ?? '')?.[1]);
   const next = page.getByRole('button', { name: 'Next match' });
+  await page.getByRole('button', { name: 'Sound off' }).click();
+  const said = new Set<string>();
   const press = (name: string) => page.getByRole('button', { name, exact: true });
   for (let i = 0; i < 2000 && !(await next.isVisible()); i++) {
     for (const b of [press('Continue'), press('Heads'), press('Bat first')])
       if (await b.isVisible()) await b.click({ timeout: 2000 }).catch(() => {});
+    const mark = page.getByTestId('landmark');
+    if (await mark.isVisible())
+      said.add((await mark.textContent({ timeout: 200 }).catch(() => '')) ?? '');
     const pick = page.getByTestId('hand-picks').locator('button:enabled');
     const n = await pick.count();
     if (n)
@@ -44,6 +59,10 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
         .catch(() => {});
   }
   await expect(next).toHaveCount(1);
+  info.annotations.push({ type: 'landmarks', description: [...said].join(' ') });
+  await page.waitForTimeout(1500); // the last cheer follows its ball
+  const cheers = await page.evaluate(() => (window as unknown as { cheers: number }).cheers);
+  expect(cheers).toBeGreaterThanOrEqual([...said].filter(Boolean).length);
   await expect(page.getByText('The match is over.')).toBeVisible();
   await expect(page.getByTestId('share')).toHaveAttribute(
     'href',

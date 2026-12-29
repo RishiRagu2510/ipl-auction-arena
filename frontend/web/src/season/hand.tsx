@@ -262,7 +262,12 @@ export function HandCard({
       </div>
       {tLine ? <p className="text-xs text-ink-muted">{tLine}</p> : null}
 
-      <Landmark key={v.matchNo} now={handFigures(v)} />
+      <Landmark
+        key={v.matchNo}
+        now={handFigures(v)}
+        // After the ball's own sound.
+        onReached={(cue) => sound && setTimeout(sounds[cue], 650)}
+      />
 
       {chase ? (
         <p

@@ -131,18 +131,57 @@ export const MILESTONE_WORDS: Record<Highlights['milestones'][number]['kind'], s
 };
 
 export interface Figures {
-  /** A batter's runs or a bowler's wickets, by who and what. */
-  [key: string]: { name: string; kind: 'RUNS' | 'WICKETS'; n: number };
+  /** A batter's runs or a bowler's wickets, by who and what. bowled: his balls and runs given. */
+  [key: string]: {
+    name: string;
+    kind: 'RUNS' | 'WICKETS';
+    n: number;
+    bowled?: { balls: number; runs: number };
+  };
 }
 
-/** The landmark just reached, if any: 50, 100 or 5 wickets, between two looks at a match. */
-export function landmark(before: Figures, now: Figures): string | null {
+export type LandmarkCue = 'fifty' | 'hundred' | 'fiveWickets' | 'hatTrick';
+/** Each bowler's wickets with his latest balls in a row, by his key in the figures. */
+export type InARow = Readonly<Record<string, number>>;
+
+/**
+ * Follows each bowler's wickets in a row between two looks at a match: another bowler's over between
+ * does not end the run; any other ball of his own (runs, a no-ball, a dot) does.
+ */
+export function wicketsInARow(before: Figures, now: Figures, row: InARow): InARow {
+  const next: Record<string, number> = { ...row };
+  for (const [key, f] of Object.entries(now)) {
+    if (!f.bowled) continue;
+    const had = before[key];
+    const wickets = f.n - (had?.n ?? 0);
+    const balls = f.bowled.balls - (had?.bowled?.balls ?? 0);
+    const runs = f.bowled.runs - (had?.bowled?.runs ?? 0);
+    if (!wickets && !balls && !runs) continue;
+    next[key] = wickets > 0 && wickets === balls && !runs ? (row[key] ?? 0) + wickets : 0;
+  }
+  return next;
+}
+
+/** The landmark just reached, if any, between two looks at a match: what to say and its sound. */
+export function landmark(
+  before: Figures,
+  now: Figures,
+  rowBefore: InARow = {},
+  row: InARow = {},
+): { line: string; cue: LandmarkCue } | null {
   for (const [key, f] of Object.entries(now)) {
     const had = before[key]?.n ?? 0;
     const passed = (n: number) => had < n && f.n >= n;
-    if (f.kind === 'RUNS' && passed(100)) return `Hundred for ${f.name}!`;
-    if (f.kind === 'RUNS' && passed(50)) return `Fifty for ${f.name}!`;
-    if (f.kind === 'WICKETS' && passed(5)) return `Five wickets for ${f.name}!`;
+    if (f.kind === 'RUNS' && passed(100)) return { line: `Hundred for ${f.name}!`, cue: 'hundred' };
+    if (f.kind === 'RUNS' && passed(50)) return { line: `Fifty for ${f.name}!`, cue: 'fifty' };
+    // 4 in 4 is still one hat-trick; 6 in 6 are two (as in the season's records).
+    if (Math.floor((row[key] ?? 0) / 3) > Math.floor((rowBefore[key] ?? 0) / 3))
+      return {
+        line: `Hat-trick${passed(5) ? ' and five wickets' : ''} for ${f.name}!`,
+        cue: 'hatTrick',
+      };
+    if (f.kind === 'WICKETS' && passed(5))
+      return { line: `Five wickets for ${f.name}!`, cue: 'fiveWickets' };
   }
   return null;
 }
@@ -157,7 +196,12 @@ export const handFigures = (v: Pick<HandView, 'innings'>): Figures =>
       ]),
       ...(i.bowling ?? []).map((b) => [
         `w${b.playerId}`,
-        { name: b.name, kind: 'WICKETS' as const, n: b.wickets },
+        {
+          name: b.name,
+          kind: 'WICKETS' as const,
+          n: b.wickets,
+          bowled: { balls: b.legalBalls, runs: b.runs },
+        },
       ]),
     ]),
   );

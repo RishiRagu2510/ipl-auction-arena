@@ -7,6 +7,7 @@ import {
   raceLine,
   turningLine,
   turningPoint,
+  wicketsInARow,
 } from '../src/season/story';
 
 type Innings = Scorecard['innings'][number];
@@ -121,12 +122,50 @@ describe('raceLine', () => {
 
 describe('landmark', () => {
   const runs = (n: number) => ({ a: { name: 'Asha', kind: 'RUNS' as const, n } });
-  it('speaks once, as 50, 100 or 5 wickets is passed', () => {
-    expect(landmark(runs(48), runs(52))).toBe('Fifty for Asha!');
+  it('speaks once, as 50, 100 or 5 wickets is passed, each with its sound', () => {
+    expect(landmark(runs(48), runs(52))).toEqual({ line: 'Fifty for Asha!', cue: 'fifty' });
     expect(landmark(runs(52), runs(58))).toBeNull();
-    expect(landmark(runs(98), runs(102))).toBe('Hundred for Asha!');
+    expect(landmark(runs(98), runs(102))).toEqual({ line: 'Hundred for Asha!', cue: 'hundred' });
     const w = (n: number) => ({ b: { name: 'Bala', kind: 'WICKETS' as const, n } });
-    expect(landmark(w(4), w(5))).toBe('Five wickets for Bala!');
+    expect(landmark(w(4), w(5))).toEqual({ line: 'Five wickets for Bala!', cue: 'fiveWickets' });
     expect(landmark({}, runs(20))).toBeNull();
+  });
+
+  /** Plays Bala's balls one by one from his figures so far; what was said after each. */
+  const play = (balls: string[], from = 0) => {
+    const f = (n: number, legal: number, given: number) => ({
+      b: { name: 'Bala', kind: 'WICKETS' as const, n, bowled: { balls: legal, runs: given } },
+    });
+    let [n, legal, given] = [from, from * 2, 0];
+    let before = f(n, legal, given);
+    let row = {};
+    return balls.map((x) => {
+      if (x === 'W') n++;
+      else if (x === 'nb') given++;
+      else if (x !== 'other') given += Number(x);
+      if (x !== 'nb' && x !== 'other') legal++;
+      const now = f(n, legal, given);
+      const next = wicketsInARow(before, now, row);
+      const said = landmark(before, now, row, next);
+      before = now;
+      row = next;
+      return said?.line ?? null;
+    });
+  };
+  it('knows a hat-trick, also across two of his overs', () => {
+    expect(play(['W', 'W', 'other', 'other', 'W', 'W'])).toEqual([
+      null,
+      null,
+      null,
+      null,
+      'Hat-trick for Bala!',
+      null, // the fourth in four is the same hat-trick
+    ]);
+  });
+  it('a run, a dot or a no-ball between ends it', () => {
+    for (const x of ['1', '0', 'nb']) expect(play(['W', 'W', x, 'W']).filter(Boolean)).toEqual([]);
+  });
+  it('says both when the hat-trick brings his fifth', () => {
+    expect(play(['W', 'W', 'W'], 2)).toEqual([null, null, 'Hat-trick and five wickets for Bala!']);
   });
 });

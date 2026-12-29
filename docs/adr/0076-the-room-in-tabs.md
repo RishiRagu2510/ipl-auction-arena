@@ -38,4 +38,9 @@ side in tabs instead.
   on the left and the picks with their prices on the right; after the close, every team's kept players
   by name.
 
+- **Landmark sounds** (owner request, 29 December 2026). A fifty, a hundred, five wickets and a hat-trick
+  in a match played ball by ball each have a tune and a crowd's cheer, for either team, when the sound is
+  on. The page works out a hat-trick from the figures after each ball, so one begun before the page was
+  opened is not announced; the scorecard and the milestones still have it.
+
 Only the web app changes.

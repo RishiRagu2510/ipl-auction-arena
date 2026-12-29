@@ -9,6 +9,8 @@ import { overs, STAGE_WORDS } from './lineup';
 import {
   bestStand,
   type Figures,
+  type InARow,
+  type LandmarkCue,
   landmark,
   MILESTONE_WORDS,
   partnerships,
@@ -16,6 +18,7 @@ import {
   turningLine,
   turningPoint,
   wicketsIn,
+  wicketsInARow,
 } from './story';
 import { TeamBadge } from './team-badge';
 
@@ -372,14 +375,27 @@ function OverBars({
 }
 
 /** Says a landmark for a few seconds as it is reached; nothing for those already there on opening. */
-export function Landmark({ now }: { now: Figures }) {
+export function Landmark({
+  now,
+  onReached,
+}: {
+  now: Figures;
+  onReached?: (cue: LandmarkCue) => void;
+}) {
   const seen = useRef<Figures | null>(null);
+  const inARow = useRef<InARow>({});
+  const told = useRef(onReached);
+  told.current = onReached;
   const [said, setSaid] = useState<string | null>(null);
   useEffect(() => {
-    const line = seen.current ? landmark(seen.current, now) : null;
+    const row = seen.current ? wicketsInARow(seen.current, now, inARow.current) : {};
+    const reached = seen.current ? landmark(seen.current, now, inARow.current, row) : null;
+    inARow.current = row;
     // Whoever is off the screen now keeps his figures, so nothing is said twice.
     seen.current = { ...seen.current, ...now };
-    if (line) setSaid(line);
+    if (!reached) return;
+    setSaid(reached.line);
+    told.current?.(reached.cue);
   }, [now]);
   useEffect(() => {
     if (!said) return;
