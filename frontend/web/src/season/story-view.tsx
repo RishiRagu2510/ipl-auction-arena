@@ -203,7 +203,7 @@ export function MatchStory({ c, seasonId, name }: { c: Scorecard; seasonId: stri
           <span aria-hidden="true" className="inline-block size-2 rounded-full bg-bad" />A dot is a
           wicket. Tap an over for its details.
         </p>
-        <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
           {c.innings.map((inn) => (
             <OverBars key={inn.franchiseId} inn={inn} most={most} name={name} />
           ))}

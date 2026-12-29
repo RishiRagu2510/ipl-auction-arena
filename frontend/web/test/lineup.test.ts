@@ -4,14 +4,19 @@ import { readFileSync } from 'node:fs';
 import type { MatchSummary } from '@arena/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  ballKind,
   check,
   type Draft,
   draftOf,
+  economy,
   move,
   place,
+  resultDays,
   resultLine,
   type Squad,
+  scoreText,
   sideNotes,
+  strikeRate,
 } from '../src/season/lineup';
 
 const squad: Squad = readFileSync(
@@ -89,6 +94,42 @@ describe('result lines', () => {
     awayCovered: true,
   };
   const name = (id: number) => `Team ${id}`;
+  it('writes a score as a scoreboard does', () => {
+    expect(scoreText({ runs: 249, wickets: 10, balls: 79 })).toEqual({
+      runs: '249',
+      detail: 'all out, 13.1 overs',
+    });
+    expect(scoreText({ runs: 175, wickets: 6, balls: 120 })).toEqual({
+      runs: '175/6',
+      detail: '20 overs',
+    });
+  });
+  it('works out strike rate and economy, and none before a ball', () => {
+    expect([strikeRate(127, 56), strikeRate(0, 0)]).toEqual(['226.8', '–']);
+    expect([economy(38, 24), economy(9, 7)]).toEqual(['9.5', '7.7']);
+  });
+  it('knows each kind of ball', () => {
+    expect(['W', '6', '4', '0', '1wd', '4nb', '2lb', '3'].map(ballKind)).toEqual([
+      'WICKET',
+      'SIX',
+      'FOUR',
+      'DOT',
+      'EXTRA',
+      'EXTRA',
+      'EXTRA',
+      'RUNS',
+    ]);
+  });
+  it('lists the matchdays newest first, playoffs by name', () => {
+    const days = resultDays([
+      m,
+      { ...m, matchNo: 5, matchday: 2 },
+      { ...m, matchNo: 21, matchday: 6, stage: 'Q1', table: null },
+      { ...m, matchNo: 22, matchday: 6, stage: 'ELIM', table: null },
+    ]);
+    expect(days.map((d) => d.short)).toEqual(['Qualifier 1 and Eliminator', 'Day 2', 'Day 1']);
+    expect(days[1]?.title).toBe('Matchday 2');
+  });
   it('names the winner, both scores and the margin', () => {
     expect(resultLine(m, name)).toBe('Team 1 171/4 (19.2) beat Team 2 170/9 (20) by 6 wickets');
     expect(resultLine({ ...m, winner: 2, byWickets: null, byRuns: 1 }, name)).toBe(

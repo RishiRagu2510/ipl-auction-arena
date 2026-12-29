@@ -206,6 +206,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await hist.goto(`${leagueUrl}/history?season=1`);
   await expect(hist.getByTestId('trophy-cabinet')).toContainText('Champion');
   await hist.getByTestId('history-matches').getByRole('button').first().click();
+  await hist.getByRole('tablist', { name: 'Scorecard' }).getByRole('tab').nth(1).click();
   await expect(hist.getByTestId('scorecard')).toContainText('Extras');
   await hist.getByText('Ball by ball').first().click();
   await expect(hist.getByTestId('ball-by-ball').first()).toContainText('Over 1');

@@ -100,12 +100,54 @@ export function resultLine(m: MatchSummary, name: (id: number) => string): strin
   const second = first === m.home ? m.away : m.home;
   if (m.winner === null) return `${score(first)} v ${score(second)}: no result`;
   const loser = m.winner === m.home ? m.away : m.home;
-  const how = m.superOver
+  return `${score(m.winner)} beat ${score(loser)} ${margin(m)}`;
+}
+
+/** "by 17 runs", "by 1 wicket", "in the Super Over". */
+export const margin = (m: MatchSummary): string =>
+  m.superOver
     ? 'in the Super Over'
     : m.byRuns !== null
       ? `by ${m.byRuns} run${m.byRuns === 1 ? '' : 's'}`
       : `by ${m.byWickets} wicket${m.byWickets === 1 ? '' : 's'}`;
-  return `${score(m.winner)} beat ${score(loser)} ${how}`;
+
+/** A score as on a scoreboard: "157" and "all out", or "175/6". */
+export const scoreText = (s: MatchSummary['homeScore']) => ({
+  runs: s.wickets === 10 ? String(s.runs) : `${s.runs}/${s.wickets}`,
+  detail: `${s.wickets === 10 ? 'all out, ' : ''}${overs(s.balls)} overs`,
+});
+
+/** Runs per 100 balls and runs an over, for showing only. */
+export const strikeRate = (runs: number, balls: number): string =>
+  balls ? (Math.round((runs * 1000) / balls) / 10).toFixed(1) : '–';
+export const economy = (runs: number, balls: number): string =>
+  balls ? (Math.round((runs * 60) / balls) / 10).toFixed(1) : '–';
+
+/** What a ball in the ball-by-ball was, for its colour. */
+export function ballKind(text: string): 'WICKET' | 'SIX' | 'FOUR' | 'DOT' | 'EXTRA' | 'RUNS' {
+  if (text === 'W') return 'WICKET';
+  if (text === '6') return 'SIX';
+  if (text === '4') return 'FOUR';
+  if (text === '0') return 'DOT';
+  return /[a-z]/.test(text) ? 'EXTRA' : 'RUNS';
+}
+
+/** The matchdays played, newest first, each with a short name for its button. */
+export function resultDays(
+  results: readonly MatchSummary[],
+): { day: number; short: string; title: string }[] {
+  return [...new Set(results.map((r) => r.matchday))]
+    .sort((a, b) => b - a)
+    .map((day) => {
+      const stages = [...new Set(results.filter((r) => r.matchday === day).map((r) => r.stage))];
+      const playoff = stages.some((s) => s !== 'LEAGUE');
+      const words = stages.map((s) => STAGE_WORDS[s]).join(' and ');
+      return {
+        day,
+        short: playoff ? words : `Day ${day}`,
+        title: playoff ? `Matchday ${day}: ${words}` : `Matchday ${day}`,
+      };
+    });
 }
 
 /** Notes for an owner's side: the AI's lineup, their last lineup reused, the AI covering them. */

@@ -10,16 +10,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
 import { HandMatchCard } from './hand';
-import {
-  check,
-  type Draft,
-  draftOf,
-  move,
-  place,
-  resultLine,
-  STAGE_WORDS,
-  sideNotes,
-} from './lineup';
+import { check, type Draft, draftOf, move, place, resultLine, STAGE_WORDS } from './lineup';
 
 const clock = (ms: number) => {
   const s = Math.ceil(Math.max(0, ms) / 1000);
@@ -236,67 +227,6 @@ export function MatchesCard({
             </div>
           </div>
         ) : null}
-      </div>
-    </Card>
-  );
-}
-
-/** Every match played, the latest matchday first: its own tab in the room. */
-export function ResultsCard({
-  seasonId,
-  seasonNo,
-  isBot,
-}: {
-  seasonId: string;
-  seasonNo: number;
-  /** Whether a franchise is run by a bot (the room's state). */
-  isBot: (franchiseId: number) => boolean;
-}) {
-  const v = useQuery({
-    queryKey: ['matches', seasonId],
-    queryFn: () => api.matches(seasonId),
-  }).data;
-  const teams = useFranchises();
-  const name = (id: number) =>
-    teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
-  const days = [...new Set(v?.results.map((r) => r.matchday))].sort((a, b) => b - a);
-  if (!v || !days.length) return null;
-  return (
-    <Card>
-      <h2 className="mb-3 text-lg font-bold">Season {seasonNo}: results</h2>
-      <div className="flex flex-col gap-3" data-testid="results">
-        {days.map((day) => (
-          <div key={day}>
-            <h3 className="mb-1 text-sm font-semibold">
-              Matchday {day}
-              {day > v.leagueMatchdays ? ' · playoffs' : ''}
-            </h3>
-            <ul className="grid gap-2.5 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              {v.results
-                .filter((r) => r.matchday === day)
-                .map((r) => {
-                  const notes = [
-                    ...sideNotes(r, 'home', !isBot(r.home)).map((x) => `${name(r.home)}: ${x}`),
-                    ...sideNotes(r, 'away', !isBot(r.away)).map((x) => `${name(r.away)}: ${x}`),
-                  ];
-                  return (
-                    <li
-                      key={r.matchNo}
-                      className="flex flex-col gap-1 rounded-xl bg-night-800/70 p-3 ring-1 ring-night-700/80"
-                    >
-                      <span className="w-fit rounded bg-night-900 px-2 py-0.5 text-[11px] font-semibold text-gold-300 ring-1 ring-night-700">
-                        {r.table ? `Table ${r.table}` : STAGE_WORDS[r.stage]}
-                      </span>
-                      <p className="font-medium text-ink">{resultLine(r, name)}</p>
-                      {notes.length ? (
-                        <p className="text-xs text-ink-faint">{notes.join('; ')}</p>
-                      ) : null}
-                    </li>
-                  );
-                })}
-            </ul>
-          </div>
-        ))}
       </div>
     </Card>
   );

@@ -40,6 +40,50 @@ test('the playoff race, milestones, match charts and team of the season', async 
   expect(await wide()).toBe(false);
   await page.getByTestId('season-table').screenshot({ path: info.outputPath('race.png') });
 
+  // Results: a matchday of scoreboards, each opening its scorecard in the same tab.
+  await openTab(page, 'Results');
+  const results = page.getByTestId('results');
+  await expect(results.getByRole('heading', { name: 'Matchday 1' })).toBeVisible();
+  await expect(results.getByRole('button', { name: /Scorecard$/ })).toHaveCount(4);
+  await audit(page, 'story: results');
+  expect(await wide()).toBe(false);
+  await page.waitForTimeout(300);
+  await results.screenshot({ path: info.outputPath('results.png') });
+  await page.setViewportSize({ width: 1130, height: 740 });
+  await results.screenshot({ path: info.outputPath('results-wide.png') });
+  await page.setViewportSize({ width: 375, height: 740 });
+  await results
+    .getByRole('button', { name: /Scorecard$/ })
+    .first()
+    .click();
+  await expect(page.getByTestId('scorecard')).toBeVisible();
+  expect(await wide()).toBe(false);
+  // The scorecard's own tabs: how it went, each innings, ball by ball.
+  const card = page.getByTestId('scorecard');
+  const parts = page.getByRole('tablist', { name: 'Scorecard' }).getByRole('tab');
+  await expect(parts).toHaveCount(4);
+  await parts.nth(1).click();
+  await expect(card).toContainText('Extras');
+  await page.waitForTimeout(300);
+  await audit(page, 'story: an innings');
+  expect(await wide()).toBe(false);
+  await card.screenshot({ path: info.outputPath('innings.png') });
+  await parts.nth(3).click();
+  await expect(card.getByTestId('ball-by-ball')).toHaveCount(2);
+  await page.waitForTimeout(300);
+  await audit(page, 'story: ball by ball');
+  expect(await wide()).toBe(false);
+  await card.screenshot({ path: info.outputPath('balls.png') });
+  await page.setViewportSize({ width: 1130, height: 740 });
+  await card.screenshot({ path: info.outputPath('balls-wide.png') });
+  await parts.nth(1).click();
+  await page.waitForTimeout(300);
+  await card.screenshot({ path: info.outputPath('innings-wide.png') });
+  await parts.nth(0).click();
+  await page.waitForTimeout(300);
+  await card.screenshot({ path: info.outputPath('summary-wide.png') });
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.getByRole('button', { name: 'Back to the results' }).click();
   await openTab(page, 'Matches');
   await page.getByRole('button', { name: 'Simulate the rest…' }).click();
   await page.getByRole('button', { name: 'Simulate the rest of season 1' }).click();

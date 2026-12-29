@@ -7,7 +7,7 @@ import { Alert, Card, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import {
   battingAverage,
   battingFigures,
@@ -34,6 +34,9 @@ const useName = () => {
 /** A player's name that opens his career page in this league's history. */
 export function PlayerLink({ playerId, children }: { playerId: number; children: ReactNode }) {
   const [params] = useSearchParams();
+  // In the live room there is no player page to open, and leaving it by a tap would be a surprise.
+  const inRoom = useLocation().pathname.endsWith('/room');
+  if (inRoom) return <>{children}</>;
   const next = new URLSearchParams();
   const season = params.get('season');
   if (season) next.set('season', season);

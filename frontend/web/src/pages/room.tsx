@@ -18,9 +18,10 @@ import { Reactions } from '../chat/reactions';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises, useMe } from '../queries';
 import { AwardsCard } from '../season/awards';
-import { MatchesCard, ResultsCard } from '../season/matches';
+import { MatchesCard } from '../season/matches';
 import { PredictionsCard } from '../season/predictions';
 import { QuickCard } from '../season/quick';
+import { ResultsCard } from '../season/results';
 import { SeasonCard } from '../season/rollover';
 import { type RoomSection, sectionTabs } from '../season/sections';
 import { TeamOfSeason } from '../season/story-view';
@@ -596,6 +597,7 @@ export function RoomPage() {
                 <ResultsCard
                   seasonId={l.seasonId}
                   seasonNo={view.seasonNo}
+                  myFranchise={myFranchise}
                   isBot={(id) => view.franchises.find((f) => f.franchiseId === id)?.isBot ?? true}
                 />
               </Section>

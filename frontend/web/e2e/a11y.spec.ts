@@ -273,6 +273,9 @@ test('a whole season: auction, matches, the end of the season, history, retentio
   await audit(hist, 'history: season 1');
   await hist.getByTestId('history-matches').getByRole('button').first().click();
   await expect(hist.getByTestId('scorecard')).toBeVisible();
+  await audit(hist, 'history: scorecard');
+  await hist.getByRole('tablist', { name: 'Scorecard' }).getByRole('tab').nth(1).click();
+  await audit(hist, 'history: an innings');
   await hist.getByText('Ball by ball').first().click();
   await audit(hist, 'history: scorecard and ball by ball');
   const players = hist

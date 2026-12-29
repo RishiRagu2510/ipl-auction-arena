@@ -12,9 +12,10 @@ import { useFranchises } from '../queries';
 import { AwardsCard } from '../season/awards';
 import { TableCard } from '../season/table';
 import { Loading, Title } from '../shell';
-import { ScorecardView, SeasonMatches, TrophyCabinetCard } from './matches';
+import { SeasonMatches, TrophyCabinetCard } from './matches';
 import { CareerView, PlayerLink, PlayersList } from './players';
 import { RivalsCard } from './rivals';
+import { ScorecardView } from './scorecard';
 import { filterLots, type LotFilter, sourceWords } from './view';
 
 const BY_WORDS = { OWNER: 'chosen by the owner', DEFAULT: 'window missed: default', BOT: 'bot' };

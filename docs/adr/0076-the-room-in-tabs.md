@@ -15,6 +15,14 @@ side in tabs instead.
   matchday, new results, an invitation to a quick match, a trade offer.
 - **Nothing stops while hidden.** Every part stays in the page: a hand cricket match, a half-made
   lineup and the chat go on as they are.
-- League history is as before.
+- **Results** (owner: "make this UI better") shows one matchday at a time, the latest unless another is
+  chosen, as scoreboards: who batted first on top, the winner marked, "157, all out" for ten wickets,
+  my own match framed. A match opens its full scorecard in the same tab. League history uses the same
+  scoreboards; otherwise it is as before.
+
+- **The scorecard** (owner: "make this UI better") has its own tabs: Summary (turning point, milestones,
+  charts, partnerships), each innings (batting with strike rates beside bowling with economy and the
+  fall of wickets), and Ball by ball (both innings side by side, each ball a coloured mark that also says
+  what it was).
 
 Only the web app changes.
