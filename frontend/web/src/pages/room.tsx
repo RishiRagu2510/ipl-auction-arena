@@ -581,6 +581,8 @@ export function RoomPage() {
                 isCreator={Boolean(l?.isCreator)}
                 live={live}
                 settings={l?.settings}
+                squads={squads.data?.franchises}
+                myFranchise={myFranchise}
                 onStartAuction={() => {
                   setProblem(null);
                   conn.current?.send('auction.start', {});
@@ -686,46 +688,32 @@ export function RoomPage() {
                     tabIndex={0}
                     aria-label="Latest updates"
                   >
-                    <table className="w-full text-left text-sm" data-testid="room-feed">
-                      <thead className="sticky top-0 bg-night-900">
-                        <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-                          <th className="py-1.5 pr-2">Event</th>
-                          <th className="py-1.5 pl-2 text-right">Type</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-night-700/50">
-                        {feed.map((line, idx) => {
-                          const kind = line.text.includes('sold to')
-                            ? { label: 'Sold', cls: 'bg-good/15 text-good' }
-                            : line.text.includes('unsold')
-                              ? { label: 'Unsold', cls: 'bg-night-700 text-ink-muted' }
-                              : line.text.startsWith('Now:')
-                                ? { label: 'Lot', cls: 'bg-gold-400/15 text-gold-300' }
-                                : line.text.includes('bids')
-                                  ? { label: 'Bid', cls: 'bg-sky-500/15 text-sky-300' }
-                                  : { label: 'Info', cls: 'bg-night-800 text-ink-muted' };
-                          return (
-                            <tr
-                              key={line.id}
-                              className={
-                                idx === 0
-                                  ? 'bg-gold-400/10 font-medium text-ink'
-                                  : 'text-ink-muted hover:bg-night-800/60'
-                              }
+                    <ol className="flex flex-col gap-1 text-sm" data-testid="room-feed">
+                      {feed.map((line, idx) => {
+                        const kind = line.text.includes('sold to')
+                          ? { label: 'Sold', cls: 'bg-good/15 text-good' }
+                          : line.text.includes('unsold')
+                            ? { label: 'Unsold', cls: 'bg-night-700 text-ink-muted' }
+                            : line.text.startsWith('Now:')
+                              ? { label: 'Lot', cls: 'bg-gold-400/15 text-gold-300' }
+                              : line.text.includes('bids')
+                                ? { label: 'Bid', cls: 'bg-sky-500/15 text-sky-300' }
+                                : { label: 'Info', cls: 'bg-night-800 text-ink-muted' };
+                        return (
+                          <li
+                            key={line.id}
+                            className={`flex items-baseline gap-3 rounded-lg px-2 py-1.5 ${idx === 0 ? 'bg-night-800 font-semibold text-ink' : 'text-ink-muted'}`}
+                          >
+                            <span
+                              className={`w-14 shrink-0 rounded py-0.5 text-center text-[10px] font-semibold ${kind.cls}`}
                             >
-                              <td className="px-2 py-1.5">{line.text}</td>
-                              <td className="py-1.5 pl-2 text-right">
-                                <span
-                                  className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${kind.cls}`}
-                                >
-                                  {kind.label}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                              {kind.label}
+                            </span>
+                            <span className="min-w-0">{line.text}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
                   </section>
                 ) : (
                   <p className="text-sm text-ink-faint">Nothing yet.</p>

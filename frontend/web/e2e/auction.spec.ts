@@ -230,7 +230,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   const boxes = squadList.getByRole('checkbox');
   const ticked = () => squadList.getByRole('checkbox', { checked: true }).count();
   const nameOf = (box: ReturnType<typeof boxes.nth>) =>
-    box.evaluate((e) => e.closest('label')?.querySelector('span')?.textContent ?? '');
+    box.evaluate((e) => e.closest('label')?.querySelector('span span')?.textContent ?? '');
   for (let i = 0; (await ticked()) < 2; i++) await boxes.nth(i).check();
   const keepers = new Set<string>();
   for (const box of await boxes.all()) if (await box.isChecked()) keepers.add(await nameOf(box));

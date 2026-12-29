@@ -1,19 +1,22 @@
 // The lot on the block (P1-12): player, price, leader, countdown, the Bid button and why it may be
 // off. One press bids the amount shown on the button (owner decision); B does the same anywhere on
 // the page. The server decides every bid; a refused one says why.
+import type { Role } from '@arena/contracts';
 import { maxBid, nextBid } from '@arena/rules';
 import { Button, FranchiseBadge, TextField } from '@arena/ui';
 import { Gavel, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatLakh } from '../client';
 import { ArenaPanel } from './arena-panel';
+import { Coach } from './coach';
 import { countdownCue, sounds } from './sound';
 import type { AuctionView } from './state';
 import { setName, skipOptions } from './state';
 import { useWatchlist } from './watchlist';
 
-/** The row of controls above the player: smaller on a phone, so the Bid button stays in view. */
-const SMALL = 'max-sm:px-2! max-sm:text-sm';
+/** The creator's controls: small, in one row, so that the Bid button stays in view. */
+const SMALL = 'min-h-9! rounded-lg! px-2.5! text-xs';
+const ICON = 'min-h-9! px-2.5!';
 
 export interface Team {
   franchiseId: number;
@@ -125,7 +128,7 @@ export function LotPanel({
   onRtmRaise,
 }: {
   view: AuctionView;
-  players?: Array<{ franchiseId: number | null; player: { role: string } }> | undefined;
+  players?: Array<{ franchiseId: number | null; player: { role: Role } }> | undefined;
   teams: Team[];
   myFranchise: number | null;
   live: boolean;
@@ -197,17 +200,21 @@ export function LotPanel({
       aria-labelledby="lot-heading"
       className="rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700"
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:gap-y-3">
-        <h2
-          id="lot-heading"
-          className="text-sm font-medium uppercase tracking-wider text-ink-muted"
-        >
-          {view.accelerated ? 'Accelerated round' : 'On the block'}
-        </h2>
-        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="lot-heading" className="text-sm font-medium text-ink-muted">
+            {view.accelerated ? 'Accelerated round' : 'On the block'}
+          </h2>
+          {lot && view.newSet ? (
+            <p className="text-sm font-semibold text-gold-400" data-testid="set-banner">
+              Set {view.newSet.auctionSet} · {setName(view.newSet.setCode)}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0">
           <Button
             variant="ghost"
-            className={SMALL}
+            className={ICON}
             onClick={() => onSound(!sound)}
             aria-pressed={sound}
             aria-label={sound ? 'Sound on' : 'Sound off'}
@@ -220,7 +227,7 @@ export function LotPanel({
           </Button>
           <Button
             variant="ghost"
-            className={SMALL}
+            className={ICON}
             onClick={() => onCommentary(!commentary)}
             aria-pressed={commentary}
             aria-label={commentary ? 'Commentary on' : 'Commentary off'}
@@ -232,46 +239,46 @@ export function LotPanel({
               <MicOff size={18} aria-hidden="true" />
             )}
           </Button>
-          {isCreator && !view.finished ? (
-            <>
-              {view.paused ? (
-                <Button className={SMALL} variant="secondary" onClick={onResume}>
-                  Resume
-                </Button>
-              ) : (
-                <Button className={SMALL} variant="secondary" onClick={onPause}>
-                  Pause
-                </Button>
-              )}
-              {canSkipSet ? (
-                <>
-                  <Button className={SMALL} variant="ghost" onClick={() => onSkipPlayer?.()}>
-                    Skip player
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className={SMALL}
-                    onClick={() => setConfirmSkip('set')}
-                    aria-expanded={confirmSkip === 'set'}
-                  >
-                    Skip set
-                  </Button>
-                </>
-              ) : null}
-              {canSkipAll ? (
-                <Button
-                  variant="ghost"
-                  className={SMALL}
-                  onClick={() => setConfirmSkip('tournament')}
-                  aria-expanded={confirmSkip === 'tournament'}
-                >
-                  Skip to tournament
-                </Button>
-              ) : null}
-            </>
-          ) : null}
         </div>
       </div>
+      {isCreator && !view.finished ? (
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {view.paused ? (
+            <Button className={SMALL} variant="secondary" onClick={onResume}>
+              Resume
+            </Button>
+          ) : (
+            <Button className={SMALL} variant="secondary" onClick={onPause}>
+              Pause
+            </Button>
+          )}
+          {canSkipSet ? (
+            <>
+              <Button className={SMALL} variant="secondary" onClick={() => onSkipPlayer?.()}>
+                Skip player
+              </Button>
+              <Button
+                variant="secondary"
+                className={SMALL}
+                onClick={() => setConfirmSkip('set')}
+                aria-expanded={confirmSkip === 'set'}
+              >
+                Skip set
+              </Button>
+            </>
+          ) : null}
+          {canSkipAll ? (
+            <Button
+              variant="secondary"
+              className={SMALL}
+              onClick={() => setConfirmSkip('tournament')}
+              aria-expanded={confirmSkip === 'tournament'}
+            >
+              Skip to tournament
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {newSetBanner ? (
         <div className="mb-3 rounded-xl bg-gold-400/15 px-3 py-2 text-xs font-semibold text-gold-300 ring-1 ring-gold-400/40">
@@ -327,11 +334,6 @@ export function LotPanel({
 
       {lot ? (
         <div className="flex flex-col gap-5">
-          {view.newSet ? (
-            <p className="text-sm font-semibold text-gold-400" data-testid="set-banner">
-              Set {view.newSet.auctionSet} · {setName(view.newSet.setCode)}
-            </p>
-          ) : null}
           <div>
             <p
               className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl"
@@ -390,28 +392,11 @@ export function LotPanel({
                 ) : null}
               </p>
             </div>
-            <div className="text-right">
-              <p
-                className={`text-4xl font-extrabold tabular-nums ${
-                  seconds <= 3 && !view.paused
-                    ? 'animate-pulse text-bad'
-                    : seconds <= 3
-                      ? 'text-bad'
-                      : 'text-ink'
-                }`}
-                aria-hidden="true"
-              >
-                {view.paused ? '–' : `${seconds}s`}
-              </p>
-              <p className="h-5 text-sm font-semibold text-gold-300">{stageWords}</p>
-            </div>
-          </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-night-700" aria-hidden="true">
-            <div
-              className={`h-full transition-[width,background-color] duration-100 ${
-                seconds <= 3 ? 'bg-bad' : 'bg-gold-400'
-              }`}
-              style={{ width: `${Math.min(100, (left / 10_000) * 100)}%` }}
+            <Clock
+              share={Math.min(1, left / 10_000)}
+              text={view.paused ? '–' : String(seconds)}
+              late={seconds <= 3}
+              words={stageWords}
             />
           </div>
           {lot.rtm ? (
@@ -442,90 +427,31 @@ export function LotPanel({
               {option.reason ? null : <span className="max-lg:hidden">Press B to bid.</span>}
             </p>
             {me ? (
-              <div className="grid grid-cols-3 gap-2 rounded-xl bg-night-800/60 px-3 py-2 text-xs ring-1 ring-night-700/80">
-                <div>
-                  <span className="block text-ink-faint">Your purse</span>
-                  <span className="font-semibold text-gold-300">{formatLakh(me.purse)}</span>
-                </div>
-                <div>
-                  <span className="block text-ink-faint">Squad</span>
-                  <span className="font-semibold text-ink">{me.squadSize} / 25</span>
-                </div>
-                <div>
-                  <span className="block text-ink-faint">Overseas</span>
-                  <span className="font-semibold text-ink">{me.overseas} / 8</span>
-                </div>
-              </div>
+              <dl className="grid grid-cols-3 gap-2 text-center text-xs">
+                {[
+                  ['Your purse', formatLakh(me.purse), 'text-gold-300'],
+                  ['Squad', `${me.squadSize}/25`, ''],
+                  ['Overseas', `${me.overseas}/8`, ''],
+                ].map(([what, n, look]) => (
+                  <div
+                    key={what}
+                    className="rounded-xl bg-night-800/60 px-2 py-2 ring-1 ring-night-700"
+                  >
+                    <dt className="text-ink-muted">{what}</dt>
+                    <dd className={`text-base font-bold tabular-nums ${look}`}>{n}</dd>
+                  </div>
+                ))}
+              </dl>
             ) : null}
-            {me
-              ? (() => {
-                  const maxSafe = Math.max(0, me.purse - 30 * Math.max(0, 18 - (me.squadSize + 1)));
-                  const suggestedMax = Math.min(
-                    maxSafe,
-                    Math.max(
-                      lot.player.basePrice,
-                      Math.round(((maxSafe / Math.max(1, 18 - me.squadSize)) * 1.5) / 25) * 25,
-                    ),
-                  );
-                  const cur = lot.current?.amount ?? lot.player.basePrice;
-                  const blocked = me.squadSize >= 25 || (lot.player.isOverseas && me.overseas >= 8);
-                  const verdict = blocked
-                    ? { label: 'Skip', cls: 'bg-rose-500/15 text-rose-300 ring-rose-500/40' }
-                    : cur <= suggestedMax
-                      ? {
-                          label: 'Good value',
-                          cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40',
-                        }
-                      : {
-                          label: 'Overpaying',
-                          cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/40',
-                        };
-                  const buzz =
-                    lot.current === null
-                      ? null
-                      : lot.current.amount >= 1000
-                        ? '🔥 Bidding war! Crossed ₹10 Cr.'
-                        : lot.current.amount >= lot.player.basePrice * 3
-                          ? '⚡ Hot property — 3x+ base price!'
-                          : lot.current.amount === lot.player.basePrice
-                            ? '💎 Opening bid at base price.'
-                            : null;
-                  return (
-                    <div className="mt-2 rounded-xl bg-night-800/40 px-3 py-2 text-xs text-ink-muted ring-1 ring-night-700/60">
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="font-semibold text-gold-300">AI Squad Coach</span>
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${verdict.cls}`}
-                        >
-                          {verdict.label}
-                        </span>
-                      </div>
-                      <p>
-                        {me.squadSize >= 25
-                          ? 'Squad is full (25/25).'
-                          : lot.player.isOverseas && me.overseas >= 8
-                            ? 'Overseas limit reached (8/8) — skip overseas players.'
-                            : me.squadSize < 18
-                              ? `Need ${18 - me.squadSize} more player${18 - me.squadSize === 1 ? '' : 's'} for min 18 · ${lot.player.name} adds ${lot.player.isOverseas ? 'an overseas' : 'a domestic'} ${ROLE_WORDS[lot.player.role] ?? lot.player.role} · Suggested max: ${formatLakh(suggestedMax)}.`
-                              : `Min 18 reached (${me.squadSize}/25) · ${7 - Math.max(0, me.squadSize - 18)} optional slots left · Suggested max: ${formatLakh(suggestedMax)}.`}
-                      </p>
-                      {buzz ? <p className="mt-1 font-medium text-ink">{buzz}</p> : null}
-                      {players ? (
-                        <p className="mt-1 text-[11px] text-ink-faint">
-                          {(['BAT', 'WK', 'AR', 'PACE', 'SPIN'] as const)
-                            .map((r) => {
-                              const n = players.filter(
-                                (p) => p.franchiseId === myFranchise && p.player.role === r,
-                              ).length;
-                              return `${r} ${n}`;
-                            })
-                            .join(' · ')}
-                        </p>
-                      ) : null}
-                    </div>
-                  );
-                })()
-              : null}
+            {me ? (
+              <Coach
+                lot={lot}
+                me={me}
+                mine={(players ?? [])
+                  .filter((p) => p.franchiseId === myFranchise)
+                  .map((p) => p.player.role)}
+              />
+            ) : null}
           </div>
           <ArenaPanel
             key={lot.lotId}
@@ -671,6 +597,50 @@ export function LotPanel({
   );
 }
 
+/** The seconds left, in a ring that runs down. */
+function Clock({
+  share,
+  text,
+  late,
+  words,
+}: {
+  share: number;
+  text: string;
+  late: boolean;
+  words: string | null;
+}) {
+  const round = 2 * Math.PI * 28;
+  return (
+    <div className="flex items-center gap-3">
+      <p className="text-right text-sm font-semibold text-gold-300">{words}</p>
+      <div
+        className={`relative grid size-18 shrink-0 place-items-center ${late ? 'text-bad' : 'text-gold-400'}`}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90" aria-hidden="true">
+          <circle cx="32" cy="32" r="28" fill="none" strokeWidth="5" className="stroke-night-700" />
+          <circle
+            cx="32"
+            cy="32"
+            r="28"
+            fill="none"
+            strokeWidth="5"
+            strokeLinecap="round"
+            className="stroke-current"
+            strokeDasharray={round}
+            strokeDashoffset={round * (1 - share)}
+          />
+        </svg>
+        <span
+          className={`text-2xl font-extrabold tabular-nums ${late && text !== '–' ? 'animate-pulse text-bad' : 'text-ink'}`}
+        >
+          {text}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** The right-to-match steps (P2-04): what is happening, and the buttons for whoever acts now. */
 function RtmBox({
   view,
@@ -680,7 +650,6 @@ function RtmBox({
   onRaise,
 }: {
   view: AuctionView;
-  players?: Array<{ franchiseId: number | null; player: { role: string } }> | undefined;
   teams: Team[];
   myFranchise: number | null;
   onDecide: (use: boolean) => void;

@@ -9,7 +9,7 @@ import { codes, createLeague, joinLeague, signUp } from '../test/e2e-steps';
 
 /** The first player in a list without the overseas mark. */
 const firstIndian = (list: Locator) =>
-  list.locator('.divide-y > div').filter({ hasNotText: /OS/ }).getByRole('checkbox').first();
+  list.getByRole('listitem').filter({ hasNotText: 'Overseas' }).getByRole('checkbox').first();
 
 test('trade window: offer, accept, see it, start the season', async ({
   page,
@@ -48,14 +48,17 @@ test('trade window: offer, accept, see it, start the season', async ({
 
   // The offer: an Indian player for an Indian player, so the overseas limit allows it whatever the
   // draw gave them; the effect shows before sending.
-  await card.getByTestId('trade-partner').selectOption({ label: 'Chennai Super Kings' });
+  await card.getByRole('radio', { name: 'Chennai Super Kings' }).check();
   const give = firstIndian(card.getByTestId('trade-give'));
   const take = firstIndian(card.getByTestId('trade-take'));
-  const gaveName = ((await give.locator('xpath=..').textContent()) ?? '').split(' · ')[0] as string;
-  const tookName = ((await take.locator('xpath=..').textContent()) ?? '').split(' · ')[0] as string;
+  const nameOf = (box: Locator) =>
+    box.evaluate((e) => e.closest('label')?.querySelector('span span')?.textContent ?? '');
+  const gaveName = await nameOf(give);
+  const tookName = await nameOf(take);
+  expect(gaveName).not.toBe('');
   await give.check();
   await take.check();
-  await expect(card.getByTestId('trade-preview')).toContainText('After the trade: your purse');
+  await expect(card.getByTestId('trade-preview')).toContainText('After the trade');
   await expect(card.getByRole('button', { name: 'Send offer' })).toBeEnabled();
   // Not half under the tabs, wherever the last click left the page.
   await page.evaluate(() => window.scrollTo(0, 0));

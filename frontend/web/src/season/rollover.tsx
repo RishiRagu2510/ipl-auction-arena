@@ -2,15 +2,15 @@
 // rest simulated at once (P4-07); after the archive the creator starts the next season. Others
 // see what they are waiting for.
 
-import type { LeagueSettings, RetentionView } from '@arena/contracts';
+import type { LeagueSettings, SquadsResponse } from '@arena/contracts';
 import { seasonKind, seasonPurse } from '@arena/rules';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button, Card } from '@arena/ui';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, formatLakh } from '../client';
 import { useFranchises } from '../queries';
-import { moveUp, summarize, toggle } from './retention';
+import { RetentionPicker, RetentionReveal } from './retention-screens';
 
 export function SeasonCard({
   leagueId,
@@ -21,7 +21,12 @@ export function SeasonCard({
   live,
   onStartAuction,
   settings,
+  squads,
+  myFranchise,
 }: {
+  /** Everyone's players, for the names of those kept. */
+  squads: SquadsResponse['franchises'] | undefined;
+  myFranchise: number | null;
   /** The league's settings (P3-01): the next season's kind and purse follow them. */
   settings?: LeagueSettings | undefined;
   leagueId: string;
@@ -117,6 +122,8 @@ export function SeasonCard({
         isCreator={isCreator}
         live={live}
         onStartAuction={onStartAuction}
+        squads={squads}
+        myFranchise={myFranchise}
       />
     );
   return null;
@@ -133,7 +140,11 @@ function RetentionStatus({
   isCreator,
   live,
   onStartAuction,
+  squads,
+  myFranchise,
 }: {
+  squads: SquadsResponse['franchises'] | undefined;
+  myFranchise: number | null;
   seasonId: string | null;
   seasonNo: number;
   isCreator: boolean;
@@ -159,226 +170,55 @@ function RetentionStatus({
     teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-bold">Season {seasonNo}: retention</h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold">Season {seasonNo}: retention</h2>
+        {v?.status === 'OPEN' ? (
+          <p className="flex items-center gap-2 text-sm text-ink-muted">
+            Closes in
+            <span
+              className={`rounded-lg bg-night-800 px-2.5 py-1 text-lg font-bold tabular-nums ring-1 ring-night-700 ${left < 60_000 ? 'text-bad' : 'text-gold-300'}`}
+              aria-live="off"
+            >
+              {mm}:{String(ss).padStart(2, '0')}
+            </span>
+          </p>
+        ) : v && isCreator ? (
+          <Button disabled={!live} onClick={onStartAuction}>
+            Start the season {seasonNo} auction
+          </Button>
+        ) : null}
+      </div>
       {!v ? (
         <p className="text-sm text-ink-muted">Loading…</p>
       ) : v.status === 'OPEN' ? (
-        <div className="flex flex-col gap-3 text-sm" data-testid="retention-status">
-          <p>
-            Closes in{' '}
-            <span className="font-mono font-bold" aria-live="off">
-              {mm}:{String(ss).padStart(2, '0')}
-            </span>{' '}
-            · {v.submitted} {v.submitted === 1 ? 'owner has' : 'owners have'} submitted. Picks stay
+        <div className="flex flex-col gap-4 text-sm" data-testid="retention-status">
+          <p className="text-ink-muted">
+            {v.submitted} {v.submitted === 1 ? 'owner has' : 'owners have'} submitted. Picks stay
             hidden until the window closes.
           </p>
           {v.squad.length && seasonId ? <RetentionPicker v={v} seasonId={seasonId} /> : null}
         </div>
       ) : (
-        <div className="text-sm" data-testid="retention-revealed">
-          <p className="mb-2">The window has closed. Everyone's picks:</p>
-          <div className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-                  <th className="py-1.5 pr-2">Team</th>
-                  <th className="px-2 py-1.5 text-right">Kept</th>
-                  <th className="py-1.5 pl-2 text-right">Cost</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-night-700/50">
-                {(v.revealed ?? []).map((r) => (
-                  <tr key={r.franchiseId} className="hover:bg-night-900/40">
-                    <td className="py-1.5 pr-2 font-semibold text-ink">{team(r.franchiseId)}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums text-ink-muted">
-                      {r.players.length}
-                    </td>
-                    <td className="py-1.5 pl-2 text-right font-semibold tabular-nums text-gold-300">
-                      {r.players.length
-                        ? formatLakh(r.players.reduce((s, p) => s + p.price, 0))
-                        : '–'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-3 text-ink-muted">
-            The auction offers every released player, earlier unsold players and new players.
+        <div className="flex flex-col gap-4 text-sm" data-testid="retention-revealed">
+          <p className="text-ink-muted">
+            The window has closed. The auction offers every released player, earlier unsold players
+            and new players.
+            {isCreator ? '' : ' Waiting for the creator to start the auction.'}
           </p>
-          {isCreator ? (
-            <Button className="mt-3" disabled={!live} onClick={onStartAuction}>
-              Start the season {seasonNo} auction
-            </Button>
-          ) : (
-            <p className="mt-3 text-ink-faint">Waiting for the creator to start the auction.</p>
-          )}
+          <RetentionReveal
+            revealed={v.revealed ?? []}
+            names={
+              new Map(
+                (squads ?? []).flatMap((f) =>
+                  f.players.map((p): [number, string] => [p.playerId, p.name]),
+                ),
+              )
+            }
+            mine={myFranchise}
+            team={team}
+          />
         </div>
       )}
     </Card>
-  );
-}
-
-const ERROR_WORDS: Record<string, string> = {
-  TOO_MANY_RETENTIONS: 'That is more players than you may keep.',
-  TOO_MANY_CAPPED: 'At most 5 capped players.',
-  TOO_MANY_UNCAPPED: 'At most 2 uncapped players.',
-  PURSE_EXCEEDED: 'They cost more than your purse.',
-  DUPLICATE_PLAYER: 'A player can be picked once.',
-};
-
-function RetentionPicker({ v, seasonId }: { v: RetentionView; seasonId: string }) {
-  const qc = useQueryClient();
-  const [picks, setPicks] = useState<number[]>(v.mine?.playerIds ?? []);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saved, setSaved] = useState(Boolean(v.mine));
-  const sum = summarize(v, picks);
-  const priceOf = new Map(picks.map((id, i) => [id, sum.prices[i] ?? 0]));
-  const change = (next: number[]) => {
-    setPicks(next);
-    setSaved(false);
-    setProblem(null);
-  };
-  const submit = async () => {
-    setBusy(true);
-    setProblem(null);
-    try {
-      await api.submitRetention(seasonId, picks);
-      setSaved(true);
-      await qc.invalidateQueries({ queryKey: ['retention'] });
-    } catch (e) {
-      setProblem(e instanceof ApiFailure ? e.message : 'Could not save your picks.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (v.kind === 'MEGA') {
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-ink-muted">
-          No retentions in a mega auction. All players enter the auction pool.
-        </p>
-        {problem ? <Alert tone="error">{problem}</Alert> : null}
-        <Button className="self-start" busy={busy} onClick={() => void submit()}>
-          Move to next season
-        </Button>
-      </div>
-    );
-  }
-
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 font-semibold">
-        Keep up to {v.maxRetentions} players: at most 5 capped (₹18, 14, 11, 18, 14 Cr in the order
-        you pick) and 2 uncapped (₹4 Cr each)
-      </legend>
-      <div
-        className="overflow-x-auto rounded-xl bg-night-800/60 p-3 ring-1 ring-night-700"
-        data-testid="retention-squad"
-      >
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-              <th className="py-1.5 pr-2">Player</th>
-              <th className="px-2 py-1.5">Role</th>
-              <th className="px-2 py-1.5 text-right max-sm:hidden">Paid</th>
-              <th className="py-1.5 pl-2 text-right">Keep</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-night-700/50">
-            {v.squad.map((p) => {
-              const on = picks.includes(p.playerId);
-              const roleCls =
-                p.role === 'BAT'
-                  ? 'bg-sky-500/15 text-sky-300 ring-sky-500/30'
-                  : p.role === 'WK'
-                    ? 'bg-purple-500/15 text-purple-300 ring-purple-500/30'
-                    : p.role === 'AR'
-                      ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'
-                      : p.role === 'PACE'
-                        ? 'bg-orange-500/15 text-orange-300 ring-orange-500/30'
-                        : 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30';
-              return (
-                <tr key={p.playerId} className={on ? 'bg-gold-400/10' : 'hover:bg-night-900/40'}>
-                  <td className="py-1.5 pr-2">
-                    <label className="flex min-h-8 cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() => change(toggle(picks, p.playerId))}
-                      />
-                      <span className="font-medium text-ink">{p.name}</span>
-                      {p.isOverseas ? (
-                        <span className="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
-                          OS
-                        </span>
-                      ) : null}
-                      {!p.isCapped ? (
-                        <span className="shrink-0 rounded bg-night-700 px-1.5 py-0.5 text-[10px] text-ink-muted">
-                          Uncapped
-                        </span>
-                      ) : null}
-                    </label>
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <span
-                      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${roleCls}`}
-                    >
-                      {p.role}
-                    </span>
-                  </td>
-                  <td className="px-2 py-1.5 text-right tabular-nums text-ink-muted max-sm:hidden">
-                    {formatLakh(p.lastPrice)}
-                  </td>
-                  <td className="py-1.5 pl-2 text-right">
-                    {on ? (
-                      <span className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
-                        <span className="font-mono font-semibold text-gold-300">
-                          {formatLakh(priceOf.get(p.playerId) ?? 0)}
-                        </span>
-                        {p.isCapped && picks.indexOf(p.playerId) > 0 ? (
-                          <Button
-                            variant="ghost"
-                            className="max-sm:px-2!"
-                            aria-label={`Pick ${p.name} earlier`}
-                            onClick={() => change(moveUp(picks, p.playerId))}
-                          >
-                            ↑
-                          </Button>
-                        ) : null}
-                      </span>
-                    ) : (
-                      <span className="text-ink-faint">–</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p data-testid="retention-summary" aria-live="polite">
-        Keeping {picks.length} of {v.maxRetentions} for {formatLakh(sum.cost)} · purse left{' '}
-        {formatLakh(Math.max(0, sum.purseLeft))}
-        {v.rtmInMini ? ` · ${sum.rtmCards} RTM ${sum.rtmCards === 1 ? 'card' : 'cards'}` : ''}
-      </p>
-      {sum.errors.map((e) => (
-        <p key={e} className="text-bad" role="alert">
-          {ERROR_WORDS[e] ?? e}
-        </p>
-      ))}
-      {problem ? <Alert tone="error">{problem}</Alert> : null}
-      <div className="flex items-center gap-3">
-        <Button disabled={!sum.canSubmit} busy={busy} onClick={submit}>
-          {picks.length ? `Keep these ${picks.length}` : 'Keep nobody'}
-        </Button>
-        {saved ? (
-          <span className="text-good" data-testid="retention-saved">
-            Saved. You can change them until the window closes.
-          </span>
-        ) : null}
-      </div>
-    </fieldset>
   );
 }

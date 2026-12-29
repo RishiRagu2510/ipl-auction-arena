@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { api } from '../client';
+import { PlayerName } from '../player-tags';
 import {
   check,
   type Draft,
@@ -20,26 +21,6 @@ import {
 } from './lineup';
 
 type Player = Squad[number];
-
-const ROLES: Record<Player['role'], [string, string]> = {
-  BAT: ['Batter', 'bg-sky-500/15 text-sky-300 ring-sky-500/30'],
-  WK: ['Keeper', 'bg-purple-500/15 text-purple-300 ring-purple-500/30'],
-  AR: ['All-rounder', 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'],
-  PACE: ['Pace', 'bg-orange-500/15 text-orange-300 ring-orange-500/30'],
-  SPIN: ['Spin', 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30'],
-};
-
-const PlayerName = ({ p }: { p: Player }) => (
-  <span className="min-w-0">
-    <span className="block font-semibold">{p.name}</span>
-    <span className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-semibold">
-      <span className={`rounded px-1.5 py-0.5 ring-1 ${ROLES[p.role][1]}`}>{ROLES[p.role][0]}</span>
-      {p.isOverseas ? (
-        <span className="rounded bg-gold-400/15 px-1.5 py-0.5 text-gold-300">Overseas</span>
-      ) : null}
-    </span>
-  </span>
-);
 
 const Box = ({
   title,

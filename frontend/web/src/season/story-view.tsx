@@ -83,47 +83,79 @@ export function PlayoffRace({ h, name }: { h: Highlights; name: Name }) {
 }
 
 type Milestone = Highlights['milestones'][number];
-const milestoneText = (m: Milestone, name: Name) =>
-  `${MILESTONE_WORDS[m.kind]}${m.figures ? `, ${m.figures}` : ''}, for ${name(m.franchiseId)} against ${name(m.opponent)}`;
+const KINDS: [Milestone['kind'], string][] = [
+  ['HUNDRED', 'Hundreds'],
+  ['FIFTY', 'Fifties'],
+  ['FIVE_WICKETS', 'Five wickets'],
+  ['HAT_TRICK', 'Hat-tricks'],
+];
 
-const SHOWN = 5;
-/** Fifties, hundreds, five wickets and hat-tricks of the season, the latest first. */
+const SHOWN = 6;
+/** Fifties, hundreds, five wickets and hat-tricks of the season, the latest first, or one kind. */
 export function Milestones({ h, name }: { h: Highlights; name: Name }) {
+  const [kind, setKind] = useState<Milestone['kind'] | null>(null);
+  const [all, setAll] = useState(false);
   if (!h.milestones.length) return null;
-  const row = (m: Milestone) => (
-    <li key={`${m.matchNo}-${m.playerId}-${m.kind}`} className="rounded-lg bg-night-800 px-3 py-2">
-      <span className="font-semibold">{m.name}</span>
-      <span className="block text-xs text-ink-muted">
-        {milestoneText(m, name)} ·{' '}
-        {m.stage === 'LEAGUE' ? `match ${m.matchNo}` : STAGE_WORDS[m.stage]}
-      </span>
-    </li>
-  );
-  const count = (k: Milestone['kind']) => h.milestones.filter((m) => m.kind === k).length;
-  const kinds = [
-    [count('HUNDRED'), 'hundred', 'hundreds'],
-    [count('FIFTY'), 'fifty', 'fifties'],
-    [count('FIVE_WICKETS'), 'five-wicket haul', 'five-wicket hauls'],
-    [count('HAT_TRICK'), 'hat-trick', 'hat-tricks'],
-  ] as const;
-  const list = 'grid grid-cols-1 gap-1 md:grid-cols-2';
+  const of = (k: Milestone['kind'] | null) =>
+    h.milestones.filter((m) => k === null || m.kind === k);
+  const list = of(kind);
+  const shown = all ? list : list.slice(0, SHOWN);
   return (
     <div data-testid="milestones">
-      <h3 className="font-semibold">Milestones</h3>
-      <p className="mb-2 text-xs text-ink-muted">
-        {kinds
-          .filter(([n]) => n)
-          .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
-          .join(' · ')}
-      </p>
-      <ul className={list}>{h.milestones.slice(0, SHOWN).map(row)}</ul>
-      {h.milestones.length > SHOWN ? (
-        <details>
-          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-gold-300">
-            {h.milestones.length - SHOWN} more
-          </summary>
-          <ul className={list}>{h.milestones.slice(SHOWN).map(row)}</ul>
-        </details>
+      <h3 className="mb-2 text-base font-bold">Milestones</h3>
+      <fieldset className="mb-3 flex flex-wrap gap-2">
+        <legend className="sr-only">Show</legend>
+        {[[null, 'All'] as const, ...KINDS]
+          .filter(([k]) => of(k).length)
+          .map(([k, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => {
+                setKind(k);
+                setAll(false);
+              }}
+              className={`min-h-9 rounded-full px-3 text-xs font-semibold ring-1 ${kind === k ? 'bg-gold-400 text-night-950 ring-gold-400' : 'bg-night-800 text-ink-muted ring-night-700 hover:text-ink'}`}
+            >
+              {label} {of(k).length}
+            </button>
+          ))}
+      </fieldset>
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+        {shown.map((m) => (
+          <li
+            key={`${m.matchNo}-${m.playerId}-${m.kind}`}
+            className="flex items-center gap-3 rounded-2xl bg-night-800/50 px-4 py-3 ring-1 ring-night-700"
+          >
+            <TeamBadge id={m.franchiseId} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{m.name}</span>
+              <span className="sr-only">for {name(m.franchiseId)}, </span>
+              <span className="block text-xs text-ink-muted">
+                against {name(m.opponent)},{' '}
+                {m.stage === 'LEAGUE' ? `match ${m.matchNo}` : STAGE_WORDS[m.stage]}
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              {m.figures ? (
+                <span className="block text-base font-bold tabular-nums text-gold-300">
+                  {m.figures}
+                </span>
+              ) : null}
+              <span className="block text-xs text-ink-muted">{MILESTONE_WORDS[m.kind]}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {list.length > SHOWN ? (
+        <button
+          type="button"
+          className="mt-1 min-h-11 font-semibold text-gold-300 hover:text-gold-400"
+          onClick={() => setAll(!all)}
+        >
+          {all ? 'Show fewer' : `Show all ${list.length}`}
+        </button>
       ) : null}
     </div>
   );

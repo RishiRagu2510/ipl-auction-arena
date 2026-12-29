@@ -43,7 +43,8 @@ test('the playoff race, milestones, match charts and team of the season', async 
   // Results: a matchday of scoreboards, each opening its scorecard in the same tab.
   await openTab(page, 'Results');
   const results = page.getByTestId('results');
-  await expect(results.getByRole('heading', { name: 'Matchday 1' })).toBeVisible();
+  // The latest matchday, whichever that is by now.
+  await expect(results.getByRole('heading', { name: /^Matchday \d/ })).toBeVisible();
   await expect(results.getByRole('button', { name: /Scorecard$/ })).toHaveCount(4);
   await audit(page, 'story: results');
   expect(await wide()).toBe(false);

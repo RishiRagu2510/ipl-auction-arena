@@ -31,4 +31,11 @@ side in tabs instead.
   match has the score on top, then the numbers to pick, then the figures. The table marks my team and
   the playoff places, and says first what my team needs.
 
+- **Auction, trades, leaders and retention** (owner: "make this UI better"). A player's role and overseas
+  mark look the same on every screen (`player-tags.tsx`). In the auction the creator's buttons are one
+  small row and the seconds run down in a ring. A trade shows both sides and both purses before and
+  after. The leaders show the first one large; milestones can be shown by kind. Retention has the squad
+  on the left and the picks with their prices on the right; after the close, every team's kept players
+  by name.
+
 Only the web app changes.

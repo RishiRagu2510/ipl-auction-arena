@@ -2,16 +2,9 @@
 import type { SquadsResponse } from '@arena/contracts';
 import { FranchiseBadge } from '@arena/ui';
 import { formatLakh } from '../client';
+import { PlainTag, PlayerName, RoleTag } from '../player-tags';
 import type { Team } from './panel';
 import type { AuctionView } from './state';
-
-const ROLE_STYLE: Record<string, string> = {
-  BAT: 'bg-sky-500/15 text-sky-300 ring-sky-500/30',
-  WK: 'bg-purple-500/15 text-purple-300 ring-purple-500/30',
-  AR: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30',
-  PACE: 'bg-orange-500/15 text-orange-300 ring-orange-500/30',
-  SPIN: 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30',
-};
 
 export function SquadBoards({
   view,
@@ -33,6 +26,8 @@ export function SquadBoards({
         ? 1
         : a.franchiseId - b.franchiseId,
   );
+  // The bars compare the purses: the season's purse, or the largest there is.
+  const most = Math.max(12000, ...view.franchises.map((f) => f.purse));
   return (
     <section
       aria-labelledby="squads-heading"
@@ -41,13 +36,13 @@ export function SquadBoards({
       <h2 id="squads-heading" className="mb-3 text-lg font-bold">
         Purses and squads
       </h2>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1.5">
         {order.map((f) => {
           const t = teams.find((x) => x.franchiseId === f.franchiseId);
           const players = squads.find((s) => s.franchiseId === f.franchiseId)?.players ?? [];
           const isMe = f.franchiseId === myFranchise;
           const isLeader = view.lot?.current?.franchiseId === f.franchiseId;
-          const pursePct = Math.max(0, Math.min(100, (f.purse / 12000) * 100));
+          const pursePct = Math.max(0, Math.min(100, (f.purse / most) * 100));
           return (
             <li key={f.franchiseId}>
               <details
@@ -55,7 +50,7 @@ export function SquadBoards({
                   isMe ? 'ring-gold-400/50' : isLeader ? 'ring-good/50' : 'ring-night-700'
                 }`}
               >
-                <summary className="cursor-pointer list-none px-3 py-2.5">
+                <summary className="cursor-pointer list-none px-3 py-2">
                   <div className="flex items-center gap-2.5">
                     {t ? (
                       <FranchiseBadge
@@ -66,41 +61,36 @@ export function SquadBoards({
                       />
                     ) : null}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-sm">
-                        {isMe ? (
-                          <span className="font-semibold text-gold-300">
-                            {owners?.get(f.franchiseId)
+                      <p className="flex items-center gap-1.5 text-sm font-semibold">
+                        <span
+                          className={`truncate ${isMe ? 'text-gold-300' : f.isBot ? 'text-ink-muted' : ''}`}
+                        >
+                          {isMe
+                            ? owners?.get(f.franchiseId)
                               ? `${owners.get(f.franchiseId)} (You)`
-                              : 'You'}
-                          </span>
-                        ) : f.isBot ? (
-                          <span className="text-ink-faint">Bot</span>
-                        ) : (
-                          <span className="text-ink">
-                            {owners?.get(f.franchiseId) ?? t?.shortCode ?? 'Owner'}
-                          </span>
-                        )}
-                        <span className="text-ink-faint">·</span>
-                        <span className="text-xs text-ink-muted">
-                          {f.squadSize}/25 · {f.overseas}/8 OS
+                              : 'You'
+                            : f.isBot
+                              ? 'Bot'
+                              : (owners?.get(f.franchiseId) ?? t?.shortCode ?? 'Owner')}
                         </span>
+                        {isLeader ? (
+                          <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[10px] text-good">
+                            Leads
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="flex flex-wrap gap-x-3 text-xs tabular-nums text-ink-muted">
+                        <span>{f.squadSize}/25 players</span>
+                        <span>{f.overseas}/8 overseas</span>
                         {f.rtmCards ? (
-                          <span
-                            className="text-xs text-ink-muted"
-                            data-testid={`rtm-cards-${f.franchiseId}`}
-                          >
-                            <span aria-hidden="true">· {f.rtmCards} RTM</span>
+                          <span data-testid={`rtm-cards-${f.franchiseId}`}>
+                            <span aria-hidden="true">{f.rtmCards} RTM</span>
                             <span className="sr-only">
-                              , {f.rtmCards} right-to-match {f.rtmCards === 1 ? 'card' : 'cards'}
+                              {f.rtmCards} right-to-match {f.rtmCards === 1 ? 'card' : 'cards'}
                             </span>
                           </span>
                         ) : null}
-                        {isLeader ? (
-                          <span className="rounded-full bg-good/15 px-1.5 py-0.5 text-[10px] font-semibold text-good">
-                            Lead
-                          </span>
-                        ) : null}
-                      </div>
+                      </p>
                       <div
                         className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-night-700"
                         aria-hidden="true"
@@ -112,7 +102,7 @@ export function SquadBoards({
                       </div>
                     </div>
                     <span
-                      className="shrink-0 text-sm font-semibold tabular-nums text-gold-300"
+                      className="shrink-0 text-base font-bold tabular-nums text-gold-300"
                       data-testid={`purse-${f.franchiseId}`}
                     >
                       {formatLakh(f.purse)}
@@ -121,70 +111,31 @@ export function SquadBoards({
                 </summary>
                 {players.length ? (
                   <div className="border-t border-night-700 px-3 py-2.5">
-                    <div className="mb-2 flex flex-wrap gap-1.5 text-[11px] text-ink-muted">
+                    <div className="mb-2 flex flex-wrap gap-1.5">
                       {(['BAT', 'WK', 'AR', 'PACE', 'SPIN'] as const).map((role) => {
                         const count = players.filter((p) => p.role === role).length;
-                        if (!count) return null;
-                        return (
-                          <span
-                            key={role}
-                            className={`rounded px-1.5 py-0.5 font-medium ring-1 ${ROLE_STYLE[role] ?? 'bg-night-900 text-ink-muted ring-night-700'}`}
-                          >
-                            {count} {role}
-                          </span>
-                        );
+                        return count ? <RoleTag key={role} role={role} count={count} /> : null;
                       })}
                     </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-sm">
-                        <thead>
-                          <tr className="border-b border-night-700 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-                            <th className="py-1.5 pr-2">Player</th>
-                            <th className="px-2 py-1.5">Role</th>
-                            <th className="py-1.5 pl-2 text-right">Price</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-night-700/50">
-                          {[...players]
-                            .sort((a, b) => b.price - a.price)
-                            .map((p) => (
-                              <tr key={p.playerId} className="hover:bg-night-900/50">
-                                <td className="py-1.5 pr-2">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-medium text-ink">{p.name}</span>
-                                    {p.isOverseas ? (
-                                      <span className="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold-300">
-                                        OS
-                                      </span>
-                                    ) : null}
-                                    {p.source === 'RTM' ||
-                                    p.source === 'RETAINED' ||
-                                    p.source === 'FILL' ? (
-                                      <span className="shrink-0 rounded bg-night-700 px-1.5 py-0.5 text-[10px] text-ink-muted">
-                                        {p.source === 'RETAINED'
-                                          ? 'Kept'
-                                          : p.source === 'FILL'
-                                            ? 'Fill'
-                                            : 'RTM'}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                </td>
-                                <td className="px-2 py-1.5">
-                                  <span
-                                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${ROLE_STYLE[p.role] ?? 'bg-night-900 text-ink-muted ring-night-700'}`}
-                                  >
-                                    {p.role}
-                                  </span>
-                                </td>
-                                <td className="py-1.5 pl-2 text-right font-medium tabular-nums text-ink-muted">
-                                  {formatLakh(p.price)}
-                                </td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <ul className="flex flex-col divide-y divide-night-700/50 text-sm">
+                      {[...players]
+                        .sort((a, b) => b.price - a.price)
+                        .map((p) => (
+                          <li key={p.playerId} className="flex items-center gap-2 py-1.5">
+                            <PlayerName p={p} />
+                            <span className="ml-auto flex shrink-0 items-center gap-2 font-semibold tabular-nums">
+                              {p.source === 'RETAINED' ? (
+                                <PlainTag>Kept</PlainTag>
+                              ) : p.source === 'FILL' ? (
+                                <PlainTag>Fill</PlainTag>
+                              ) : p.source === 'RTM' ? (
+                                <PlainTag>RTM</PlainTag>
+                              ) : null}
+                              {formatLakh(p.price)}
+                            </span>
+                          </li>
+                        ))}
+                    </ul>
                   </div>
                 ) : (
                   <p className="border-t border-night-700 px-3 py-2 text-sm text-ink-faint">
