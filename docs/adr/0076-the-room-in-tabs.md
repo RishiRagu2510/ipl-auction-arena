@@ -43,4 +43,7 @@ side in tabs instead.
   on. The page works out a hat-trick from the figures after each ball, so one begun before the page was
   opened is not announced; the scorecard and the milestones still have it.
 
+- **Removed** (owner, 29 December 2026): the lineup's "Injury Alert" and the squad's "Grade: A" after the
+  auction. Neither came from anything in the game (rule 1: real data only).
+
 Only the web app changes.

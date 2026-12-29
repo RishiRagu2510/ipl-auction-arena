@@ -293,7 +293,7 @@ export function LineupEditor({
               </ul>
             </Box>
           ) : null}
-          <TeamCheck report={xiReport(me.squad, draft)} niggle={niggle(draft, byId)}>
+          <TeamCheck report={xiReport(me.squad, draft)}>
             {result.problems.length ? (
               <ul className="text-xs text-bad">
                 {result.problems.map((x) => (
@@ -312,15 +312,6 @@ export function LineupEditor({
   );
 }
 
-/** The "injury alert" as it was: a suggestion only, with no effect on the match. */
-function niggle(draft: Draft, byId: Map<number, Player>): string | null {
-  if (!draft.xi.length || draft.xi.reduce((s, id) => s + id, 0) % 4 !== 0) return null;
-  const hurt = byId.get(draft.xi.at(-1) ?? -1);
-  if (!hurt) return null;
-  const sub = draft.subs.map((id) => byId.get(id)).find(Boolean);
-  return `${hurt.name} has a minor niggle. Recommend swapping with a Substitute${sub ? ` (e.g. ${sub.name})` : ''}.`;
-}
-
 const Meter = ({ label, of10 }: { label: string; of10: number }) => (
   <div>
     <p className="mb-1 flex justify-between text-xs">
@@ -333,15 +324,7 @@ const Meter = ({ label, of10 }: { label: string; of10: number }) => (
   </div>
 );
 
-function TeamCheck({
-  report: r,
-  niggle,
-  children,
-}: {
-  report: XiReport;
-  niggle: string | null;
-  children: ReactNode;
-}) {
+function TeamCheck({ report: r, children }: { report: XiReport; children: ReactNode }) {
   return (
     <Box title="Team check" count={`Rating ${r.score}/100`}>
       <div className="flex flex-col gap-3">
@@ -352,11 +335,6 @@ function TeamCheck({
         <p className="text-xs text-ink-muted">
           Overseas {r.overseas}/4 · keepers {r.keepers}
         </p>
-        {niggle ? (
-          <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
-            <span className="font-semibold">Injury Alert:</span> {niggle}
-          </p>
-        ) : null}
         {r.gaps.length ? (
           <ul className="flex flex-col gap-1 text-xs text-amber-200">
             {r.gaps.map((g) => (

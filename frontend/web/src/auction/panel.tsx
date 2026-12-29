@@ -486,13 +486,6 @@ export function LotPanel({
                 Squad: <span className="font-semibold text-ink">{me.squadSize}/25</span> · Overseas:{' '}
                 <span className="font-semibold text-ink">{me.overseas}/8</span> · Remaining purse:{' '}
                 <span className="font-semibold text-gold-300">{formatLakh(me.purse)}</span>
-                {/* No grade before the squad is filled: it would judge an unfinished squad. */}
-                {me.squadSize >= 18 ? (
-                  <>
-                    {' '}
-                    · Grade: <span className="font-semibold text-ink">A (Ready for Season)</span>
-                  </>
-                ) : null}
               </p>
             </div>
           ) : null}
