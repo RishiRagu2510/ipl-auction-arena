@@ -181,7 +181,7 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   const kavyaSide = played.home === 8 ? 'home' : 'away';
   expect(played[`${kavyaSide}Lineup`]).toBe('OWNER');
   expect(played[`${kavyaSide}Covered`]).toBe(false);
-  await expect(page.getByTestId('results')).toContainText(`Matchday ${before.matchday}`);
+  await expect(page.getByTestId('results')).toContainText(`Day ${before.matchday}`);
   // P4-04: the table and the cap races are up as soon as matches are played.
   await expect(page.getByTestId('season-table')).toContainText('Rajasthan Royals');
   await expect(page.getByTestId('orange-cap').last()).toContainText('SR');

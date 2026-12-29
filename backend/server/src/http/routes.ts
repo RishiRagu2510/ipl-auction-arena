@@ -63,6 +63,7 @@ import {
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
+  Scouting,
   SeasonHistoryResponse,
   SeasonTable,
   SeatResponse,
@@ -163,6 +164,7 @@ import {
 import { retentionView, submitPicks } from '../services/retention';
 import { rivals } from '../services/rivals';
 import { scorecard, trophyCabinet } from '../services/scorecard';
+import { scouting } from '../services/scouting';
 import { nextSeason } from '../services/seasons';
 import { seasonTable } from '../services/table';
 import { ensureSeasonFixtures } from '../services/tournament';
@@ -1064,6 +1066,18 @@ export function apiRoutes(
       },
     },
     async (req) => highlights(db, archiveReads, req.params.id, await player(auth, db, req)),
+  );
+  app.get(
+    '/seasons/:id/scouting',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Members: my players’ form, a lineup to start from, and whom I meet',
+        params: SeasonParams,
+        response: { 200: Scouting, ...errors },
+      },
+    },
+    async (req) => scouting(db, req.params.id, await player(auth, db, req)),
   );
   app.post(
     '/seasons/:id/matches/start',

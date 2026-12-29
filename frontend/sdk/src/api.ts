@@ -68,6 +68,7 @@ import {
   RotateRoomCodeResponse,
   ScheduleSessionRequest,
   Scorecard,
+  Scouting,
   SeasonHistoryResponse,
   SeasonTable,
   SeatResponse,
@@ -261,6 +262,7 @@ export function createApi(o: ApiOptions = {}) {
     career: (leagueId: string, playerId: number) =>
       call('GET', `/leagues/${leagueId}/players/${playerId}/career`, PlayerCareer),
     highlights: (seasonId: string) => call('GET', `/seasons/${seasonId}/highlights`, Highlights),
+    scouting: (seasonId: string) => call('GET', `/seasons/${seasonId}/scouting`, Scouting),
     seasonTable: (seasonId: string) => call('GET', `/seasons/${seasonId}/table`, SeasonTable),
     // Match predictions (docs/adr/0074).
     predictions: (seasonId: string) => call('GET', `/seasons/${seasonId}/predictions`, Predictions),

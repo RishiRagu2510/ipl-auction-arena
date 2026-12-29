@@ -24,6 +24,7 @@ import { QuickCard } from '../season/quick';
 import { ResultsCard } from '../season/results';
 import { SeasonCard } from '../season/rollover';
 import { type RoomSection, sectionTabs } from '../season/sections';
+import { SquadReportCard } from '../season/squad-report-card';
 import { TeamOfSeason } from '../season/story-view';
 import { TableCard } from '../season/table';
 import { Section, SectionTabs } from '../season/tabs';
@@ -565,13 +566,29 @@ export function RoomPage() {
                 />
               ) : null}
               {view.phase === 'TRADES' && l?.seasonId ? (
-                <TradesCard
-                  seasonId={l.seasonId}
-                  seasonNo={view.seasonNo}
-                  isCreator={Boolean(l?.isCreator)}
-                  live={live}
-                  teams={teamList}
-                />
+                <div className="flex flex-col gap-6">
+                  <TradesCard
+                    seasonId={l.seasonId}
+                    seasonNo={view.seasonNo}
+                    isCreator={Boolean(l?.isCreator)}
+                    live={live}
+                    teams={teamList}
+                  />
+                  {myFranchise !== null ? (
+                    <SquadReportCard
+                      franchises={squads.data?.franchises ?? []}
+                      mine={myFranchise}
+                      basePrice={
+                        new Map(
+                          (auctionPlayers.data?.players ?? []).map((p) => [
+                            p.player.playerId,
+                            p.player.basePrice,
+                          ]),
+                        )
+                      }
+                    />
+                  ) : null}
+                </div>
               ) : null}
               <SeasonCard
                 leagueId={leagueId}

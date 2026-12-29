@@ -2,7 +2,7 @@
 // and the scorecards. Real players at their base prices (players.csv); throwaway accounts.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { Highlights, Scorecard, SeasonTable } from '@arena/contracts';
+import type { Highlights, MatchesView, Scorecard, Scouting, SeasonTable } from '@arena/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Running, startServer } from '../src/app';
 import { serverSettings } from '../src/config/env';
@@ -102,6 +102,20 @@ describe('the season so far', () => {
     expect(early.race.every((r) => r.left >= 1 && r.left <= 4)).toBe(true);
     expect(early.team).toEqual([]);
 
+    // Before a match: members only; the lineup suggested can be sent as it is.
+    const scout = async () =>
+      (await call('GET', `/api/seasons/${seasonId}/scouting`, asha)).body as Scouting;
+    expect(code(await call('GET', `/api/seasons/${seasonId}/scouting`, other))).toBe(
+      'NOT_A_MEMBER',
+    );
+    const matches = async () =>
+      (await call('GET', `/api/seasons/${seasonId}/matches`, asha)).body as MatchesView;
+    const [before, day] = [await scout(), await matches()];
+    expect(new Set(before.suggested?.battingOrder).size).toBe(11);
+    const mySquad = new Set(day.me?.squad.map((p) => p.playerId));
+    expect(before.suggested?.battingOrder.every((id) => mySquad.has(id))).toBe(true);
+    expect(before.opponent?.franchiseId ?? null).toBe(day.me?.fixture?.opponent ?? null);
+
     expect((await call('POST', `/api/leagues/${leagueId}/seasons/finish`, asha)).status).toBe(204);
     const h = await see();
     const table = (await call('GET', `/api/seasons/${seasonId}/table`, asha)).body as SeasonTable;
@@ -115,6 +129,28 @@ describe('the season so far', () => {
     // His own award: nobody has more MVP points than the MVP, and he is in the side.
     const mvp = table.awards.find((a) => a.award === 'MVP');
     expect(h.team.map((p) => p.playerId)).toContain(mvp?.playerId);
+
+    // My players' form is what their latest scorecards say; the record is every meeting so far.
+    const [after, all] = [await scout(), await matches()];
+    const mineLatest = all.results.filter((m) => m.home === 6 || m.away === 6).reverse();
+    const cards: Scorecard[] = [];
+    for (const m of mineLatest)
+      cards.push(
+        (await call('GET', `/api/seasons/${seasonId}/scorecard/${m.matchNo}`, asha))
+          .body as Scorecard,
+      );
+    expect(after.form.length).toBeGreaterThanOrEqual(11);
+    for (const f of after.form) {
+      const lines = cards.flatMap((c) => {
+        const bat = c.innings.flatMap((i) => i.batting).find((b) => b.playerId === f.playerId);
+        const bowl = c.innings.flatMap((i) => i.bowling).find((b) => b.playerId === f.playerId);
+        return bat || bowl ? [{ runs: bat?.runs ?? 0, wickets: bowl?.wickets ?? 0 }] : [];
+      });
+      const shown = f.matches.filter((m) => m.batted || m.ballsBowled);
+      expect(shown.map((m) => ({ runs: m.runs, wickets: m.wickets }))).toEqual(
+        lines.slice(0, shown.length),
+      );
+    }
 
     // The milestones are exactly those of the 24 scorecards.
     const want: string[] = [];

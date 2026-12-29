@@ -449,6 +449,7 @@ describe('API documentation', () => {
       '/api/seasons/{id}/ready',
       '/api/seasons/{id}/retention',
       '/api/seasons/{id}/scorecard/{matchNo}',
+      '/api/seasons/{id}/scouting',
       '/api/seasons/{id}/table',
       '/api/seasons/{id}/trades',
       '/api/seasons/{id}/trades/close',

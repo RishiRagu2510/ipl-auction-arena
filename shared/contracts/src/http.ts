@@ -1145,6 +1145,57 @@ export const Highlights = z.strictObject({
 });
 export type Highlights = z.infer<typeof Highlights>;
 
+// Before a match (docs/adr/0077): GET /api/seasons/:id/scouting. Only this league's own matches.
+const FormMatch = z.strictObject({
+  batted: z.boolean(),
+  runs: z.int().min(0),
+  balls: z.int().min(0),
+  out: z.boolean(),
+  ballsBowled: z.int().min(0),
+  runsConceded: z.int().min(0),
+  wickets: z.int().min(0),
+});
+const TopPlayer = z.strictObject({
+  playerId: PlayerId,
+  name: z.string(),
+  /** Runs, or wickets. */
+  value: z.int().min(0),
+  innings: z.int().min(0),
+});
+export const Scouting = z.strictObject({
+  seasonNo: SeasonNo,
+  /** My players' latest matches in this league, the newest first, at most 3; none yet: left out. */
+  form: z.array(
+    z.strictObject({
+      playerId: PlayerId,
+      matches: z.array(FormMatch).min(1).max(3),
+      inForm: z.boolean(),
+    }),
+  ),
+  /** The lineup the AI would pick from my squad; null if it cannot field one. */
+  suggested: Lineup.nullable(),
+  /** Whom I meet on this matchday. */
+  opponent: z
+    .strictObject({
+      franchiseId: FranchiseId,
+      /** This season; null before a run or a wicket. */
+      batter: TopPlayer.nullable(),
+      bowler: TopPlayer.nullable(),
+      /** Their results this season, the newest first, at most 3. */
+      results: z
+        .array(z.strictObject({ opponent: FranchiseId, won: z.boolean().nullable() }))
+        .max(3),
+      /** Every match between our two teams in this league's seasons. */
+      record: z.strictObject({
+        played: z.int().min(0),
+        won: z.int().min(0),
+        lost: z.int().min(0),
+      }),
+    })
+    .nullable(),
+});
+export type Scouting = z.infer<typeof Scouting>;
+
 // History screens for matches (P4-08; docs/adr/0048): a match's scorecard and ball-by-ball, from
 // the database or the season's archive file, and the league's trophy cabinet. Members only.
 const CardPlayer = z.strictObject({ playerId: PlayerId, name: z.string() });

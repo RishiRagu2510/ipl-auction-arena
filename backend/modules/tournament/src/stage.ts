@@ -826,6 +826,77 @@ export async function matchCard<T>(
   return r?.card ? { seed: Number(r.seed), engineVersion: r.engine_version, card: r.card } : null;
 }
 
+/** One player's figures in one match. */
+export interface RecentLine {
+  playerId: number;
+  batted: boolean;
+  runs: number;
+  balls: number;
+  out: boolean;
+  ballsBowled: number;
+  runsConceded: number;
+  wickets: number;
+}
+
+/** These players' latest matches over these seasons, at most `each` a player, the newest first. */
+export async function recentLines(
+  db: SqlClient,
+  seasonIds: readonly string[],
+  playerIds: readonly number[],
+  each: number,
+): Promise<RecentLine[]> {
+  const { rows } = await db.query<{
+    player_id: string;
+    batted: boolean;
+    runs: number;
+    balls: number;
+    out: boolean;
+    balls_bowled: number;
+    runs_conceded: number;
+    wickets: number;
+  }>(
+    `SELECT player_id, batted, runs, balls, out, balls_bowled, runs_conceded, wickets
+       FROM (SELECT l.*, row_number() OVER (PARTITION BY l.player_id
+                                            ORDER BY r.played_at DESC, l.match_no DESC) AS n
+               FROM tournament.tournaments t
+               JOIN tournament.player_lines l ON l.tournament_id = t.id
+               JOIN tournament.results r ON r.tournament_id = t.id AND r.match_no = l.match_no
+              WHERE t.season_id = ANY($1::uuid[]) AND l.player_id = ANY($2::bigint[])) x
+      WHERE n <= $3 ORDER BY player_id, n`,
+    [[...seasonIds], [...playerIds], each],
+  );
+  return rows.map((r) => ({
+    playerId: Number(r.player_id),
+    batted: r.batted,
+    runs: r.runs,
+    balls: r.balls,
+    out: r.out,
+    ballsBowled: r.balls_bowled,
+    runsConceded: r.runs_conceded,
+    wickets: r.wickets,
+  }));
+}
+
+/** Every match between two teams over these seasons, the latest first, whoever played it. */
+export async function matchesBetween(
+  db: SqlClient,
+  seasonIds: readonly string[],
+  a: number,
+  b: number,
+): Promise<{ home: number; away: number; winner: number | null }[]> {
+  const { rows } = await db.query<{ home: number; away: number; winner: number | null }>(
+    `SELECT f.home, f.away, r.winner
+       FROM tournament.tournaments t
+       JOIN tournament.fixtures f ON f.tournament_id = t.id
+       JOIN tournament.results r ON r.tournament_id = t.id AND r.match_no = f.match_no
+      WHERE t.season_id = ANY($1::uuid[])
+        AND ((f.home = $2 AND f.away = $3) OR (f.home = $3 AND f.away = $2))
+      ORDER BY r.played_at DESC, f.match_no DESC`,
+    [[...seasonIds], a, b],
+  );
+  return rows;
+}
+
 /**
  * Every match of these seasons that both owners took part in, latest first: both pressed Ready, so
  * neither side was a bot or covered by the AI.

@@ -1,10 +1,10 @@
 // The lineup screen (P4-03; docs/adr/0043 and 0076): the batting order on the left, everyone else and
 // the team check on the right. Each player is in one list only.
-import type { MatchesView } from '@arena/contracts';
+import type { MatchesView, Scouting } from '@arena/contracts';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button } from '@arena/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Wand2, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { api } from '../client';
 import { PlayerName } from '../player-tags';
@@ -19,6 +19,7 @@ import {
   type XiReport,
   xiReport,
 } from './lineup';
+import { FormLine } from './scouting';
 
 type Player = Squad[number];
 
@@ -89,10 +90,12 @@ export function LineupEditor({
   v,
   seasonId,
   live,
+  scout,
 }: {
   v: MatchesView;
   seasonId: string;
   live: boolean;
+  scout: Scouting | undefined;
 }) {
   const qc = useQueryClient();
   const me = v.me as NonNullable<MatchesView['me']>;
@@ -118,6 +121,16 @@ export function LineupEditor({
     (p) => !draft.xi.includes(p.playerId) && !draft.subs.includes(p.playerId),
   );
   const full = draft.xi.length >= 11;
+  const form = new Map((scout?.form ?? []).map((f) => [f.playerId, f]));
+  const about = (p: Player) => {
+    const f = form.get(p.playerId);
+    return (
+      <>
+        <PlayerName p={p} />
+        {f ? <FormLine form={f} role={p.role} /> : null}
+      </>
+    );
+  };
   const submit = async () => {
     if (!result.lineup) return;
     setBusy(true);
@@ -158,24 +171,30 @@ export function LineupEditor({
       key={p.playerId}
       className={`flex items-center gap-1.5 rounded-xl px-3 py-2 ${coming === p.playerId ? 'bg-gold-400/10 ring-1 ring-gold-400/60' : 'bg-night-900/70'}`}
     >
-      <span className="mr-auto min-w-0">
-        <PlayerName p={p} />
-      </span>
+      <span className="mr-auto min-w-0">{about(p)}</span>
       {toXi(p)}
       {more}
     </li>
   );
   return (
     <div className="flex flex-col gap-3" data-testid="lineup">
-      <p className="text-ink-muted" aria-live="polite">
-        {coming !== null
-          ? `Who makes way for ${byId.get(coming)?.name}? Press Swap out beside him.`
-          : me.lineupSource === 'LAST' && !saved
-            ? 'This is your last lineup. It will be used again unless you change it.'
-            : !me.lineup
-              ? 'Pick 11 in batting order and up to 5 Impact substitutes. Without a lineup, the AI picks one.'
-              : 'C is your captain and WK your wicketkeeper. The arrows change the batting order.'}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 basis-64 text-ink-muted" aria-live="polite">
+          {coming !== null
+            ? `Who makes way for ${byId.get(coming)?.name}? Press Swap out beside him.`
+            : me.lineupSource === 'LAST' && !saved
+              ? 'This is your last lineup. It will be used again unless you change it.'
+              : !me.lineup
+                ? 'Pick 11 in batting order and up to 5 Impact substitutes. Without a lineup, the AI picks one.'
+                : 'C is your captain and WK your wicketkeeper. The arrows change the batting order.'}
+        </p>
+        {scout?.suggested ? (
+          <Button variant="secondary" onClick={() => change(draftOf(scout.suggested))}>
+            <Wand2 size={16} aria-hidden="true" />
+            Suggest my XI
+          </Button>
+        ) : null}
+      </div>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[3fr_2fr]">
         <Box title="Batting order" count={`${xi.length}/11`}>
           {xi.length ? (
@@ -188,9 +207,7 @@ export function LineupEditor({
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-night-700 text-xs font-bold tabular-nums">
                     {i + 1}
                   </span>
-                  <span className="min-w-0 flex-1 basis-40">
-                    <PlayerName p={p} />
-                  </span>
+                  <span className="min-w-0 flex-1 basis-40">{about(p)}</span>
                   {coming !== null ? (
                     <button
                       type="button"

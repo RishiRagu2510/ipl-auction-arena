@@ -75,6 +75,6 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   await expect
     .poll(async () => Number(/Matchday (\d+)/.exec((await step.textContent()) ?? '')?.[1]))
     .toBeGreaterThan(day);
-  await expect(page.getByTestId('results')).toContainText(`Matchday ${day}`);
+  await expect(page.getByTestId('results')).toContainText(`Day ${day}`);
   await page.screenshot({ path: info.outputPath('next.png'), fullPage: true });
 });

@@ -26,6 +26,7 @@ export type { CapRace, PlayerTotals } from './caps';
 export { mostSixes, mvp, mvpTenths, orangeCap, playerOfMatch, purpleCap } from './caps';
 export type { Fill, FillFranchise, FillInput, FillPlayer, FillResult } from './fill';
 export { fillSquads } from './fill';
+export { IN_FORM, inForm } from './form';
 export type { Lineup, LineupError, LineupPlayer } from './lineup';
 export {
   aiLineup,

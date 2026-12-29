@@ -12,6 +12,7 @@ import { useFranchises } from '../queries';
 import { HandMatchCard } from './hand';
 import { resultLine, STAGE_WORDS } from './lineup';
 import { LineupEditor } from './lineup-editor';
+import { OpponentPreview, useScouting } from './scouting';
 import { TeamBadge } from './team-badge';
 
 const clock = (ms: number) => {
@@ -56,6 +57,7 @@ export function MatchesCard({
     }
   };
   const v = q.data;
+  const scout = useScouting(seasonId, v?.status === 'NOT_STARTED' ? 0 : (v?.matchday ?? 0));
   const activePlayingMatch =
     v?.step === 'PLAYING' && v.live.length
       ? (v.me?.fixture?.matchNo ?? v.live[0]?.matchNo ?? null)
@@ -189,8 +191,17 @@ export function MatchesCard({
                     .
                   </p>
                 </div>
+                {scout?.opponent && v.step !== 'PLAYING' && reviewMatchNo === null ? (
+                  <OpponentPreview o={scout.opponent} name={name} />
+                ) : null}
                 {v.step === 'LINEUPS' && reviewMatchNo === null ? (
-                  <LineupEditor key={`${v.matchday}`} v={v} seasonId={seasonId} live={live} />
+                  <LineupEditor
+                    key={`${v.matchday}`}
+                    v={v}
+                    seasonId={seasonId}
+                    live={live}
+                    scout={scout}
+                  />
                 ) : v.step === 'PLAYING' ? (
                   <p className="text-ink-muted">
                     {me.mode === 'TACTICAL'
