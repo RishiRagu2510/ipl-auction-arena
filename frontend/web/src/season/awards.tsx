@@ -49,7 +49,7 @@ export function AwardsCard({ seasonId }: { seasonId: string }) {
             ) : null}
           </div>
         ) : null}
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3">
           {PLAYER_AWARDS.map(({ award, colour }) => {
             // A shared award has a row for each holder.
             const holders = v.awards.filter((a) => a.award === award);
