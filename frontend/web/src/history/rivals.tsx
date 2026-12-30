@@ -4,10 +4,13 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../client';
 import { useFranchises } from '../queries';
 
+export const useRivals = (leagueId: string) =>
+  useQuery({ queryKey: ['rivals', leagueId], queryFn: () => api.rivals(leagueId) }).data?.rivals;
+
 export function RivalsCard({ leagueId }: { leagueId: string }) {
-  const q = useQuery({ queryKey: ['rivals', leagueId], queryFn: () => api.rivals(leagueId) });
+  const rivals = useRivals(leagueId);
   const teams = useFranchises();
-  if (!q.data?.rivals.length) return null; // no friends in the league
+  if (!rivals?.length) return null; // no friends in the league
   return (
     <Card>
       <div className="flex flex-col gap-2 text-sm" data-testid="rivals">
@@ -24,7 +27,7 @@ export function RivalsCard({ leagueId }: { leagueId: string }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-night-700/50">
-              {q.data.rivals.map((r) => (
+              {rivals.map((r) => (
                 <tr key={r.franchiseId}>
                   <td className="py-2">
                     <span className="font-semibold">{r.ownerName}</span>{' '}

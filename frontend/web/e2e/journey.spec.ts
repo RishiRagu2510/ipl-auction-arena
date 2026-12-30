@@ -9,7 +9,7 @@ const run = Date.now().toString(36);
 test('sign up, create a league, a friend joins, both enter the live room', async ({
   browser,
   baseURL,
-}) => {
+}, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
   const a = await (await browser.newContext(baseURL ? { baseURL } : {})).newPage();
   const b = await (await browser.newContext(baseURL ? { baseURL } : {})).newPage();
@@ -88,8 +88,11 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   await a.getByRole('link', { name: 'History' }).click();
   await expect(a.getByTestId('history-tables')).toContainText('Table A');
   await expect(a.getByTestId('history-tables').locator('li')).toHaveCount(10);
+  await expect(a.getByTestId('history-matches').locator('li')).toHaveCount(4);
+  await a.getByTestId('history-fixtures').getByRole('button', { name: 'Day 5' }).click();
   await expect(a.getByTestId('history-fixtures')).toContainText('Matchday 5');
   await expect(a.getByTestId('history-fixtures')).toContainText('Match 20');
+  await a.getByTestId('history-fixtures').screenshot({ path: info.outputPath('fixtures.png') });
   await a.goBack();
 
   for (const p of [a, b]) {

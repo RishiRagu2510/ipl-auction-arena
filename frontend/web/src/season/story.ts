@@ -211,3 +211,22 @@ export const creaseFigures = (v: Pick<LiveView, 'atCrease'>): Figures =>
   Object.fromEntries(
     v.atCrease.map((b) => [b.name, { name: b.name, kind: 'RUNS' as const, n: b.runs }]),
   );
+
+/** How many of the best XI each team has, the most first. */
+export function teamsInXi(team: Highlights['team']): { franchiseId: number; players: number }[] {
+  const n = new Map<number, number>();
+  for (const p of team) n.set(p.franchiseId, (n.get(p.franchiseId) ?? 0) + 1);
+  return [...n]
+    .map(([franchiseId, players]) => ({ franchiseId, players }))
+    .sort((a, b) => b.players - a.players || a.franchiseId - b.franchiseId);
+}
+
+/** What a player of the best XI is shown for: bowlers' wickets first, everyone else's runs. */
+export function xiFigures(
+  p: Pick<Highlights['team'][number], 'role' | 'runs' | 'wickets'>,
+): { value: number; unit: string }[] {
+  const runs = { value: p.runs, unit: p.runs === 1 ? 'run' : 'runs' };
+  const wickets = { value: p.wickets, unit: p.wickets === 1 ? 'wicket' : 'wickets' };
+  if (p.role === 'PACE' || p.role === 'SPIN') return p.runs ? [wickets, runs] : [wickets];
+  return p.wickets || p.role === 'AR' ? [runs, wickets] : [runs];
+}

@@ -8,7 +8,7 @@
 // card; the season finishes with legal squads and no player on
 // two teams. Throwaway example.test accounts.
 import { expect, type Page, test } from '@playwright/test';
-import { codes, createLeague, joinLeague, signUp } from '../test/e2e-steps';
+import { codes, createLeague, joinLeague, openHistoryTab, signUp } from '../test/e2e-steps';
 
 type SquadPlayer = {
   playerId: number;
@@ -204,7 +204,10 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   // ball-by-ball (read from the season's archive file).
   const hist = await page.context().newPage();
   await hist.goto(`${leagueUrl}/history?season=1`);
+  await hist.getByRole('button', { name: 'Trophies' }).click();
   await expect(hist.getByTestId('trophy-cabinet')).toContainText('Champion');
+  await hist.getByRole('button', { name: 'Season 1 · mega' }).click();
+  await openHistoryTab(hist, 'Matches');
   await hist.getByTestId('history-matches').getByRole('button').first().click();
   await hist.getByRole('tablist', { name: 'Scorecard' }).getByRole('tab').nth(1).click();
   await expect(hist.getByTestId('scorecard')).toContainText('Extras');
@@ -297,13 +300,15 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
         if (await use.isVisible().catch(() => false)) {
           // Short timeouts: the box can close between two looks (the offer timed out).
           const label = (await use.textContent({ timeout: 200 }).catch(() => '')) ?? '';
-          // One card: he names ₹1 Cr more than the winning bid, and gets him unless the winner pays more.
+          // One card: he names all he can pay, or a bot who won may fairly pay more to keep him.
           const offer = arjunUsed === 0 && label.startsWith('Offer');
           if (offer) {
-            await arjun
-              .getByRole('button', { name: '+₹1 Cr' })
-              .click({ timeout: 500 })
-              .catch(() => {});
+            const price = arjun.getByTestId('rtm-price');
+            await price.fill('9999', { timeout: 300 }).catch(() => {});
+            const most = /to ₹([\d.]+) Cr/.exec(
+              (await box.textContent({ timeout: 300 }).catch(() => '')) ?? '',
+            )?.[1];
+            if (most) await price.fill(most, { timeout: 300 }).catch(() => {});
             await use.click({ timeout: 500 }).catch(() => {});
             arjunUsed++;
           } else
@@ -378,8 +383,10 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   // P3-02: the league's history shows both seasons: retentions, squads, and who bought whom.
   await page.goto(`${leagueUrl}/history`);
   await expect(page.getByTestId('season-history')).toContainText('Season 2: mini auction');
+  await openHistoryTab(page, 'Retentions');
   await expect(page.getByTestId('history-retentions')).toContainText('Rajasthan Royals');
   await expect(page.getByTestId('history-retentions')).toContainText('kept 2');
+  await openHistoryTab(page, 'Auction');
   await page.getByLabel('Show').selectOption('RTM');
   // Bots use cards too: his row.
   const rtmRows = page
@@ -407,5 +414,5 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
   await page.getByRole('button', { name: 'Season 2 · mini' }).click();
   await page.getByRole('button', { name: 'Season 1 · mega' }).click();
   await expect(page.getByTestId('season-history')).toContainText('Season 1: mega auction');
-  await expect(page.getByTestId('history-retentions')).toHaveCount(0);
+  await expect(page.getByTestId('history-tabs')).not.toContainText('Retentions');
 });

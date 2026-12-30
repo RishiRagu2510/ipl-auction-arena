@@ -562,7 +562,7 @@ export function RoomPage() {
             ) : null}
             <Section id="MAIN" tabbed={tabs.length > 0} active={section}>
               {view.phase === 'ARCHIVED' && l?.seasonId ? (
-                <AwardsCard seasonId={l.seasonId} withTeam={false} />
+                <AwardsCard seasonId={l.seasonId} />
               ) : null}
               {playing && l?.seasonId ? (
                 <MatchesCard

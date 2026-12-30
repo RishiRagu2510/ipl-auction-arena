@@ -5,9 +5,11 @@ import {
   landmark,
   partnerships,
   raceLine,
+  teamsInXi,
   turningLine,
   turningPoint,
   wicketsInARow,
+  xiFigures,
 } from '../src/season/story';
 
 type Innings = Scorecard['innings'][number];
@@ -167,5 +169,25 @@ describe('landmark', () => {
   });
   it('says both when the hat-trick brings his fifth', () => {
     expect(play(['W', 'W', 'W'], 2)).toEqual([null, null, 'Hat-trick and five wickets for Bala!']);
+  });
+});
+
+describe('the team of the season', () => {
+  it('counts the players by team, the most first', () => {
+    const team = [4, 6, 4, 2].map((franchiseId) => ({ franchiseId })) as Highlights['team'];
+    expect(teamsInXi(team)).toEqual([
+      { franchiseId: 4, players: 2 },
+      { franchiseId: 2, players: 1 },
+      { franchiseId: 6, players: 1 },
+    ]);
+  });
+
+  it('shows a bowler’s wickets first and everyone else’s runs first', () => {
+    const words = (role: 'BAT' | 'AR' | 'PACE', runs: number, wickets: number) =>
+      xiFigures({ role, runs, wickets }).map((f) => `${f.value} ${f.unit}`);
+    expect(words('PACE', 92, 14)).toEqual(['14 wickets', '92 runs']);
+    expect(words('PACE', 0, 1)).toEqual(['1 wicket']);
+    expect(words('BAT', 266, 0)).toEqual(['266 runs']);
+    expect(words('AR', 150, 0)).toEqual(['150 runs', '0 wickets']);
   });
 });

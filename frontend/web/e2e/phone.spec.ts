@@ -2,7 +2,7 @@
 // enough to press. One owner plays from sign-up to season 2's retention window. Needs DEV_LINEUP_MS
 // and DEV_READY_MS of about 20 seconds. Throwaway example.test account.
 import { expect, type Page, test } from '@playwright/test';
-import { codes, openTab, signUp } from '../test/e2e-steps';
+import { codes, openHistoryTab, openTab, signUp } from '../test/e2e-steps';
 
 test.use({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
 
@@ -129,8 +129,14 @@ test('every screen fits a phone', async ({ page }, info) => {
   await expect(page.getByText('Season 2: retention')).toBeVisible({ timeout: 20_000 });
   await look('retention');
   await page.goto(`${league}/history?season=1`);
-  await expect(page.getByTestId('history-matches')).toBeVisible();
-  await look('history');
+  for (const tab of ['Awards', 'Best XI', 'Table', 'Stats', 'Squads', 'Auction', 'Matches']) {
+    await openHistoryTab(page, tab);
+    await look(`history ${tab}`);
+  }
+  await page.getByRole('button', { name: 'Trophies' }).click();
+  await expect(page.getByTestId('trophy-cabinet')).toBeVisible();
+  await look('trophies');
+  await page.goto(`${league}/history?season=1&tab=MATCHES`);
   await page.getByTestId('history-matches').getByRole('button').first().click();
   await expect(page.getByTestId('scorecard')).toBeVisible();
   await look('scorecard');

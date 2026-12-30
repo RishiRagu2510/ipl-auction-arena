@@ -4,6 +4,7 @@ import type { Highlights, Scorecard } from '@arena/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../client';
+import { OverseasTag, RoleTag } from '../player-tags';
 import { useFranchises } from '../queries';
 import { overs, STAGE_WORDS } from './lineup';
 import {
@@ -15,10 +16,12 @@ import {
   MILESTONE_WORDS,
   partnerships,
   raceLine,
+  teamsInXi,
   turningLine,
   turningPoint,
   wicketsIn,
   wicketsInARow,
+  xiFigures,
 } from './story';
 import { TeamBadge } from './team-badge';
 
@@ -164,62 +167,114 @@ export function Milestones({ h, name }: { h: Highlights; name: Name }) {
   );
 }
 
-const ROLES: [string, Highlights['team'][number]['role'][]][] = [
-  ['Batters', ['BAT']],
-  ['Keeper', ['WK']],
-  ['All-rounders', ['AR']],
-  ['Bowlers', ['PACE', 'SPIN']],
+type Pick = Highlights['team'][number];
+const LINES: { title: string; roles: Pick['role'][] }[] = [
+  { title: 'Batters', roles: ['BAT'] },
+  { title: 'Keeper and all-rounders', roles: ['WK', 'AR'] },
+  { title: 'Bowlers', roles: ['PACE', 'SPIN'] },
 ];
 
-/** The best XI, with the awards. */
+/** The best XI as a side: batters, then the keeper with the all-rounders, then the bowlers. */
 export function TeamOfSeason({ seasonId }: { seasonId: string }) {
   const teams = useFranchises();
   const name: Name = (id) =>
     teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
-  const team = useHighlights(seasonId)?.team ?? [];
-  if (!team.length) return null;
+  const h = useHighlights(seasonId);
+  const team = h?.team ?? [];
+  if (!h || !team.length) return null;
+  const best = Math.max(...team.map((p) => p.mvpTenths));
+  const from = teamsInXi(team);
   return (
     <div
-      className="rounded-xl bg-night-800/70 p-4 ring-1 ring-night-700"
+      className="flex flex-col gap-4 rounded-2xl bg-gradient-to-b from-emerald-950/60 to-night-900 p-4 ring-1 ring-night-700 sm:p-6"
       data-testid="team-of-season"
     >
-      <h3 className="font-bold">Team of the season</h3>
-      <p className="mb-3 text-xs text-ink-muted">
-        The best XI by MVP points: 4 batters, a keeper, 2 all-rounders and 4 bowlers, at most 4
-        overseas.
-      </p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {ROLES.map(([title, roles]) => {
-          const players = team.filter((p) => roles.includes(p.role));
-          return players.length ? (
-            <div key={title}>
-              <h4 className="mb-1 text-xs font-semibold text-gold-300">{title}</h4>
-              <ul className="flex flex-col divide-y divide-night-700/50 text-sm">
-                {players.map((p) => (
-                  <li key={p.playerId} className="flex items-center justify-between gap-2 py-1.5">
-                    <span className="min-w-0">
-                      <span className="font-semibold">{p.name}</span>
-                      <span className="block text-xs text-ink-muted">
-                        {name(p.franchiseId)}
-                        {p.isOverseas ? ' · overseas' : ''}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right text-xs tabular-nums text-ink-muted">
-                      {[
-                        ...(p.runs ? [`${p.runs} runs`] : []),
-                        ...(p.wickets ? [`${p.wickets} wkts`] : []),
-                      ].join(' · ')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null;
-        })}
+      <div>
+        <h3 className="text-lg font-bold">Team of the season</h3>
+        <p className="text-xs text-ink-muted">The best XI by MVP points, at most 4 overseas.</p>
       </div>
+      {LINES.map(({ title, roles }) => {
+        const players = team
+          .filter((p) => roles.includes(p.role))
+          .sort(
+            (a, b) => roles.indexOf(a.role) - roles.indexOf(b.role) || b.mvpTenths - a.mvpTenths,
+          );
+        return players.length ? (
+          <section key={title}>
+            <h4 className="mb-2 text-center text-xs font-semibold text-gold-300">{title}</h4>
+            <ul className="flex flex-wrap justify-center gap-2 sm:gap-3">
+              {players.map((p) => (
+                <XiPlayer
+                  key={p.playerId}
+                  p={p}
+                  team={name(p.franchiseId)}
+                  mine={p.franchiseId === h.myFranchise}
+                  best={p.mvpTenths === best}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null;
+      })}
+      <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-night-700/70 pt-4 text-xs text-ink-muted">
+        <span className="font-semibold">Players by team</span>
+        {from.map((f) => (
+          <span key={f.franchiseId} className="flex items-center gap-1.5">
+            <TeamBadge id={f.franchiseId} />
+            <span className="sr-only">{name(f.franchiseId)}</span>
+            <span className="font-semibold tabular-nums text-ink">{f.players}</span>
+          </span>
+        ))}
+      </p>
     </div>
   );
 }
+
+function XiPlayer({
+  p,
+  team,
+  mine,
+  best,
+}: {
+  p: Pick;
+  team: string;
+  mine: boolean;
+  best: boolean;
+}) {
+  return (
+    <li
+      className={`flex w-[calc(50%-0.25rem)] flex-col items-center gap-2 rounded-2xl bg-night-900/90 px-2 py-3 text-center ring-1 sm:w-48 ${
+        mine ? 'ring-gold-400/70' : 'ring-night-700'
+      }`}
+    >
+      <TeamBadge id={p.franchiseId} />
+      <span>
+        <span className="block text-sm font-bold leading-tight">{p.name}</span>
+        <span className="block text-xs text-ink-muted">{team}</span>
+      </span>
+      <span className="mt-auto flex gap-4">
+        {xiFigures(p).map((f) => (
+          <span key={f.unit}>
+            <span className="block text-xl font-bold leading-tight tabular-nums">{f.value}</span>
+            <span className="block text-[11px] text-ink-muted">{f.unit}</span>
+          </span>
+        ))}
+      </span>
+      <span className="flex flex-wrap justify-center gap-1">
+        <RoleTag role={p.role} />
+        {p.isOverseas ? <OverseasTag /> : null}
+        {best ? <Mark>Top MVP points</Mark> : null}
+        {mine ? <Mark>Your player</Mark> : null}
+      </span>
+    </li>
+  );
+}
+
+const Mark = ({ children }: { children: string }) => (
+  <span className="whitespace-nowrap rounded bg-gold-400 px-1.5 py-0.5 text-[10px] font-bold text-night-950">
+    {children}
+  </span>
+);
 
 /** A match in pictures: runs an over, the partnerships, the over that turned it, its milestones. */
 export function MatchStory({ c, seasonId, name }: { c: Scorecard; seasonId: string; name: Name }) {

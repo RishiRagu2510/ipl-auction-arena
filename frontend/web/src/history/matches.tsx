@@ -1,106 +1,106 @@
-// History screens for matches (P4-08; docs/adr/0048): a season's matches with their results, each
-// match's scorecard with ball-by-ball, and the league's trophy cabinet. This league's own matches
-// only; never real IPL statistics.
+// The league's trophy cabinet (P4-08; docs/adr/0048). This league's own matches only; never real
+// IPL statistics.
 import type { TrophyCabinet } from '@arena/contracts';
 import { Card } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
+import { Trophy } from 'lucide-react';
 import { api } from '../client';
 import { useFranchises } from '../queries';
-import { ScoreBox } from '../season/score-box';
+import { AWARD_WORDS } from '../season/share';
+import { TeamBadge } from '../season/team-badge';
 import { PlayerLink } from './players';
 
-const useName = () => {
-  const teams = useFranchises();
-  return (id: number) => teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
-};
+export const useTrophies = (leagueId: string) =>
+  useQuery({ queryKey: ['trophies', leagueId], queryFn: () => api.trophies(leagueId) }).data;
 
-/** A season's played matches, by matchday, each opening its scorecard. */
-export function SeasonMatches({
-  seasonId,
-  onOpen,
-}: {
-  seasonId: string;
-  onOpen: (matchNo: number) => void;
-}) {
-  const q = useQuery({ queryKey: ['matches', seasonId], queryFn: () => api.matches(seasonId) });
-  const results = q.data?.results ?? [];
-  if (!results.length) return null;
-  const days = [...new Set(results.map((r) => r.matchday))].sort((a, b) => a - b);
+/** Titles by franchise, and every finished season's champion and awards side by side. */
+export function TrophyCabinetCard({ leagueId }: { leagueId: string }) {
+  const teams = useFranchises();
+  const name = (id: number) =>
+    teams.data?.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
+  const t = useTrophies(leagueId);
+  if (!t?.seasons.length) return null;
   return (
     <Card>
-      <h2 className="mb-2 text-lg font-bold">Matches</h2>
-      <div className="flex flex-col gap-3 text-sm" data-testid="history-matches">
-        {days.map((day) => (
-          <div key={day}>
-            <h3 className="mb-1 font-semibold">Matchday {day}</h3>
-            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {results
-                .filter((r) => r.matchday === day)
-                .map((r) => (
-                  <li key={r.matchNo}>
-                    <ScoreBox m={r} onOpen={onOpen} />
-                  </li>
-                ))}
-            </ul>
-          </div>
-        ))}
+      <div className="flex flex-col gap-4 text-sm" data-testid="trophy-cabinet">
+        <h2 className="text-lg font-bold">Trophy cabinet</h2>
+        <ul className="flex flex-wrap gap-3">
+          {t.titles.map((x) => (
+            <li
+              key={x.franchiseId}
+              className={`flex items-center gap-3 rounded-xl px-4 py-3 ring-1 ${x.champion ? 'bg-gold-400/10 ring-gold-400/40' : 'bg-night-800/70 ring-night-700'}`}
+            >
+              <TeamBadge id={x.franchiseId} />
+              <span>
+                <span className="block font-semibold">{name(x.franchiseId)}</span>
+                <span className="block text-xs text-ink-muted">
+                  {[
+                    ...(x.champion
+                      ? [`${x.champion} ${x.champion === 1 ? 'title' : 'titles'}`]
+                      : []),
+                    ...(x.runnerUp ? [`${x.runnerUp} runner-up`] : []),
+                  ].join(' · ')}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {t.seasons.map((s) => (
+            <SeasonTrophies key={s.seasonNo} s={s} name={name} />
+          ))}
+        </ul>
       </div>
     </Card>
   );
 }
 
-const AWARD_WORDS: Record<TrophyCabinet['seasons'][number]['awards'][number]['award'], string> = {
-  CHAMPION: 'Champion',
-  RUNNER_UP: 'Runner-up',
-  ORANGE_CAP: 'Orange Cap',
-  PURPLE_CAP: 'Purple Cap',
-  MOST_SIXES: 'Most Sixes',
-  MVP: 'MVP',
-};
-
-/** The league's trophy cabinet: titles by franchise and every finished season's awards. */
-export function TrophyCabinetCard({ leagueId }: { leagueId: string }) {
-  const q = useQuery({ queryKey: ['trophies', leagueId], queryFn: () => api.trophies(leagueId) });
-  const name = useName();
-  const t = q.data;
-  if (!t?.seasons.length) return null;
+function SeasonTrophies({
+  s,
+  name,
+}: {
+  s: TrophyCabinet['seasons'][number];
+  name: (id: number) => string;
+}) {
+  const champion = s.awards.find((a) => a.award === 'CHAMPION');
   return (
-    <Card>
-      <div className="flex flex-col gap-3 text-sm" data-testid="trophy-cabinet">
-        <h2 className="text-lg font-bold">Trophy cabinet</h2>
-        <ul className="flex flex-wrap gap-2">
-          {t.titles.map((x) => (
-            <li key={x.franchiseId} className="rounded-lg bg-night-800 px-3 py-1.5">
-              <span className="font-semibold">{name(x.franchiseId)}</span>{' '}
-              <span className="text-ink-muted">
-                {x.champion} {x.champion === 1 ? 'title' : 'titles'}
-                {x.runnerUp ? `, ${x.runnerUp} runner-up` : ''}
-              </span>
-            </li>
+    <li className="rounded-2xl bg-night-800/70 p-4 ring-1 ring-night-700">
+      <h3 className="text-xs font-semibold text-gold-300">Season {s.seasonNo}</h3>
+      {champion ? (
+        <p className="mt-2 flex items-center gap-3">
+          <Trophy size={22} className="shrink-0 text-gold-400" aria-hidden="true" />
+          <TeamBadge id={champion.franchiseId} />
+          <span>
+            <span className="block text-base font-bold leading-tight">
+              {name(champion.franchiseId)}
+            </span>
+            <span className="block text-xs text-ink-muted">{AWARD_WORDS.CHAMPION}</span>
+          </span>
+        </p>
+      ) : null}
+      <dl className="mt-3 flex flex-col divide-y divide-night-700/50 border-t border-night-700/50">
+        {s.awards
+          .filter((a) => a.award !== 'CHAMPION')
+          .map((a) => (
+            <div
+              key={`${a.award}-${a.playerId ?? a.franchiseId}`}
+              className="flex items-center justify-between gap-3 py-2"
+            >
+              <dt className="shrink-0 text-xs text-ink-muted">{AWARD_WORDS[a.award]}</dt>
+              <dd className="flex min-w-0 items-center gap-2 text-right font-semibold">
+                {a.playerId !== null && a.name ? (
+                  <>
+                    <PlayerLink playerId={a.playerId}>{a.name}</PlayerLink>
+                    <span className="sr-only">, {name(a.franchiseId)}</span>
+                  </>
+                ) : (
+                  name(a.franchiseId)
+                )}
+                <TeamBadge id={a.franchiseId} />
+              </dd>
+            </div>
           ))}
-        </ul>
-        {t.seasons.map((s) => (
-          <div key={s.seasonNo}>
-            <h3 className="font-semibold">Season {s.seasonNo}</h3>
-            <p className="text-ink-muted">
-              {s.awards.map((a, i) => (
-                <span key={`${a.award}-${a.playerId ?? a.franchiseId}`}>
-                  {i ? ' · ' : ''}
-                  {AWARD_WORDS[a.award]}:{' '}
-                  {a.playerId !== null && a.name ? (
-                    <>
-                      <PlayerLink playerId={a.playerId}>{a.name}</PlayerLink> ({name(a.franchiseId)}
-                      )
-                    </>
-                  ) : (
-                    name(a.franchiseId)
-                  )}
-                </span>
-              ))}
-            </p>
-          </div>
-        ))}
-      </div>
-    </Card>
+      </dl>
+    </li>
   );
 }

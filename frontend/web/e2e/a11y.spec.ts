@@ -6,7 +6,15 @@
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { audit, findings, report, zoomAllowed } from '../test/a11y';
-import { codeFor, codes, createLeague, openTab, signInOrUp, signUp } from '../test/e2e-steps';
+import {
+  codeFor,
+  codes,
+  createLeague,
+  openHistoryTab,
+  openTab,
+  signInOrUp,
+  signUp,
+} from '../test/e2e-steps';
 
 // Each test's findings are appended to one report (a failed test restarts the worker).
 test.afterEach(() => {
@@ -269,8 +277,15 @@ test('a whole season: auction, matches, the end of the season, history, retentio
 
   const hist = await page.context().newPage();
   await hist.goto(`${leagueUrl}/history?season=1`);
+  await expect(hist.getByTestId('awards')).toBeVisible();
+  for (const tab of ['Awards', 'Best XI', 'Table', 'Stats', 'Squads', 'Auction', 'Matches']) {
+    await openHistoryTab(hist, tab);
+    await audit(hist, `history: ${tab}`);
+  }
+  await hist.getByRole('button', { name: 'Trophies' }).click();
   await expect(hist.getByTestId('trophy-cabinet')).toBeVisible();
-  await audit(hist, 'history: season 1');
+  await audit(hist, 'history: trophies');
+  await hist.goto(`${leagueUrl}/history?season=1&tab=MATCHES`);
   await hist.getByTestId('history-matches').getByRole('button').first().click();
   await expect(hist.getByTestId('scorecard')).toBeVisible();
   await audit(hist, 'history: scorecard');

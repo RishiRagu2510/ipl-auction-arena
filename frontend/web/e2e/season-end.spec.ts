@@ -2,7 +2,7 @@
 // and a quick reaction in the room. Throwaway example.test account. Uses short steps
 // (DEV_LINEUP_MS, DEV_READY_MS of about 15 to 30 seconds).
 import { expect, test } from '@playwright/test';
-import { codes, openTab, signUp } from '../test/e2e-steps';
+import { codes, openHistoryTab, openTab, signUp } from '../test/e2e-steps';
 
 test('season awards, sharing and reactions', async ({ page }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
@@ -65,6 +65,11 @@ test('season awards, sharing and reactions', async ({ page }, info) => {
   await page.goto(`${league}/history?season=1`);
   await expect(awards).toBeVisible();
   expect(await text()).toBe(shared);
+  await page.screenshot({ path: info.outputPath('history-awards.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Trophies' }).click();
+  await page.screenshot({ path: info.outputPath('trophies.png'), fullPage: true });
+  await page.goBack();
+  await openHistoryTab(page, 'Matches');
   await page.getByTestId('history-matches').getByRole('button').first().click();
   await expect(page.getByTestId('scorecard').getByTestId('share')).toBeVisible();
   await page.screenshot({ path: info.outputPath('scorecard.png'), fullPage: true });

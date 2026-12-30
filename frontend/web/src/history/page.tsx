@@ -1,22 +1,26 @@
-// A league's history (P3-02; docs/adr/0038), members only: for each season the squads with what
-// every player cost and how he came, the retentions with their prices and RTM cards, and who
-// bought whom in the auction. Only this league's own records.
+// A league's history (P3-02; docs/adr/0038), members only: each season in tabs from left to right
+// (docs/adr/0076): awards, table, matches, the squads with what every player cost and how he came,
+// the retentions with their prices and RTM cards, and who bought whom in the auction. Beside the
+// seasons: the trophies, the record against friends and the players. Only this league's own records.
 import type { SeasonHistoryResponse } from '@arena/contracts';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Card, FranchiseBadge, ScrollX } from '@arena/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, formatLakh, PHASE_WORDS } from '../client';
 import { useFranchises } from '../queries';
 import { AwardsCard } from '../season/awards';
+import { TeamOfSeason } from '../season/story-view';
 import { TableCard } from '../season/table';
+import { TabBar } from '../season/tabs';
 import { Loading, Title } from '../shell';
-import { SeasonMatches, TrophyCabinetCard } from './matches';
+import { TrophyCabinetCard, useTrophies } from './matches';
 import { CareerView, PlayerLink, PlayersList } from './players';
-import { RivalsCard } from './rivals';
+import { RivalsCard, useRivals } from './rivals';
 import { ScorecardView } from './scorecard';
-import { filterLots, type LotFilter, sourceWords } from './view';
+import { SeasonMatches } from './season-matches';
+import { filterLots, type HistoryTab, historyTabs, type LotFilter, sourceWords } from './view';
 
 const BY_WORDS = { OWNER: 'chosen by the owner', DEFAULT: 'window missed: default', BOT: 'bot' };
 const problemOf = (e: unknown) =>
@@ -33,8 +37,15 @@ export function HistoryPage() {
   const chosen = Number(params.get('season')) || list.at(-1)?.seasonNo || 0;
   const match = Number(params.get('match')) || 0;
   const playerId = Number(params.get('player')) || 0;
-  const players = params.get('view') === 'players';
-  const here = (seasonNo: number) => seasonNo === chosen && !players && !playerId;
+  const view = playerId ? null : params.get('view');
+  const here = (seasonNo: number) => seasonNo === chosen && !view && !playerId;
+  const trophies = useTrophies(leagueId);
+  const rivals = useRivals(leagueId);
+  const views = [
+    ...(trophies?.seasons.length ? [{ id: 'trophies', label: 'Trophies' }] : []),
+    ...(rivals?.length ? [{ id: 'friends', label: 'Friends' }] : []),
+    { id: 'players', label: 'Players' },
+  ];
   const season = useQuery({
     queryKey: ['history', leagueId, chosen],
     queryFn: () => api.seasonHistory(leagueId, chosen),
@@ -45,9 +56,7 @@ export function HistoryPage() {
   if (seasons.error) return <Alert tone="error">{problemOf(seasons.error)}</Alert>;
   return (
     <div className="flex flex-col gap-6">
-      <Title sub="Trophies, tables, scorecards, squads, prices, retentions and right to match, season by season.">
-        League history
-      </Title>
+      <Title sub="Every season's awards, table, matches, squads and auction.">League history</Title>
       <Link to={`/league/${leagueId}`} className="text-sm text-gold-400 underline">
         Back to the league
       </Link>
@@ -63,14 +72,17 @@ export function HistoryPage() {
             Season {s.seasonNo} · {s.kind === 'MEGA' ? 'mega' : 'mini'}
           </button>
         ))}
-        <button
-          type="button"
-          aria-current={players ? 'page' : undefined}
-          onClick={() => setParams({ view: 'players' })}
-          className={`min-h-11 rounded-xl px-4 font-semibold ring-1 ${players ? 'bg-gold-400 text-night-950 ring-gold-400' : 'bg-night-800 text-ink-muted ring-night-600 hover:text-ink'}`}
-        >
-          Players
-        </button>
+        {views.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            aria-current={view === v.id ? 'page' : undefined}
+            onClick={() => setParams({ view: v.id })}
+            className={`min-h-11 rounded-xl px-4 font-semibold ring-1 ${view === v.id ? 'bg-gold-400 text-night-950 ring-gold-400' : 'bg-night-800 text-ink-muted ring-night-600 hover:text-ink'}`}
+          >
+            {v.label}
+          </button>
+        ))}
       </nav>
       {playerId ? (
         <>
@@ -83,29 +95,31 @@ export function HistoryPage() {
           </button>
           <CareerView leagueId={leagueId} playerId={playerId} />
         </>
-      ) : players ? (
+      ) : view === 'players' ? (
         <PlayersList leagueId={leagueId} />
+      ) : view === 'trophies' ? (
+        <TrophyCabinetCard leagueId={leagueId} />
+      ) : view === 'friends' ? (
+        <RivalsCard leagueId={leagueId} />
+      ) : season.isPending ? (
+        <Loading />
+      ) : season.error ? (
+        <Alert tone="error">{problemOf(season.error)}</Alert>
+      ) : match ? (
+        <ScorecardView
+          seasonId={season.data.seasonId}
+          matchNo={match}
+          onBack={() => setParams({ season: String(chosen), tab: 'MATCHES' })}
+        />
       ) : (
-        <>
-          <TrophyCabinetCard leagueId={leagueId} />
-          {match ? null : <RivalsCard leagueId={leagueId} />}
-          {season.isPending ? (
-            <Loading />
-          ) : season.error ? (
-            <Alert tone="error">{problemOf(season.error)}</Alert>
-          ) : match ? (
-            <ScorecardView
-              seasonId={season.data.seasonId}
-              matchNo={match}
-              onBack={() => setParams({ season: String(chosen) })}
-            />
-          ) : (
-            <Season
-              data={season.data}
-              onOpen={(m) => setParams({ season: String(chosen), match: String(m) })}
-            />
-          )}
-        </>
+        <Season
+          key={season.data.seasonId}
+          data={season.data}
+          tab={params.get('tab')}
+          // Not a step back in the browser, but kept: back from a player or a match is to this tab.
+          onTab={(tab) => setParams({ season: String(chosen), tab }, { replace: true })}
+          onOpen={(m) => setParams({ season: String(chosen), match: String(m) })}
+        />
       )}
     </div>
   );
@@ -113,112 +127,148 @@ export function HistoryPage() {
 
 function Season({
   data,
+  tab,
+  onTab,
   onOpen,
 }: {
   data: SeasonHistoryResponse;
+  /** From the address; the season's first tab when it names none of them. */
+  tab: string | null;
+  onTab: (tab: HistoryTab) => void;
   onOpen: (matchNo: number) => void;
 }) {
   const teams = useFranchises();
   const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
   const name = (id: number) => team(id)?.name ?? `Franchise ${id}`;
-  const retentions = data.franchises.some((f) => f.retention);
+  const table = useQuery({
+    queryKey: ['table', data.seasonId],
+    queryFn: () => api.seasonTable(data.seasonId),
+  });
+  if (table.isPending) return <Loading />;
+  const { tabs, first } = historyTabs({
+    seasonNo: data.seasonNo,
+    over: Boolean(table.data?.awards.length),
+    started: Boolean(table.data?.mvp.length),
+  });
+  const active = tabs.find((t) => t.id === tab)?.id ?? first;
+  const parts: Record<HistoryTab, ReactNode> = {
+    AWARDS: <AwardsCard seasonId={data.seasonId} />,
+    BEST: <TeamOfSeason seasonId={data.seasonId} />,
+    TABLE: <TableCard seasonId={data.seasonId} part="TABLE" />,
+    STATS: <TableCard seasonId={data.seasonId} part="STATS" />,
+    MATCHES: <SeasonMatches data={data} name={name} onOpen={onOpen} />,
+    SQUADS: <Squads data={data} />,
+    RETENTIONS: <Retentions data={data} name={name} />,
+    AUCTION: <Lots data={data} name={name} />,
+  };
   return (
-    <div className="flex flex-col gap-6" data-testid="season-history">
+    <div className="flex flex-col gap-4" data-testid="season-history">
       <p className="text-ink-muted">
         Season {data.seasonNo}: {data.kind === 'MEGA' ? 'mega' : 'mini'} auction ·{' '}
         {PHASE_WORDS[data.phase] ?? data.phase} · purse {formatLakh(data.purse)}
       </p>
-      <AwardsCard seasonId={data.seasonId} />
-      <TableCard seasonId={data.seasonId} />
-      <SeasonMatches seasonId={data.seasonId} onOpen={onOpen} />
+      <TabBar
+        tabs={tabs}
+        active={active}
+        onOpen={onTab}
+        label="Season history"
+        prefix="history-"
+        testId="history-tabs"
+      />
+      <div role="tabpanel" id={`panel-history-${active}`} aria-labelledby={`tab-history-${active}`}>
+        {parts[active]}
+      </div>
+    </div>
+  );
+}
 
-      {data.seasonNo > 1 ? (
-        <Card>
-          <h2 className="mb-3 text-lg font-bold">Retentions</h2>
-          {retentions ? (
-            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="history-retentions">
-              {data.franchises.map((f) =>
-                f.retention ? (
-                  <li key={f.franchiseId} className="rounded-xl bg-night-800 p-3">
-                    <p className="font-semibold">
-                      {name(f.franchiseId)}{' '}
-                      <span className="text-sm font-normal text-ink-muted">
-                        kept {f.retention.kept.length} ({BY_WORDS[f.retention.by]})
-                        {data.kind === 'MINI'
-                          ? ` · ${f.retention.rtmCards} RTM ${f.retention.rtmCards === 1 ? 'card' : 'cards'}, ${f.rtmUsed} used`
-                          : ''}
-                      </span>
-                    </p>
-                    <ul className="mt-1 text-sm">
-                      {f.retention.kept.map((p) => (
-                        <li key={p.playerId} className="flex justify-between">
-                          <PlayerLink playerId={p.playerId}>{p.name}</PlayerLink>
-                          <span className="text-ink-muted">{formatLakh(p.price)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ) : null,
-              )}
-            </ul>
-          ) : (
-            <p className="text-sm text-ink-muted">
-              Picks stay hidden until the retention window closes.
-            </p>
-          )}
-        </Card>
-      ) : null}
-
-      {data.tables ? <Stage data={data} name={name} /> : null}
-
-      <Card>
-        <h2 className="mb-3 text-lg font-bold">Squads</h2>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="history-squads">
-          {data.franchises.map((f) => {
-            const t = team(f.franchiseId);
-            return (
-              <details
-                key={f.franchiseId}
-                className="rounded-xl bg-night-800 ring-1 ring-night-700"
-              >
-                <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2">
-                  {t ? (
-                    <FranchiseBadge
-                      shortCode={t.shortCode}
-                      name={t.name}
-                      colour={t.primaryColour}
-                      size="sm"
-                    />
-                  ) : null}
-                  <span className="flex-1 text-sm">
-                    {f.players.length} players · spent {formatLakh(f.spent)}
+/** Whom each team kept before the auction, with prices and right-to-match cards. */
+function Retentions({ data, name }: { data: SeasonHistoryResponse; name: (id: number) => string }) {
+  const retentions = data.franchises.some((f) => f.retention);
+  return (
+    <Card>
+      <h2 className="mb-3 text-lg font-bold">Retentions</h2>
+      {retentions ? (
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="history-retentions">
+          {data.franchises.map((f) =>
+            f.retention ? (
+              <li key={f.franchiseId} className="rounded-xl bg-night-800 p-3">
+                <p className="font-semibold">
+                  {name(f.franchiseId)}{' '}
+                  <span className="text-sm font-normal text-ink-muted">
+                    kept {f.retention.kept.length} ({BY_WORDS[f.retention.by]})
+                    {data.kind === 'MINI'
+                      ? ` · ${f.retention.rtmCards} RTM ${f.retention.rtmCards === 1 ? 'card' : 'cards'}, ${f.rtmUsed} used`
+                      : ''}
                   </span>
-                  <span className="text-sm text-gold-300">
-                    {formatLakh(data.purse - f.spent)} left
-                  </span>
-                </summary>
-                <ul className="border-t border-night-700 px-3 py-2 text-sm">
-                  {f.players.map((p) => (
-                    <li key={p.playerId} className="flex justify-between gap-2 py-0.5">
-                      <span>
-                        <PlayerLink playerId={p.playerId}>{p.name}</PlayerLink>
-                        <span className="ml-2 text-xs text-ink-faint">
-                          {p.role}
-                          {p.isOverseas ? ' · OS' : ''} · {sourceWords(p.source)}
-                        </span>
-                      </span>
+                </p>
+                <ul className="mt-1 text-sm">
+                  {f.retention.kept.map((p) => (
+                    <li key={p.playerId} className="flex justify-between">
+                      <PlayerLink playerId={p.playerId}>{p.name}</PlayerLink>
                       <span className="text-ink-muted">{formatLakh(p.price)}</span>
                     </li>
                   ))}
                 </ul>
-              </details>
-            );
-          })}
-        </div>
-      </Card>
+              </li>
+            ) : null,
+          )}
+        </ul>
+      ) : (
+        <p className="text-sm text-ink-muted">
+          Picks stay hidden until the retention window closes.
+        </p>
+      )}
+    </Card>
+  );
+}
 
-      <Lots data={data} name={name} />
-    </div>
+function Squads({ data }: { data: SeasonHistoryResponse }) {
+  const teams = useFranchises();
+  const team = (id: number) => teams.data?.find((t) => t.franchiseId === id);
+  return (
+    <Card>
+      <h2 className="mb-3 text-lg font-bold">Squads</h2>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="history-squads">
+        {data.franchises.map((f) => {
+          const t = team(f.franchiseId);
+          return (
+            <details key={f.franchiseId} className="rounded-xl bg-night-800 ring-1 ring-night-700">
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2">
+                {t ? (
+                  <FranchiseBadge
+                    shortCode={t.shortCode}
+                    name={t.name}
+                    colour={t.primaryColour}
+                    size="sm"
+                  />
+                ) : null}
+                <span className="flex-1 text-sm">
+                  {f.players.length} players · spent {formatLakh(f.spent)}
+                </span>
+                <span className="text-sm text-gold-300">
+                  {formatLakh(data.purse - f.spent)} left
+                </span>
+              </summary>
+              <ul className="border-t border-night-700 px-3 py-2 text-sm">
+                {f.players.map((p) => (
+                  <li key={p.playerId} className="flex justify-between gap-2 py-0.5">
+                    <span>
+                      <PlayerLink playerId={p.playerId}>{p.name}</PlayerLink>
+                      <span className="ml-2 text-xs text-ink-faint">
+                        {p.role}
+                        {p.isOverseas ? ' · OS' : ''} · {sourceWords(p.source)}
+                      </span>
+                    </span>
+                    <span className="text-ink-muted">{formatLakh(p.price)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
 
@@ -318,80 +368,6 @@ function Lots({ data, name }: { data: SeasonHistoryResponse; name: (id: number) 
         </table>
         {rows.length === 0 ? <p className="py-3 text-sm text-ink-muted">No lots match.</p> : null}
       </ScrollX>
-    </Card>
-  );
-}
-
-/** Table A and Table B and the league-stage fixtures by matchday (P4-01). */
-function Stage({ data, name }: { data: SeasonHistoryResponse; name: (id: number) => string }) {
-  const days = [...new Set(data.fixtures.map((f) => f.matchday))].sort((a, b) => a - b);
-  const rest = (day: number, table: 'A' | 'B') => {
-    const playing = new Set(
-      data.fixtures
-        .filter((f) => f.matchday === day && f.table === table)
-        .flatMap((f) => [f.home, f.away]),
-    );
-    return data.tables?.[table].find((id) => !playing.has(id));
-  };
-  return (
-    <Card>
-      <h2 className="mb-3 text-lg font-bold">League stage</h2>
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="history-tables">
-        {(['A', 'B'] as const).map((t) => (
-          <div key={t} className="rounded-xl bg-night-800 p-3">
-            <h3 className="mb-1 font-semibold">Table {t}</h3>
-            <ul className="text-sm">
-              {data.tables?.[t].map((id) => (
-                <li key={id}>{name(id)}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      <ol className="flex flex-col gap-3" data-testid="history-fixtures">
-        {days.map((d) => (
-          <li key={d} className="rounded-xl bg-night-800/70 p-3 ring-1 ring-night-700">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gold-300">
-              Matchday {d}
-            </h3>
-            <ul className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-              {data.fixtures
-                .filter((f) => f.matchday === d)
-                .map((f) => (
-                  <li
-                    key={f.matchNo}
-                    className="flex flex-col gap-1 rounded-lg bg-night-900/80 px-3 py-2 ring-1 ring-night-700/70"
-                  >
-                    <div className="flex items-center justify-between text-xs text-ink-faint">
-                      <span>Match {f.matchNo}</span>
-                      <span className="rounded bg-night-800 px-1.5 py-0.5 text-[10px] font-semibold">
-                        Table {f.table}
-                      </span>
-                    </div>
-                    <p className="font-medium text-ink">
-                      {name(f.home)} <span className="text-ink-faint">v</span> {name(f.away)}
-                      {f.status === 'PLAYED' ? (
-                        <span className="ml-2 text-xs text-good">· played</span>
-                      ) : f.status === 'NO_RESULT' ? (
-                        <span className="ml-2 text-xs text-ink-muted">· no result</span>
-                      ) : null}
-                    </p>
-                  </li>
-                ))}
-            </ul>
-            <div className="mt-2 flex flex-wrap gap-3 text-xs text-ink-faint">
-              {(['A', 'B'] as const).map((t) => {
-                const r = rest(d, t);
-                return r ? (
-                  <span key={t}>
-                    Table {t} rest: <span className="text-ink-muted">{name(r)}</span>
-                  </span>
-                ) : null;
-              })}
-            </div>
-          </li>
-        ))}
-      </ol>
     </Card>
   );
 }

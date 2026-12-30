@@ -9,7 +9,6 @@ import { useFranchises } from '../queries';
 import { useBestPredictors } from './predictions';
 import { AWARD_WORDS, awardsShare, awardValue } from './share';
 import { ShareLink } from './share-link';
-import { TeamOfSeason } from './story-view';
 
 type Award = SeasonTable['awards'][number]['award'];
 const PLAYER_AWARDS: Array<{ award: Award; colour: string }> = [
@@ -19,14 +18,7 @@ const PLAYER_AWARDS: Array<{ award: Award; colour: string }> = [
   { award: 'MVP', colour: 'text-gold-300 ring-gold-400/40' },
 ];
 
-export function AwardsCard({
-  seasonId,
-  withTeam = true,
-}: {
-  seasonId: string;
-  /** The team of the season too; the room has it in its own tab. */
-  withTeam?: boolean;
-}) {
+export function AwardsCard({ seasonId }: { seasonId: string }) {
   const q = useQuery({ queryKey: ['table', seasonId], queryFn: () => api.seasonTable(seasonId) });
   const best = useBestPredictors(seasonId);
   const teams = useFranchises();
@@ -65,8 +57,8 @@ export function AwardsCard({
                 <p className="text-sm font-bold">{AWARD_WORDS[award]}</p>
                 {holders.map((a) => (
                   <p key={a.playerId} className="mt-1 text-ink">
-                    <span className="font-semibold">{a.name}</span>{' '}
-                    <span className="text-sm text-ink-muted">{name(a.franchiseId)}</span>
+                    <span className="block font-semibold">{a.name}</span>
+                    <span className="block text-sm text-ink-muted">{name(a.franchiseId)}</span>
                   </p>
                 ))}
                 <p className="mt-1 text-sm font-semibold">
@@ -90,7 +82,6 @@ export function AwardsCard({
             </li>
           ) : null}
         </ul>
-        {withTeam ? <TeamOfSeason seasonId={seasonId} /> : null}
         <ShareLink text={awardsShare(v, name, window.location.origin)} />
       </div>
     </Card>

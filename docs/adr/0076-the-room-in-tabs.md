@@ -47,3 +47,15 @@ side in tabs instead.
   auction. Neither came from anything in the game (rule 1: real data only).
 
 Only the web app changes.
+
+## Later (30 December 2026, owner request)
+
+- **League history** had the season's matches twice: the results, and a list of 20 fixtures that only
+  said "played". They are one card now (`history/season-matches.tsx`), a matchday at a time as in
+  the room's Results. A match to come shows both teams. Table A and Table B are listed there only
+  until the first result; after that the points table above says it.
+- **Best XI** is laid out as a side: batters, keeper and all-rounders, bowlers.
+- **League history** is in tabs from left to right too: Awards, Best XI, Table, Stats, Matches,
+  Squads, Retentions (from season 2) and Auction, only those with something in them. The tab is in
+  the address, so Back from a scorecard or a player returns to it. Trophies and the record against
+  Friends are buttons beside the seasons and Players, no longer on top of every season.

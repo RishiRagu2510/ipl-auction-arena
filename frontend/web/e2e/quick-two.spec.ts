@@ -49,6 +49,7 @@ test('a quick match between two friends', async ({ page, browser }, info) => {
   await quick(page).getByRole('button', { name: 'Leave the quick match' }).click();
   for (const p of [page, friend]) await expect(quick(p).getByLabel('Play against')).toBeVisible();
   await page.goto(`${league}/history`);
+  await page.getByRole('button', { name: 'Friends' }).click();
   await expect(page.getByTestId('rivals')).toContainText('Bala');
   await page.getByTestId('rivals').screenshot({ path: info.outputPath('rivals.png') });
 });

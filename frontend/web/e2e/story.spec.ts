@@ -3,7 +3,7 @@
 // steps, as season-end.spec.ts.
 import { expect, test } from '@playwright/test';
 import { audit, findings, report } from '../test/a11y';
-import { codes, openTab, signUp } from '../test/e2e-steps';
+import { codes, openHistoryTab, openTab, signUp } from '../test/e2e-steps';
 
 test('the playoff race, milestones, match charts and team of the season', async ({
   page,
@@ -96,11 +96,28 @@ test('the playoff race, milestones, match charts and team of the season', async 
   await audit(page, 'story: team of the season');
   expect(await wide()).toBe(false);
   await team.screenshot({ path: info.outputPath('team.png') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await team.screenshot({ path: info.outputPath('team-wide.png') });
+  await page.setViewportSize({ width: 375, height: 740 });
   await openTab(page, 'Stats');
   await audit(page, 'story: milestones');
   await page.getByTestId('milestones').screenshot({ path: info.outputPath('milestones.png') });
 
   await page.goto(`${league}/history?season=1`);
+  await openHistoryTab(page, 'Matches');
+  const matches = page.getByTestId('history-fixtures');
+  await expect(matches.getByRole('button', { name: 'Final', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await matches.getByRole('button', { name: 'Day 3' }).click();
+  await expect(page.getByTestId('history-matches').getByRole('button')).toHaveCount(4);
+  await expect(matches).toContainText('Rest day');
+  await matches.screenshot({ path: info.outputPath('matches.png') });
+  await audit(page, 'history: matches');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await matches.screenshot({ path: info.outputPath('matches-wide.png') });
+  await page.setViewportSize({ width: 375, height: 740 });
   await page.getByTestId('history-matches').getByRole('button').first().click();
   const story = page.getByTestId('match-story');
   await expect(story).toContainText('best partnership');
