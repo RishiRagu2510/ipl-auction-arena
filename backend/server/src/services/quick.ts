@@ -21,6 +21,7 @@ import {
   isLate,
   lateMove,
   pickMove,
+  teamMove,
   tossMove,
 } from './hand-moves';
 import { squads, teamSheet } from './matches';
@@ -106,6 +107,7 @@ const begin = (m: Pick<Stored, 'host' | 'guest'>, humans: number[]): HandMatch =
   choseTo: null,
   balls: [],
   bowlers: [],
+  changes: [],
   pending: {},
   deadline: Date.now() + HAND_TOSS_MS,
   remainingMs: null,
@@ -204,6 +206,7 @@ function inputOf(m: Stored, h: HandMatch): HandInput {
     toss: { winner: h.tossWinner, choseTo: h.choseTo },
     balls: h.balls as HandInput['balls'],
     bowlers: h.bowlers,
+    changes: h.changes ?? [], // a match begun before there were any
     overs: QUICK_OVERS,
   };
 }
@@ -269,6 +272,18 @@ export async function quickBowler(
   );
 }
 
+export async function quickTeam(
+  d: QuickDeps,
+  leagueId: string,
+  userId: string,
+  host: number,
+  body: Parameters<typeof teamMove>[3],
+) {
+  await change(d, leagueId, userId, host, async (m, franchise) =>
+    teamMove(playing(m), async () => inputOf(m, playing(m)), franchise, body),
+  );
+}
+
 export async function quickView(
   d: QuickDeps,
   leagueId: string,
@@ -298,5 +313,6 @@ export async function quickView(
     franchise,
     nameOf: (id) => m.names[String(id)] ?? `Player ${id}`,
     overs: QUICK_OVERS,
+    bowls: (id) => [m.hostSheet, m.guestSheet].some((s) => s.bowlers.includes(id)),
   });
 }

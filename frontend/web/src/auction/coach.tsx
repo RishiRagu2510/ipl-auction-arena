@@ -2,10 +2,11 @@
 // server. When it has none, a simple rule stands in and says that it is one. Advice only; the server's
 // own limits decide every bid.
 import type { AuctionAdvice, Role } from '@arena/contracts';
+import { type PositionNeed, positionNeeds, positionOf } from '@arena/rules';
 import { useQuery } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { api, formatLakh } from '../client';
-import { ROLE_WORDS, RoleTag } from '../player-tags';
+import { ROLE_WORDS } from '../player-tags';
 import type { AuctionView } from './state';
 
 type Lot = NonNullable<AuctionView['lot']>;
@@ -30,6 +31,25 @@ export function verdict(
   if (a.call === 'SKIP' || a.stopAt === null) return ['Leave him', RED];
   if (now > a.stopAt) return ['Stop here', AMBER];
   return a.call === 'BUY' ? ['Go for him', GREEN] : ['Only at a good price', AMBER];
+}
+
+const PLACE: Record<PositionNeed['key'], string> = {
+  TOP: 'Top order',
+  KEEPER: 'Keeper',
+  MIDDLE: 'Middle order',
+  BOWLERS: 'Bowlers',
+};
+const batsAt = (p: PositionNeed) => (p.from === p.to ? `${p.from}` : `${p.from} to ${p.to}`);
+
+/** Where he would play in my side, and whether that place is taken. */
+export function positionLine(name: string, p: PositionNeed): string {
+  const where = `${name} would bat ${batsAt(p)} (${PLACE[p.key].toLowerCase()})`;
+  const free = p.places - p.have;
+  if (p.state === 'OPEN')
+    return `${where}. You have ${p.have} of ${p.places}: ${free} ${free === 1 ? 'place' : 'places'} still open.`;
+  return p.state === 'COVER'
+    ? `${where}, but that position is filled: ${p.have} of ${p.places}. Buy him only as a reserve.`
+    : `${where}, but you have ${p.have} players for ${p.places} ${p.places === 1 ? 'place' : 'places'} already. You do not need him.`;
 }
 
 const WHY: Record<NonNullable<AuctionAdvice['why']>, string> = {
@@ -69,13 +89,18 @@ export function Coach({
   const thinking = q.isFetching;
   const rule = suggestedMax(me, lot.player.basePrice);
   const need = 18 - me.squadSize;
+  const place = positionOf(lot.player.role, mine);
   const [word, look] = blocked
     ? ['Leave him', RED]
     : ai
       ? verdict(ai, now)
-      : now <= rule
-        ? ['Within budget', GREEN]
-        : ['Over budget', AMBER];
+      : now > rule
+        ? ['Over budget', AMBER]
+        : place.state === 'FULL'
+          ? ['Position full', AMBER]
+          : place.state === 'COVER'
+            ? ['Only as a reserve', AMBER]
+            : ['Fills a gap', GREEN];
   const stop = blocked ? null : ai ? ai.stopAt : rule;
   const facts = full
     ? 'Your squad is full (25/25).'
@@ -108,13 +133,29 @@ export function Coach({
         )}
       </div>
       {ai?.reason ? <p className="text-sm text-ink">{ai.reason}</p> : null}
-      <p className="text-ink-muted">{facts}</p>
-      <p className="flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-ink-muted">You have</span>
-        {(['BAT', 'WK', 'AR', 'PACE', 'SPIN'] as const).map((r) => (
-          <RoleTag key={r} role={r} count={mine.filter((x) => x === r).length} />
+      {full ? null : (
+        <p
+          className={place.state === 'OPEN' ? 'text-emerald-300' : 'font-semibold text-amber-300'}
+          data-testid="position"
+        >
+          {positionLine(lot.player.name, place)}
+        </p>
+      )}
+      <ul className="flex flex-wrap gap-1.5" aria-label="Positions in your side">
+        {positionNeeds(mine).map((p) => (
+          <li
+            key={p.key}
+            className={`rounded-md px-2 py-1 ring-1 ${p.key === place.key ? 'ring-gold-400/70' : 'ring-night-700'} ${p.state === 'OPEN' ? 'text-ink' : 'text-ink-muted'}`}
+          >
+            {PLACE[p.key]} ({batsAt(p)}):{' '}
+            <span className="font-semibold tabular-nums">
+              {p.have}/{p.places}
+            </span>
+            {p.state === 'OPEN' ? '' : ' filled'}
+          </li>
         ))}
-      </p>
+      </ul>
+      <p className="text-ink-muted">{facts}</p>
       {ai ? (
         <p className="text-ink-muted">Advice from Google Gemini. It can be wrong; you decide.</p>
       ) : !thinking && !blocked ? (

@@ -9,6 +9,7 @@ import { setSoundOn, soundOn, sounds } from '../auction/sound';
 import { api } from '../client';
 import { Balls } from './ball-marks';
 import { BattersTable, BowlersTable } from './hand-figures';
+import { HandTeam, type TeamChange } from './hand-team';
 import {
   awayLine,
   ballCue,
@@ -36,6 +37,7 @@ export interface HandSource {
   toss: (b: { call?: 'HEADS' | 'TAILS'; choseTo?: 'BAT' | 'BOWL' }) => Promise<unknown>;
   pick: (ball: number, pick: number) => Promise<unknown>;
   bowler: (playerId: number) => Promise<unknown>;
+  team: (change: TeamChange) => Promise<unknown>;
 }
 
 /** A season's match, played as hand cricket. */
@@ -58,6 +60,7 @@ export function HandMatchCard({
         toss: (b) => api.handToss(seasonId, matchNo, b),
         pick: (ball, pick) => api.handPick(seasonId, matchNo, ball, pick),
         bowler: (id) => api.handBowler(seasonId, matchNo, id),
+        team: (change) => api.handTeam(seasonId, matchNo, change),
       }}
     />
   );
@@ -95,7 +98,7 @@ export function HandCard({
   });
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<'LIVE' | 'SCORECARD'>('LIVE');
+  const [chosenTab, setTab] = useState<'LIVE' | 'TEAM' | 'SCORECARD'>('LIVE');
   const [seenOver, setSeenOver] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<
     Array<{ ball: number; innings: number; over: number; text: string; title: string }>
@@ -165,6 +168,8 @@ export function HandCard({
     }
   };
   const n = v.next;
+  // No team to change before the toss, after the match, or for somebody watching.
+  const tab = chosenTab === 'TEAM' && !v.team ? 'LIVE' : chosenTab;
   const buttons = pickButtons(v);
   const tLine = tossLine(v, name);
   const chase = chaseLine(v, name);
@@ -191,16 +196,17 @@ export function HandCard({
         </p>
         <div className="flex items-center gap-2">
           <div className="flex gap-1 rounded-lg bg-night-900 p-0.5 ring-1 ring-night-700">
-            {(['LIVE', 'SCORECARD'] as const).map((t) => (
+            {(['LIVE', ...(v.team ? (['TEAM'] as const) : []), 'SCORECARD'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
+                aria-pressed={tab === t}
                 onClick={() => setTab(t)}
                 className={`min-h-8 rounded-md px-3 text-xs font-semibold transition ${
                   tab === t ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                {t === 'LIVE' ? 'Live' : 'Scorecard'}
+                {t === 'LIVE' ? 'Live' : t === 'TEAM' ? 'My team' : 'Scorecard'}
               </button>
             ))}
           </div>
@@ -278,7 +284,7 @@ export function HandCard({
         </p>
       ) : null}
 
-      {(tab === 'SCORECARD' || !n) && v.innings.length ? (
+      {(tab === 'SCORECARD' || (!n && tab === 'LIVE')) && v.innings.length ? (
         <div className="flex flex-col gap-3">
           {(tab === 'SCORECARD' ? v.innings : v.innings.slice(-1)).map((inn) => (
             <div
@@ -410,6 +416,22 @@ export function HandCard({
             })}
           </div>
         </div>
+      ) : null}
+      {tab === 'TEAM' && v.team ? (
+        <HandTeam
+          team={v.team}
+          disabled={busy || !live || v.paused}
+          onChange={(c) => void run(() => source.team(c))}
+        />
+      ) : null}
+      {tab === 'LIVE' && v.team?.impact.options.length ? (
+        <button
+          type="button"
+          className="min-h-9 self-start rounded-lg px-3 text-xs font-semibold text-gold-300 ring-1 ring-gold-400/50 hover:bg-gold-400/10"
+          onClick={() => setTab('TEAM')}
+        >
+          Bring on your Impact Player
+        </button>
       ) : null}
       {tab === 'LIVE' && n ? (
         <div className="flex flex-col gap-3 rounded-xl bg-night-900/70 p-3 ring-1 ring-night-700">

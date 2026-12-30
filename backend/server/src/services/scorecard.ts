@@ -169,6 +169,7 @@ export async function scorecard(
       out: named(s.out),
       innings: s.innings,
       over: s.over,
+      ...(s.ball === undefined ? {} : { afterWicket: true }),
     })),
     superOvers: card.superOvers.map((so) => ({
       innings: so.innings.map((inn, i) => ({

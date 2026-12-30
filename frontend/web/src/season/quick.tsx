@@ -115,6 +115,7 @@ export function QuickCard({
                 toss: (b) => api.quickToss(leagueId, m.host, b),
                 pick: (ball, pick) => api.quickPick(leagueId, m.host, ball, pick),
                 bowler: (id) => api.quickBowler(leagueId, m.host, id),
+                team: (change) => api.quickTeam(leagueId, m.host, change),
               }}
               next="Close"
               name={name}

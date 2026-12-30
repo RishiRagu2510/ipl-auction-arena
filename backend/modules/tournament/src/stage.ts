@@ -402,6 +402,13 @@ export interface HandMatch {
   /** Each ball's numbers, and the owners who sent none (missed). */
   balls: Array<{ bat: number | null; bowl: number | null; missed?: number[] }>;
   bowlers: Array<{ innings: 1 | 2; over: number; bowler: number }>;
+  /** The owners' changes to their sides, in the order made (the engine's HandChange). */
+  changes: Array<{
+    ball: number;
+    franchiseId: number;
+    order?: number[];
+    impact?: { in: number; out: number };
+  }>;
   pending: Record<string, number>;
   deadline: number | null;
   remainingMs: number | null;
@@ -418,6 +425,7 @@ type HandRow = {
   chose_to: HandMatch['choseTo'];
   balls: HandMatch['balls'];
   bowlers: HandMatch['bowlers'];
+  changes: HandMatch['changes'];
   pending: HandMatch['pending'];
   deadline: Date | null;
   remaining_ms: number | null;
@@ -434,6 +442,7 @@ const handOf = (r: HandRow): HandMatch => ({
   choseTo: r.chose_to,
   balls: r.balls,
   bowlers: r.bowlers,
+  changes: r.changes,
   pending: r.pending,
   deadline: r.deadline ? r.deadline.getTime() : null,
   remainingMs: r.remaining_ms,
@@ -442,7 +451,7 @@ const handOf = (r: HandRow): HandMatch => ({
 export async function handMatches(db: SqlClient, tournamentId: string): Promise<HandMatch[]> {
   const { rows } = await db.query<HandRow>(
     `SELECT match_no, humans, status, caller, call, coin, toss_winner, chose_to,
-            balls, bowlers, pending, deadline, remaining_ms
+            balls, bowlers, changes, pending, deadline, remaining_ms
        FROM tournament.hand WHERE tournament_id = $1 ORDER BY match_no`,
     [tournamentId],
   );
@@ -457,7 +466,7 @@ export async function handMatch(
 ): Promise<HandMatch | null> {
   const { rows } = await db.query<HandRow>(
     `SELECT match_no, humans, status, caller, call, coin, toss_winner, chose_to,
-            balls, bowlers, pending, deadline, remaining_ms
+            balls, bowlers, changes, pending, deadline, remaining_ms
        FROM tournament.hand WHERE tournament_id = $1 AND match_no = $2${lock ? ' FOR UPDATE' : ''}`,
     [tournamentId, matchNo],
   );
@@ -481,14 +490,15 @@ export async function saveHand(db: SqlClient, tournamentId: string, m: HandMatch
   await db.query(
     `INSERT INTO tournament.hand
        (tournament_id, match_no, humans, status, caller, call, coin, toss_winner, chose_to,
-        balls, bowlers, pending, deadline, remaining_ms)
+        balls, bowlers, pending, deadline, remaining_ms, changes)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-             CASE WHEN $13::bigint IS NULL THEN NULL ELSE to_timestamp($13::bigint / 1000.0) END, $14)
+             CASE WHEN $13::bigint IS NULL THEN NULL ELSE to_timestamp($13::bigint / 1000.0) END, $14, $15)
      ON CONFLICT (tournament_id, match_no) DO UPDATE SET
        status = EXCLUDED.status, call = EXCLUDED.call, coin = EXCLUDED.coin,
        toss_winner = EXCLUDED.toss_winner, chose_to = EXCLUDED.chose_to,
        balls = EXCLUDED.balls, bowlers = EXCLUDED.bowlers, pending = EXCLUDED.pending,
-       deadline = EXCLUDED.deadline, remaining_ms = EXCLUDED.remaining_ms`,
+       deadline = EXCLUDED.deadline, remaining_ms = EXCLUDED.remaining_ms,
+       changes = EXCLUDED.changes`,
     [
       tournamentId,
       m.matchNo,
@@ -504,6 +514,7 @@ export async function saveHand(db: SqlClient, tournamentId: string, m: HandMatch
       JSON.stringify(m.pending),
       m.deadline,
       m.remainingMs,
+      JSON.stringify(m.changes),
     ],
   );
 }

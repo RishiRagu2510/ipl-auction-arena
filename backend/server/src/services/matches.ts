@@ -115,6 +115,7 @@ import {
   isLate,
   lateMove,
   pickMove,
+  teamMove,
   tossMove,
 } from './hand-moves';
 import { Memo, tournamentFor } from './memo';
@@ -807,6 +808,7 @@ function handInput(
     toss: { winner: h.tossWinner, choseTo: h.choseTo },
     balls: h.balls as HandBalls,
     bowlers: h.bowlers,
+    changes: h.changes,
   };
 }
 
@@ -1480,6 +1482,7 @@ export async function handView(
     paused: stage.status === 'PAUSED',
     franchise,
     nameOf: (id) => named.find((p) => p.playerId === id)?.name ?? `Player ${id}`,
+    bowls: (id) => !['BAT', 'WK'].includes(named.find((p) => p.playerId === id)?.role ?? 'BAT'),
   });
 }
 
@@ -1530,6 +1533,20 @@ export async function submitHandBowler(
   const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
   await changeHand(d, info, tournamentId, matchNo, (h, _f, input) =>
     bowlerMove(h, input, franchise, body.bowler),
+  );
+}
+
+/** The owner changes his side during the match: his batting order, or the Impact Player. */
+export async function submitHandTeam(
+  d: MatchesDeps,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+  body: Parameters<typeof teamMove>[3],
+): Promise<void> {
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeHand(d, info, tournamentId, matchNo, (h, _f, input) =>
+    teamMove(h, input, franchise, body),
   );
 }
 

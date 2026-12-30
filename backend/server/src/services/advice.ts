@@ -4,7 +4,7 @@
 import { type AuctionEngine, roomRecord } from '@arena/auction';
 import type { AuctionAdvice, Role } from '@arena/contracts';
 import { auctionSettings, memberFranchise } from '@arena/league';
-import { maxBid } from '@arena/rules';
+import { maxBid, type PositionNeed, positionOf } from '@arena/rules';
 import { z } from 'zod';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
@@ -77,15 +77,37 @@ export function adviceFacts(
       stillNeededForTheMinimumOf18: Math.max(0, 18 - t.squad.length),
       overseasPlacesLeft: 8 - t.overseas,
       squadByRole: byRole(t.squad.map((x) => x.role)),
+      hisPosition: positionFacts(
+        positionOf(
+          p.role,
+          t.squad.map((x) => x.role),
+        ),
+      ),
     })),
   };
 }
+
+const POSITION = {
+  TOP: 'top order',
+  KEEPER: 'keeper',
+  MIDDLE: 'middle order',
+  BOWLERS: 'bowlers',
+} as const;
+/** Where he would play in that side, by role only. */
+const positionFacts = (p: PositionNeed) => ({
+  position: POSITION[p.key],
+  placesInTheEleven: p.places,
+  playersTheyHaveForIt: p.have,
+  state: { OPEN: 'open', COVER: 'filled, a reserve is useful', FULL: 'filled, with a reserve' }[
+    p.state
+  ],
+});
 
 const prompt = (facts: ReturnType<typeof adviceFacts>) =>
   [
     'You advise team owners in a fantasy Twenty20 cricket auction game. A player is on the block.',
     'Rules: a squad has 18 to 25 players, at most 8 overseas; a team plays 11, at most 4 overseas, and needs a keeper (WK) and at least 5 who bowl (PACE, SPIN or AR). Money left over is worth nothing. 100 lakh is 1 crore.',
-    'For each team decide: call BUY (he fills a real need or is a strong pick), MAYBE (only at a good price) or SKIP; stopLakh: the highest price in lakh worth paying, a whole number, at most mostHeMayBidLakh, leaving enough for the players still needed; reason: one plain sentence of at most 18 words to the owner ("you"), about that squad, purse or the players still to come.',
+    'For each team decide: call BUY (he fills a real need or is a strong pick), MAYBE (only at a good price) or SKIP; stopLakh: the highest price in lakh worth paying, a whole number, at most mostHeMayBidLakh, leaving enough for the players still needed; reason: one plain sentence of at most 18 words to the owner ("you"), saying which position he would play for them and whether it is open or already filled, then why to buy or leave him. Advise SKIP or MAYBE when his position is filled.',
     'Use only the facts below. Never mention real-life matches, statistics or reputation. Write no digits in the reason.',
     'Answer with JSON only: {"advice":[{"team":1,"call":"BUY","stopLakh":450,"reason":"..."}]}, one entry for each team.',
     JSON.stringify(facts),

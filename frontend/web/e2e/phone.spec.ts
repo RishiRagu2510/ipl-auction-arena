@@ -93,6 +93,11 @@ test('every screen fits a phone', async ({ page }, info) => {
         .click({ timeout: 2000 })
         .catch(() => {});
     if (i === 8) await look('quick match');
+    if (i === 9 && (await press('My team').isVisible())) {
+      await press('My team').click();
+      await look('my team during a match');
+      await press('Live').click();
+    }
   }
   await expect(quick.getByTestId('player-of-match')).toBeVisible();
   await look('quick match over');

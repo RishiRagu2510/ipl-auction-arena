@@ -2,6 +2,7 @@
 // the next matchday's lineup opens. Throwaway example.test account. Uses short steps
 // (DEV_LINEUP_MS, DEV_READY_MS of about 15 to 20 seconds) so a matchday comes round quickly.
 import { expect, test } from '@playwright/test';
+import { audit } from '../test/a11y';
 import { codes, signUp } from '../test/e2e-steps';
 
 test('hand cricket: play a match, then Next match opens the next matchday', async ({
@@ -44,12 +45,40 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   await page.getByRole('button', { name: 'Sound off' }).click();
   const said = new Set<string>();
   const press = (name: string) => page.getByRole('button', { name, exact: true });
+  let [reordered, swapped] = [false, false];
+  const myTeam = page.getByTestId('hand-team');
   for (let i = 0; i < 2000 && !(await next.isVisible()); i++) {
     for (const b of [press('Continue'), press('Heads'), press('Bat first')])
       if (await b.isVisible()) await b.click({ timeout: 2000 }).catch(() => {});
     const mark = page.getByTestId('landmark');
     if (await mark.isVisible())
       said.add((await mark.textContent({ timeout: 200 }).catch(() => '')) ?? '');
+    // My team (docs/adr/0081): send a batter in earlier, and bring on the Impact Player.
+    const earlier = myTeam.getByRole('button', { name: / in earlier$/ });
+    if (!reordered && i > 6 && (await press('My team').isVisible())) {
+      await press('My team').click();
+      const names = myTeam.getByRole('listitem');
+      if ((await names.count()) > 2) {
+        const third = (await names.nth(2).textContent()) ?? '';
+        await earlier.nth(2).click();
+        await expect(names.nth(1)).toHaveText(third);
+        await page.screenshot({ path: info.outputPath('my-team.png'), fullPage: true });
+        await audit(page, 'hand cricket: my team');
+        reordered = true;
+      }
+      await press('Live').click();
+    }
+    const bring = press('Bring on your Impact Player');
+    if (reordered && !swapped && (await bring.isVisible())) {
+      await bring.click();
+      await myTeam.getByLabel('Bring on', { exact: true }).selectOption({ index: 1 });
+      await myTeam.getByLabel('In place of', { exact: true }).selectOption({ index: 1 });
+      await page.screenshot({ path: info.outputPath('impact.png'), fullPage: true });
+      await myTeam.getByRole('button', { name: / for / }).click();
+      await expect(page.getByTestId('impact-text')).toContainText('came on for');
+      swapped = true;
+      await press('Live').click();
+    }
     const pick = page.getByTestId('hand-picks').locator('button:enabled');
     const n = await pick.count();
     if (n)
@@ -58,6 +87,7 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
         .click({ timeout: 2000 })
         .catch(() => {});
   }
+  expect([reordered, swapped]).toEqual([true, true]);
   await expect(next).toHaveCount(1);
   info.annotations.push({ type: 'landmarks', description: [...said].join(' ') });
   await page.waitForTimeout(1500); // the last cheer follows its ball

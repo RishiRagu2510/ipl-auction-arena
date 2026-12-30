@@ -6,7 +6,14 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { HandView, LiveView, MatchesView, MatchSummary, SeasonTable } from '@arena/contracts';
+import type {
+  HandView,
+  LiveView,
+  MatchesView,
+  MatchSummary,
+  Scorecard,
+  SeasonTable,
+} from '@arena/contracts';
 import {
   formatNrr,
   mostSixes,
@@ -641,6 +648,10 @@ describe('hand cricket', () => {
         );
       let h = await hand();
       let over = { key: '', bowler: 0, last: 0 };
+      // Changes during the match (docs/adr/0081): a new order, then the Impact Player.
+      let [ordered, came] = [0, 0];
+      const code = (r: { body: unknown }) => (r.body as { error?: { code: string } }).error?.code;
+      const team = (body: unknown) => call('POST', `${path}/team`, creator, body);
       for (let i = 0; h.status !== 'DONE'; i++) {
         // The last over's bowler is sent last, even once another is chosen for this over.
         if (h.next) {
@@ -651,6 +662,29 @@ describe('hand cricket', () => {
           over.bowler = n.bowler.playerId;
           if (over.last && h.innings.length === n.innings)
             expect(h.innings[n.innings - 1]?.bowling?.at(-1)?.playerId).toBe(over.last);
+          const mine = h.team;
+          if (mine && !ordered && mine.waiting.length > 3 && n.legalInOver === 3) {
+            const ids = mine.waiting.map((p) => p.playerId);
+            ordered = ids.at(-1) as number;
+            expect((await team({ order: [ordered] })).status).toBe(204);
+            h = await hand();
+            expect(h.team?.waiting.map((p) => p.playerId)).toEqual([ordered, ...ids.slice(0, -1)]);
+            // Not a batter still to come; and no swap in mid-over.
+            expect(code(await team({ order: [999_999] }))).toBe('HAND_REFUSED');
+            if (!h.team?.impact.options.length)
+              expect(code(await team({ impact: { in: 1, out: 2 } }))).toBe('HAND_REFUSED');
+            continue;
+          }
+          const o = mine?.impact.options[0];
+          if (o && !came && n.over === 4) {
+            const out = o.outs.at(-1)?.playerId as number;
+            came = o.in.playerId;
+            expect((await team({ impact: { in: came, out } })).status).toBe(204);
+            h = await hand();
+            expect(h.team?.impact.used).toMatchObject({ in: { playerId: came } });
+            expect(code(await team({ impact: { in: came, out } }))).toBe('HAND_REFUSED');
+            continue;
+          }
           const other = n.bowlerOptions.find((o) => o.playerId !== n.bowler.playerId);
           if (h.myTurn === 'BOWL' && other && n.over === 2 && !n.bowlerCalled) {
             await call('POST', `${path}/bowler`, creator, { bowler: other.playerId });
@@ -704,6 +738,10 @@ describe('hand cricket', () => {
         expect(side).toEqual({ runs: inn.runs, wickets: inn.wickets, balls: inn.legalBalls });
       }
       expect([r.homeCovered, r.awayCovered]).toEqual([false, false]);
+      expect([ordered, came].every(Boolean)).toBe(true);
+      const card = (await call('GET', `/api/seasons/${seasonId}/scorecard/${matchNo}`, creator))
+        .body as Scorecard;
+      expect(card.impact.map((x) => x.in.playerId)).toContain(came);
     }
   }, 170_000);
 

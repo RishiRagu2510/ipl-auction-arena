@@ -168,7 +168,7 @@ function Summary({
     ]),
     ...c.impact.map((s): [string, string] => [
       `Impact Player, ${name(s.franchiseId)}`,
-      `${s.in.name} for ${s.out.name} (${s.innings === 2 && s.over === 0 ? 'innings break' : `innings ${s.innings}, before over ${s.over + 1}`})`,
+      `${s.in.name} for ${s.out.name} (${s.innings === 2 && s.over === 0 ? 'innings break' : `innings ${s.innings}, ${s.afterWicket ? 'after a wicket in' : 'before'} over ${s.over + 1}`})`,
     ]),
   ];
   return (

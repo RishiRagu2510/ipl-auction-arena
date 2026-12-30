@@ -488,7 +488,10 @@ export function RoomPage() {
               <LotPanel
                 leagueId={leagueId}
                 view={view}
-                players={auctionPlayers.data?.players}
+                // The whole squad, players kept from last season too.
+                mine={squads.data?.franchises
+                  .find((f) => f.franchiseId === myFranchise)
+                  ?.players.map((p) => p.role)}
                 teams={teamList}
                 myFranchise={myFranchise}
                 live={live}

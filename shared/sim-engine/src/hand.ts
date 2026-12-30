@@ -5,17 +5,22 @@
 //   Never 3 no-balls in a row (the server picks the third).
 // - Batter missed (null): ball counts as a dot, -5 runs (never below 0).
 // - Each owner may pick 4 and 6 at most twice an over.
+// - During the match an owner may change the order of the batters still to come, and bring on one Impact
+//   substitute at an over end, the start of an innings or after a wicket (docs/adr/0081).
 // - 20 overs, 10 wickets; ties go to up to 3 hand cricket Super Overs, then a seeded coin toss.
-import type {
-  BallEvent,
-  BattingLine,
-  BowlingLine,
-  InningsResult,
-  MatchResult,
-  Player,
-  Result,
-  SuperOverResult,
-  TeamSheet,
+import {
+  type BallEvent,
+  type BattingLine,
+  type BowlingLine,
+  feasible,
+  type ImpactSwap,
+  type InningsResult,
+  MAX_OVERSEAS,
+  type MatchResult,
+  overseasIn,
+  type Result,
+  type SuperOverResult,
+  type TeamSheet,
 } from './match';
 import { seededRandom } from './random';
 
@@ -51,6 +56,27 @@ export interface HandBowlerCall {
   bowler: number;
 }
 
+/** What an owner changed in his side, before ball number `ball` (0 for the first of the match). */
+export interface HandChange {
+  ball: number;
+  franchiseId: number;
+  /** The batters still to come, in their new order. */
+  order?: number[];
+  impact?: { in: number; out: number };
+}
+
+/** What an owner may change in his side now. */
+export interface HandTeam {
+  franchiseId: number;
+  /** Batters still to come, in order. Before a new batter's first ball he is still one of them. */
+  waiting: number[];
+  impact: {
+    used: { in: number; out: number } | null;
+    /** The substitutes who may come on now, and for whom; empty when it is not the moment. */
+    options: { in: number; outs: number[] }[];
+  };
+}
+
 export interface HandInput {
   seed: number;
   home: TeamSheet;
@@ -58,6 +84,8 @@ export interface HandInput {
   toss: { winner: number; choseTo: 'BAT' | 'BOWL' };
   balls: HandBall[];
   bowlers?: HandBowlerCall[];
+  /** The owners' changes during the match, in the order they made them. One the rules refuse does nothing. */
+  changes?: HandChange[];
   /** Overs a side: 20, or fewer in a quick match (docs/adr/0072). */
   overs?: number;
 }
@@ -84,6 +112,7 @@ export interface HandState {
         bowlAllowed: HandPick[];
         batNoBallStreak: number;
         bowlNoBallStreak: number;
+        teams: HandTeam[];
       }
     | undefined;
   innings: InningsResult[];
@@ -114,26 +143,86 @@ function allowedPicks(used4: number, used6: number): HandPick[] {
   return ALL_PICKS.filter((n) => (n === 4 ? used4 < 2 : n === 6 ? used6 < 2 : true));
 }
 
-function defaultBowler(
-  sheet: TeamSheet,
-  oversBy: Map<number, number>,
-  lastBowler: number | undefined,
-  most: number,
-): number {
-  const options = sheet.bowlers.filter((id) => id !== lastBowler && (oversBy.get(id) ?? 0) < most);
-  return options[0] ?? sheet.bowlers[0] ?? sheet.battingOrder[0]?.playerId ?? 1;
+/** A side as the match goes on. */
+interface Side {
+  sheet: TeamSheet;
+  /** Batting order; a replaced player who had batted keeps his place, his substitute goes in last. */
+  order: number[];
+  /** How many of the order have come in for good this innings. */
+  locked: number;
+  bowlers: number[];
+  swap: ImpactSwap | null;
 }
 
-function bowlerOptionsOf(
-  sheet: TeamSheet,
-  oversBy: Map<number, number>,
-  lastBowler: number | undefined,
-  most: number,
-): number[] {
-  const xiIds = new Set(sheet.battingOrder.map((p) => p.playerId));
-  return sheet.bowlers.filter(
-    (id) => xiIds.has(id) && id !== lastBowler && (oversBy.get(id) ?? 0) < most,
+const sideOf = (sheet: TeamSheet): Side => ({
+  sheet,
+  order: sheet.battingOrder.map((p) => p.playerId),
+  locked: 0,
+  bowlers: sheet.bowlers.filter((id) => sheet.battingOrder.some((p) => p.playerId === id)),
+  swap: null,
+});
+
+/** The XI now. */
+const xiOf = (s: Side) => [
+  ...s.sheet.battingOrder.map((p) => p.playerId).filter((id) => id !== s.swap?.out),
+  ...(s.swap ? [s.swap.in] : []),
+];
+
+/** What the bowling a side has left asks for: nothing once it has bowled. */
+interface OversLeft {
+  overs: number;
+  by: Map<number, number>;
+  last: number | undefined;
+  most: number;
+}
+const canBowl = (bowlers: readonly number[], l: OversLeft) =>
+  feasible(new Map(bowlers.map((id) => [id, l.most - (l.by.get(id) ?? 0)])), l.overs, l.last);
+
+/** Whom each substitute may replace now. `busy`: at the crease, or bowling this over. */
+function swaps(s: Side, busy: readonly number[], left: OversLeft | null) {
+  if (s.swap) return [];
+  const xi = xiOf(s);
+  const squad = [...s.sheet.battingOrder, ...(s.sheet.substitutes ?? [])];
+  const from = (id: number) => (squad.find((p) => p.playerId === id)?.isOverseas ? 1 : 0);
+  const overseas = overseasIn(s.sheet.battingOrder);
+  return (s.sheet.substitutes ?? []).flatMap((sub) => {
+    if (sub.isOverseas && overseas > 3) return [];
+    const outs = xi.filter((out) => {
+      if (busy.includes(out)) return false;
+      if (sub.isOverseas && overseas - from(out) + 1 > MAX_OVERSEAS) return false;
+      const bowlers = bowlersAfter(s, sub.playerId, out);
+      return left === null || canBowl(bowlers, left);
+    });
+    return outs.length ? [{ in: sub.playerId, outs }] : [];
+  });
+}
+const bowlersAfter = (s: Side, inId: number, outId: number) => [
+  ...s.bowlers.filter((id) => id !== outId),
+  ...(s.sheet.bowlers.includes(inId) ? [inId] : []),
+];
+
+/** The new order of those still to come: whoever the owner named, then the rest as they were. */
+function reorder(s: Side, want: readonly number[]) {
+  const waiting = s.order.slice(s.locked);
+  const named = [...new Set(want)].filter((id) => waiting.includes(id));
+  s.order = [
+    ...s.order.slice(0, s.locked),
+    ...named,
+    ...waiting.filter((id) => !named.includes(id)),
+  ];
+}
+
+/** Without a call: the side's first bowler who may bowl and leaves the other overs possible. */
+function defaultBowler(s: Side, options: readonly number[], left: OversLeft): number {
+  const keeps = options.find((id) =>
+    canBowl(s.bowlers, {
+      ...left,
+      overs: left.overs - 1,
+      by: new Map(left.by).set(id, (left.by.get(id) ?? 0) + 1),
+      last: id,
+    }),
   );
+  return keeps ?? options[0] ?? s.bowlers.find((id) => id !== left.last) ?? (s.order[0] as number);
 }
 
 export function playHand(input: HandInput): HandState {
@@ -146,7 +235,11 @@ export function playHand(input: HandInput): HandState {
         ? input.away.franchiseId
         : input.home.franchiseId;
   const second = first === input.home.franchiseId ? input.away.franchiseId : input.home.franchiseId;
-  const sheetOf = (fid: number) => (fid === input.home.franchiseId ? input.home : input.away);
+  const home = sideOf(input.home);
+  const away = sideOf(input.away);
+  const sideBy = (fid: number) => (fid === input.home.franchiseId ? home : away);
+  const changes = input.changes ?? [];
+  let made = 0;
 
   let ballIdx = 0;
   const matchEvents: BallEvent[] = [];
@@ -161,13 +254,84 @@ export function playHand(input: HandInput): HandState {
     maxOvers: number,
     maxWickets: number,
     target?: number,
+    superOver = false,
   ): { done: boolean; result: InningsResult; paused?: HandState['next'] } => {
-    const batSheet = sheetOf(batId);
-    const bowlSheet = sheetOf(bowlId);
-    const order = batSheet.battingOrder.map((p: Player) => p.playerId);
-    let nextBatterIdx = 2;
-    let striker = order[0] ?? 1;
-    let nonStriker = order[1] ?? 2;
+    const batSide = sideBy(batId);
+    const bowlSide = sideBy(bowlId);
+    // Whoever was replaced is out of it in a Super Over too.
+    batSide.order = batSide.order.filter((id) => !superOver || id !== batSide.swap?.out);
+    batSide.locked = 0;
+    const oversBy = new Map<number, number>();
+    let lastBowler: number | undefined;
+    // Where the innings stands, for what the owners may change.
+    const at = {
+      over: 0,
+      /** Balls bowled in this over, fair or not. */
+      balls: 0,
+      afterWicket: false,
+      /** That wicket ended the over. */
+      overEnd: false,
+      bowler: 0,
+      events: 0,
+    };
+    /** Those still to come, with a batter who has come in but not faced a ball: he may yet change. */
+    let waiting = { ball: -1, ids: [] as number[] };
+    const stillToCome = () =>
+      waiting.ball === ballIdx ? waiting.ids : batSide.order.slice(batSide.locked);
+    const crease = () => {
+      const gone = new Set(fow.map((w) => w.playerOut));
+      const inFor = batSide.order.length - stillToCome().length;
+      return batSide.order.slice(0, inFor).filter((id) => !gone.has(id));
+    };
+    const swapsFor = (side: Side) => {
+      if (superOver || (at.balls > 0 && !at.afterWicket)) return [];
+      if (side === batSide)
+        // The side batting first still has all its overs to bowl.
+        return swaps(
+          side,
+          crease(),
+          inningsNo === 1 ? { overs, by: new Map(), last: undefined, most } : null,
+        );
+      const during = at.balls > 0;
+      return swaps(side, during && !at.overEnd ? [at.bowler] : [], {
+        overs: maxOvers - at.over - (during ? 1 : 0),
+        by: during ? new Map(oversBy).set(at.bowler, (oversBy.get(at.bowler) ?? 0) + 1) : oversBy,
+        last: during ? at.bowler : lastBowler,
+        most,
+      });
+    };
+    /** The owners' changes up to the ball about to be bowled. */
+    const change = () => {
+      for (; made < changes.length && (changes[made] as HandChange).ball <= ballIdx; made++) {
+        const c = changes[made] as HandChange;
+        const side = sideBy(c.franchiseId);
+        const { impact } = c;
+        if (
+          impact &&
+          swapsFor(side).some((o) => o.in === impact.in && o.outs.includes(impact.out))
+        ) {
+          const batted = side.order.indexOf(impact.out) < side.locked;
+          side.bowlers = bowlersAfter(side, impact.in, impact.out);
+          side.order = batted
+            ? [...side.order, impact.in]
+            : side.order.map((id) => (id === impact.out ? impact.in : id));
+          side.swap = {
+            franchiseId: c.franchiseId,
+            ...impact,
+            innings: inningsNo,
+            over: at.overEnd ? at.over + 1 : at.over,
+            ...(at.balls > 0 && !at.overEnd ? { ball: at.events } : {}),
+          };
+        }
+        if (c.order) reorder(side, c.order);
+      }
+    };
+    const fow: InningsResult['fallOfWickets'] = [];
+    change();
+    let striker = batSide.order[0] as number;
+    let nonStriker = batSide.order[1] as number;
+    batSide.locked = 2;
+    waiting = { ball: ballIdx, ids: batSide.order };
 
     const batLines = new Map<number, BattingLine>();
     const ensureBat = (id: number) => {
@@ -191,25 +355,35 @@ export function playHand(input: HandInput): HandState {
       return l;
     };
 
-    const oversBy = new Map<number, number>();
-    let lastBowler: number | undefined;
     let runs = 0;
     let wickets = 0;
     let legalBalls = 0;
     let penalties = 0;
     const extras = { wides: 0, noballs: 0, byes: 0, legbyes: 0 };
-    const fow: InningsResult['fallOfWickets'] = [];
     let freeHit = false;
     let bowlNoBallStreak = 0;
 
     for (let over = 0; over < maxOvers; over++) {
       if (wickets >= maxWickets || (target !== undefined && runs >= target)) break;
       const call = input.bowlers?.find((b) => b.innings === inningsNo && b.over === over);
-      const options = bowlerOptionsOf(bowlSheet, oversBy, lastBowler, most);
+      at.over = over;
+      at.balls = 0;
+      at.afterWicket = false;
+      at.overEnd = false;
+      change();
+      const options = bowlSide.bowlers.filter(
+        (id) => id !== lastBowler && (oversBy.get(id) ?? 0) < most,
+      );
       const bowler =
         call && options.includes(call.bowler)
           ? call.bowler
-          : defaultBowler(bowlSheet, oversBy, lastBowler, most);
+          : defaultBowler(bowlSide, options, {
+              overs: maxOvers - over,
+              by: oversBy,
+              last: lastBowler,
+              most,
+            });
+      at.bowler = bowler;
       const bLine = ensureBowl(bowler);
 
       let bat4 = 0;
@@ -220,6 +394,7 @@ export function playHand(input: HandInput): HandState {
 
       while (legalInOver < BALLS_PER_OVER) {
         if (wickets >= maxWickets || (target !== undefined && runs >= target)) break;
+        change();
         const batAllowed = allowedPicks(bat4, bat6);
         const bowlAllowed = allowedPicks(bowl4, bowl6);
 
@@ -254,11 +429,27 @@ export function playHand(input: HandInput): HandState {
               bowlAllowed,
               batNoBallStreak: 0,
               bowlNoBallStreak,
+              teams: [batSide, bowlSide].map((side) => ({
+                franchiseId: side.sheet.franchiseId,
+                waiting:
+                  side === batSide
+                    ? stillToCome()
+                    : inningsNo === 1 && !superOver
+                      ? side.order
+                      : [],
+                impact: {
+                  used: side.swap && { in: side.swap.in, out: side.swap.out },
+                  options: swapsFor(side),
+                },
+              })),
             },
           };
         }
 
         const pick = input.balls[ballIdx++] as HandBall;
+        at.balls++;
+        at.events++;
+        at.afterWicket = false;
         const batPick = pick.bat;
         const bowlPick = pick.bowl;
 
@@ -346,8 +537,14 @@ export function playHand(input: HandInput): HandState {
           };
           events.push(ev);
           lastEvent = ev;
-          if (wickets < maxWickets && nextBatterIdx < order.length) {
-            striker = order[nextBatterIdx++] as number;
+          at.afterWicket = true;
+          at.overEnd = legalInOver >= BALLS_PER_OVER;
+          // Who comes in next may be his owner's choice, or the Impact Player. A change made after the
+          // innings waits for the next one.
+          if (wickets < maxWickets && !(at.overEnd && over + 1 >= maxOvers)) change();
+          if (wickets < maxWickets && batSide.locked < batSide.order.length) {
+            waiting = { ball: ballIdx, ids: batSide.order.slice(batSide.locked) };
+            striker = batSide.order[batSide.locked++] as number;
             ensureBat(striker);
           }
           freeHit = false;
@@ -431,7 +628,7 @@ export function playHand(input: HandInput): HandState {
     for (let k = 1; winner === null && k <= MAX_SUPER_OVERS; k++) {
       const batsSecond = batsFirst === first ? second : first;
       events = [];
-      const so1 = playInnings(1, batsFirst, batsSecond, 1, 2);
+      const so1 = playInnings(1, batsFirst, batsSecond, 1, 2, undefined, true);
       if (!so1.done) {
         return {
           done: false,
@@ -440,7 +637,7 @@ export function playHand(input: HandInput): HandState {
           lastEvent,
         };
       }
-      const so2 = playInnings(2, batsSecond, batsFirst, 1, 2, so1.result.runs + 1);
+      const so2 = playInnings(2, batsSecond, batsFirst, 1, 2, so1.result.runs + 1, true);
       if (!so2.done) {
         return {
           done: false,
@@ -474,7 +671,7 @@ export function playHand(input: HandInput): HandState {
       toss: input.toss,
       innings: [i1.result, i2.result],
       events: matchEvents,
-      impact: [],
+      impact: [first, second].flatMap((id) => sideBy(id).swap ?? []),
       superOvers,
       result: outcome,
     },

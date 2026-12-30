@@ -55,6 +55,9 @@ test('the auction, trades, leaders and retention screens', async ({ page }, info
   const coach = page.getByTestId('coach');
   await expect(coach).toContainText('You have no batters yet');
   await expect(coach).toContainText('Google Gemini');
+  await expect(coach.getByTestId('position')).toContainText('still open');
+  await expect(coach.getByRole('listitem')).toHaveCount(4);
+  await coach.screenshot({ path: info.outputPath('coach.png') });
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
   await both('auction');

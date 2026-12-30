@@ -4,7 +4,15 @@
 export type { CalibrationRow } from './calibration';
 export { calibrationTable } from './calibration';
 export { scorecardProblems } from './check';
-export type { HandBall, HandBowlerCall, HandInput, HandPick, HandState } from './hand';
+export type {
+  HandBall,
+  HandBowlerCall,
+  HandChange,
+  HandInput,
+  HandPick,
+  HandState,
+  HandTeam,
+} from './hand';
 export {
   coinToss,
   HAND_AWAY_AFTER,

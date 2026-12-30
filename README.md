@@ -285,7 +285,7 @@ Nothing is guessed or filled in. Super Overs are not counted.
 | Net run rate | An all-out side counts as having faced the full 20 overs, both for its own run rate and for the opposition's run rate against it. Balls are stored as integers (`19.4` is 118 balls). No-result matches and Super Overs are excluded. |
 | Playing XI | 11 players plus up to 5 named Impact substitutes, captain and wicketkeeper chosen |
 | Overseas cap | At most 4 overseas players in the XI, and an overseas Impact Player can come on only if the starting XI has 3 or fewer |
-| Impact Player | One swap per team, only at an innings break, at the start of an innings, at an over end, after a wicket or when a batter retires hurt. The replaced player cannot return. The substitute can bat anywhere and bowl a full 4 overs. |
+| Impact Player | One swap per team, only at an innings break, at the start of an innings, at an over end, after a wicket or when a batter retires hurt. The replaced player cannot return. The substitute can bat anywhere and bowl a full 4 overs. In hand cricket too (`docs/adr/0081`), where the owner may also change the order of his batters still to come at any time. |
 | Match conditions | 20 overs, Powerplay 1 to 6, maximum 4 overs per bowler, no consecutive overs by one bowler, wides, no balls with a free hit, byes and leg byes |
 | Super Over | Team that batted second bats first; each side uses 3 batters and 1 bowler; a dismissed batter cannot bat in a later Super Over and a bowler cannot bowl consecutive ones; repeated until there is a winner |
 | Not modelled | Rain and DLS, over-rate penalties, DRS, time-outs, concussion replacements |

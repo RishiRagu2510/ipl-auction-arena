@@ -47,6 +47,8 @@ export {
   nextBid,
   seasonPurse,
 } from './money';
+export type { Position, PositionNeed } from './positions';
+export { positionNeeds, positionOf } from './positions';
 export type { PredictedStage, PredictionRow } from './predictions';
 export { predictionPoints, predictionTable } from './predictions';
 export type { RaceRow } from './race';

@@ -80,7 +80,7 @@ const ROLE_WORDS = {
 export function LotPanel({
   leagueId,
   view,
-  players,
+  mine,
   teams,
   myFranchise,
   live,
@@ -103,7 +103,8 @@ export function LotPanel({
 }: {
   leagueId: string;
   view: AuctionView;
-  players?: Array<{ franchiseId: number | null; player: { role: Role } }> | undefined;
+  /** The roles in my squad; unknown until it has loaded. */
+  mine?: Role[] | undefined;
   teams: Team[];
   myFranchise: number | null;
   live: boolean;
@@ -429,15 +430,13 @@ export function LotPanel({
                 ))}
               </dl>
             ) : null}
-            {me ? (
+            {me && mine ? (
               <Coach
                 leagueId={leagueId}
                 live={live && !view.paused}
                 lot={lot}
                 me={me}
-                mine={(players ?? [])
-                  .filter((p) => p.franchiseId === myFranchise)
-                  .map((p) => p.player.role)}
+                mine={mine}
               />
             ) : null}
           </div>

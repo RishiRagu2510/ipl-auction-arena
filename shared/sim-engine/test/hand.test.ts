@@ -9,8 +9,9 @@ import {
   handPick,
   playHand,
   scorecardProblems,
+  type TeamSheet,
 } from '../src/index';
-import { realTeams } from './real-data';
+import { REAL_PLAYERS, realTeams } from './real-data';
 
 const [home, away] = realTeams();
 const HOME = home.franchiseId;
@@ -165,5 +166,167 @@ describe('a quick match (docs/adr/0072)', () => {
     }
     expect(long.innings[0]?.legalBalls).toBe(30);
     expect(long.innings[0]?.runs).toBe(30);
+  });
+});
+
+describe('changes during a hand cricket match (docs/adr/0081)', () => {
+  const dot: HandBall = { bat: 2, bowl: 1 };
+  const out: HandBall = { bat: 1, bowl: 1 };
+  const order = home.battingOrder.map((p) => p.playerId);
+  // Both real sides with five more real players as substitutes: a batter, a keeper, an all-rounder and
+  // two who bowl; one of them from overseas.
+  const abroad = REAL_PLAYERS.filter((p) => p.isOverseas && p.role === 'PACE');
+  const bench = (t: TeamSheet, k: number): TeamSheet => {
+    const more = realTeams(2)[k] as TeamSheet;
+    const at = (i: number) => more.battingOrder[i] as TeamSheet['battingOrder'][number];
+    const o = { playerId: abroad[k]?.playerId as number, bat: 50, bowl: 50, isOverseas: true };
+    return {
+      ...t,
+      substitutes: [at(0), at(4), at(5), at(9), o],
+      bowlers: [...t.bowlers, at(5).playerId, at(9).playerId, o.playerId],
+    };
+  };
+  const both = [bench(home, 0), bench(away, 1)] as const;
+  const withSubs = both[0];
+  const xi = withSubs.battingOrder.map((p) => p.playerId);
+  const team = (s: ReturnType<typeof playHand>, id = HOME) =>
+    s.next?.teams.find((t) => t.franchiseId === id);
+  const play = (balls: HandBall[], over: Partial<HandInput> = {}) =>
+    playHand(base(balls, { home: withSubs, ...over }));
+
+  it('the owner chooses who comes in next, also after the wicket', () => {
+    const last = order.at(-1) as number;
+    const early = playHand(
+      base([dot, out], { changes: [{ ball: 1, franchiseId: HOME, order: [last] }] }),
+    );
+    expect(early.next?.striker).toBe(last);
+    const late = playHand(
+      base([dot, out], { changes: [{ ball: 2, franchiseId: HOME, order: [last] }] }),
+    );
+    expect(late.next?.striker).toBe(last);
+    // Once he has faced a ball he stays.
+    const tooLate = playHand(
+      base([dot, out, dot], { changes: [{ ball: 3, franchiseId: HOME, order: [last] }] }),
+    );
+    expect(tooLate.next?.striker).toBe(order[2]);
+    expect(team(tooLate)?.waiting[0]).toBe(last);
+  });
+
+  it('nobody else can be put in, and nobody is lost', () => {
+    const s = playHand(
+      base([dot, dot], {
+        changes: [{ ball: 1, franchiseId: HOME, order: [order[0] as number, 999_999] }],
+      }),
+    );
+    expect(team(s)?.waiting).toEqual(order.slice(2));
+  });
+
+  it('the side to bat second may change its openers until its first ball', () => {
+    const theirs = away.battingOrder.map((p) => p.playerId);
+    const s = playHand(base([dot], { overs: 1 }));
+    expect(team(s, AWAY)?.waiting).toEqual(theirs);
+    const balls = Array<HandBall>(6).fill(dot);
+    const second = playHand(
+      base(balls, {
+        overs: 5,
+        changes: [{ ball: 2, franchiseId: AWAY, order: [...theirs].reverse() }],
+        toss: { winner: HOME, choseTo: 'BAT' },
+      }),
+    );
+    expect(team(second, AWAY)?.waiting[0]).toBe(theirs.at(-1));
+  });
+
+  it('the Impact Player comes on at an over start or after a wicket, never in mid-over', () => {
+    expect(team(play([]))?.impact.options.length).toBeGreaterThan(0);
+    expect(team(play([dot]))?.impact.options).toEqual([]);
+    const afterWicket = team(play([dot, out]))?.impact.options ?? [];
+    expect(afterWicket.length).toBeGreaterThan(0);
+    // The batter still in cannot be replaced; the one just out can.
+    expect(afterWicket[0]?.outs).not.toContain(xi[1]);
+    expect(afterWicket[0]?.outs).toContain(xi[0]);
+  });
+
+  it('he takes the place of a batter still to come, or goes in last for one who is out', () => {
+    const o = team(play([dot, out]))?.impact.options[0] as { in: number; outs: number[] };
+    const change = (goes: number) => [
+      { ball: 2, franchiseId: HOME, impact: { in: o.in, out: goes } },
+    ];
+    const next = play([dot, out], { changes: change(xi[2] as number) });
+    expect(next.next?.striker).toBe(o.in);
+    expect(team(next)?.impact).toEqual({ used: { in: o.in, out: xi[2] }, options: [] });
+    const last = play([dot, out], { changes: change(xi[0] as number) });
+    expect(last.next?.striker).toBe(xi[2]);
+    expect(team(last)?.waiting.at(-1)).toBe(o.in);
+  });
+
+  it('only one Impact Player a side, and a swap at the wrong moment does nothing', () => {
+    const [one, two] = team(play([]))?.impact.options ?? [];
+    const s = play([dot], {
+      changes: [
+        { ball: 0, franchiseId: HOME, impact: { in: one?.in as number, out: xi[10] as number } },
+        { ball: 0, franchiseId: HOME, impact: { in: two?.in as number, out: xi[9] as number } },
+      ],
+    });
+    expect(team(s)?.impact.used?.in).toBe(one?.in);
+    const mid = play([dot], {
+      changes: [
+        { ball: 1, franchiseId: HOME, impact: { in: one?.in as number, out: xi[10] as number } },
+      ],
+    });
+    expect(team(mid)?.impact.used).toBeNull();
+  });
+
+  it('whole matches with random legal changes keep to the rules, the same every time', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const changes: HandInput['changes'] = [];
+      const balls: HandBall[] = [];
+      const input: HandInput = {
+        seed,
+        home: both[0],
+        away: both[1],
+        toss: { winner: HOME, choseTo: seed % 2 ? 'BAT' : 'BOWL' },
+        balls,
+        changes,
+        overs: seed % 3 ? 5 : 20,
+      };
+      const rng = (n: number, k: number) => ((seed * 7919 + n * 104_729 + k * 31) >>> 3) % 97;
+      for (let n = 0; n < 700; n++) {
+        let s = playHand(input);
+        if (s.done) break;
+        for (const t of s.next?.teams ?? []) {
+          const o = t.impact.options[rng(n, 1) % Math.max(1, t.impact.options.length)];
+          if (o && rng(n, t.franchiseId) < 20) {
+            const swap = { in: o.in, out: o.outs[rng(n, 2) % o.outs.length] as number };
+            changes.push({ ball: balls.length, franchiseId: t.franchiseId, impact: swap });
+            // What the owner was offered is what happens.
+            const now = playHand(input).next?.teams.find((x) => x.franchiseId === t.franchiseId);
+            expect(now?.impact.used).toEqual(swap);
+          }
+          if (rng(n, 5) < 10)
+            changes.push({
+              ball: balls.length,
+              franchiseId: t.franchiseId,
+              order: [...t.waiting].reverse(),
+            });
+        }
+        s = playHand(input);
+        const next = s.next as NonNullable<typeof s.next>;
+        expect(next.striker).not.toBe(next.nonStriker);
+        balls.push({
+          bat: next.batAllowed[rng(n, 3) % next.batAllowed.length] as HandPick,
+          bowl: next.bowlAllowed[rng(n, 4) % next.bowlAllowed.length] as HandPick,
+        });
+      }
+      const done = playHand(input);
+      expect(done.done).toBe(true);
+      expect(
+        scorecardProblems(done.result as NonNullable<typeof done.result>).filter(
+          (p) => input.overs === 20 || !/ended early/.test(p),
+        ),
+      ).toEqual([]);
+      const lines = done.result?.innings.flatMap((i) => i.batting.map((b) => b.playerId)) ?? [];
+      expect(new Set(lines).size).toBe(lines.length);
+      expect(playHand(input)).toEqual(done);
+    }
   });
 });

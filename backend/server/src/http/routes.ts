@@ -22,6 +22,7 @@ import {
   FranchisesResponse,
   HandBowlerRequest,
   HandPickRequest,
+  HandTeamRequest,
   HandTossRequest,
   HandView,
   Highlights,
@@ -146,6 +147,7 @@ import {
   startMatches,
   submitCall,
   submitHandBowler,
+  submitHandTeam,
   submitLineup,
   submitPick,
   submitToss,
@@ -159,6 +161,7 @@ import {
   quickBowler,
   quickMatches,
   quickPick,
+  quickTeam,
   quickToss,
   quickView,
   startQuick,
@@ -1365,6 +1368,28 @@ export function apiRoutes(
       return reply.status(204).send(null);
     },
   );
+  app.post(
+    '/seasons/:id/hand/:matchNo/team',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Hand cricket: change my batting order, or bring on the Impact Player',
+        params: LiveParams,
+        body: HandTeamRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      await submitHandTeam(
+        matches,
+        req.params.id,
+        req.params.matchNo,
+        await player(auth, db, req),
+        req.body,
+      );
+      return reply.status(204).send(null);
+    },
+  );
 
   // League chat (P1-13; docs/adr/0026). Sending is over the room WebSocket (chat.send).
   const member = async (leagueId: string, userId: string) => {
@@ -1632,6 +1657,23 @@ export function apiRoutes(
     async (req, reply) => {
       const userId = await player(auth, db, req);
       await quickBowler(quick, req.params.id, userId, req.params.host, req.body.bowler);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/leagues/:id/quick/:host/team',
+    {
+      schema: {
+        tags: ['quick matches'],
+        summary: 'Change my batting order, or bring on the Impact Player',
+        params: QuickParams,
+        body: HandTeamRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const userId = await player(auth, db, req);
+      await quickTeam(quick, req.params.id, userId, req.params.host, req.body);
       return reply.status(204).send(null);
     },
   );

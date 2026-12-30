@@ -25,6 +25,7 @@ import {
   FranchisesResponse,
   HandBowlerRequest,
   HandPickRequest,
+  HandTeamRequest,
   HandTossRequest,
   HandView,
   Highlights,
@@ -216,6 +217,8 @@ export function createApi(o: ApiOptions = {}) {
         null,
         HandBowlerRequest.parse({ bowler }),
       ),
+    handTeam: (seasonId: string, matchNo: number, b: z.infer<typeof HandTeamRequest>) =>
+      call('POST', `/seasons/${seasonId}/hand/${matchNo}/team`, null, HandTeamRequest.parse(b)),
     /** "Something went wrong" (docs/adr/0073). */
     reportProblem: (b: z.infer<typeof ProblemRequest>) =>
       call('POST', '/me/problems', null, ProblemRequest.parse(b)),
@@ -243,6 +246,8 @@ export function createApi(o: ApiOptions = {}) {
         null,
         HandBowlerRequest.parse({ bowler }),
       ),
+    quickTeam: (id: string, host: number, b: z.infer<typeof HandTeamRequest>) =>
+      call('POST', `/leagues/${id}/quick/${host}/team`, null, HandTeamRequest.parse(b)),
     rivals: (id: string) => call('GET', `/leagues/${id}/rivals`, Rivals),
     // The trade window after the auction (docs/adr/0065).
     trades: (seasonId: string) => call('GET', `/seasons/${seasonId}/trades`, TradesView),

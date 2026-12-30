@@ -42,6 +42,7 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
       'Different numbers: the batter scores his number. The same number: he is out.',
       'You can pick 4 and 6 only twice each in an over, so choose when to use them.',
       'Playing a friend, you have 7 seconds a ball. Miss one while batting and you lose 5 runs; miss one while bowling and it is a no-ball, with a free hit next.',
+      'My team, during the match: change who bats next, and once a match bring on an Impact substitute, at the start of an over or right after a wicket.',
       'Miss two in a row and the computer plays for you until you pick again.',
     ],
   },

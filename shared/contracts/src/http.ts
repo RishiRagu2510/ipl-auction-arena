@@ -798,6 +798,18 @@ export const HandBowlerRequest = z.strictObject({
 });
 export type HandBowlerRequest = z.infer<typeof HandBowlerRequest>;
 
+/** During the match (docs/adr/0081): the batters still to come in their new order, or the Impact Player. */
+export const HandTeamRequest = z
+  .strictObject({
+    order: z.array(PlayerId).min(1).max(12).optional(),
+    impact: z.strictObject({ in: PlayerId, out: PlayerId }).optional(),
+  })
+  .refine((b) => (b.order === undefined) !== (b.impact === undefined), {
+    message: 'Send an order or an Impact swap.',
+  });
+export type HandTeamRequest = z.infer<typeof HandTeamRequest>;
+const HandPlayer = z.strictObject({ playerId: PlayerId, name: z.string(), bowls: z.boolean() });
+
 /** The best player of one match, with his figures in it (docs/adr/0070). */
 export const PlayerOfMatch = z.strictObject({
   playerId: PlayerId,
@@ -905,6 +917,18 @@ export const HandView = z.strictObject({
   computerFor: z.array(FranchiseId).optional(),
   /** Once the match is over. */
   playerOfMatch: PlayerOfMatch.optional(),
+  /** What I may change in my side now, while I play the match (docs/adr/0081). */
+  team: z
+    .strictObject({
+      /** My batters still to come, in order; a new batter too until his first ball. */
+      waiting: z.array(HandPlayer),
+      impact: z.strictObject({
+        used: z.strictObject({ in: HandPlayer, out: HandPlayer }).nullable(),
+        /** Whom each substitute may replace; empty in mid-over, once used, or with no substitute. */
+        options: z.array(z.strictObject({ in: HandPlayer, outs: z.array(HandPlayer) })),
+      }),
+    })
+    .optional(),
   /** Overs a side in a quick match; left out for 20. */
   overs: z.int().min(1).max(20).optional(),
 });
@@ -1298,6 +1322,8 @@ export const Scorecard = z.strictObject({
       out: CardPlayer,
       innings: z.int().min(1).max(2),
       over: z.int().min(0).max(19),
+      /** During that over, after a wicket; otherwise before it. */
+      afterWicket: z.boolean().optional(),
     }),
   ),
   superOvers: z.array(

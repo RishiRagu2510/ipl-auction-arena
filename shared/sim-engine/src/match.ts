@@ -98,6 +98,8 @@ export interface ImpactSwap {
   /** When: before this over (0-based) of this innings; the innings break is innings 2, over 0. */
   innings: 1 | 2;
   over: number;
+  /** Hand cricket, during that over, after a wicket: how many balls the innings had had by then. */
+  ball?: number;
 }
 
 /** One Super Over: two innings of at most 6 fair balls or 2 wickets. Not part of any statistic. */
@@ -176,7 +178,7 @@ const OVERS = 20;
 const BALLS_PER_OVER = 6;
 const MAX_OVERS_PER_BOWLER = 4;
 const MIN_BOWLERS = 5;
-const MAX_OVERSEAS = 4;
+export const MAX_OVERSEAS = 4;
 const MAX_SUBSTITUTES = 5;
 // Dismissals credited to the bowler (Laws of Cricket); run outs are not.
 const BOWLER_KINDS = new Set([
@@ -199,7 +201,7 @@ function pick<T>(rng: SeededRandom, items: ReadonlyArray<Weighted<T>>): T {
 }
 
 const isRating = (n: number) => Number.isInteger(n) && n >= 0 && n <= 99;
-const overseasIn = (ps: readonly Player[]) => ps.filter((p) => p.isOverseas).length;
+export const overseasIn = (ps: readonly Player[]) => ps.filter((p) => p.isOverseas).length;
 
 function checkSheet(t: TeamSheet): void {
   const ids = t.battingOrder.map((p) => p.playerId);
@@ -269,8 +271,8 @@ const xiOf = (s: Side): number[] => {
   return s.swapped ? [...ids, s.swapped.in] : ids;
 };
 
-/** Can `n` more overs be bowled with these caps, the first not by `last`? (Most-overs-left first is optimal.) */
-function feasible(caps: Map<number, number>, n: number, last: number | undefined): boolean {
+/** @internal Can `n` more overs be bowled with these caps, the first not by `last`? (Most-overs-left first is optimal.) */
+export function feasible(caps: Map<number, number>, n: number, last: number | undefined): boolean {
   const left = new Map(caps);
   let prev = last;
   for (let i = 0; i < n; i++) {

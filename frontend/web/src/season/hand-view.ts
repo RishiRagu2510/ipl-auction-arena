@@ -1,6 +1,25 @@
 // Pure helpers for the hand cricket card.
 import type { HandView, PlayerOfMatch } from '@arena/contracts';
 
+/** The batters still to come with one of them a place earlier (-1) or later (1). */
+export function moved(ids: readonly number[], at: number, by: 1 | -1): number[] {
+  const out = [...ids];
+  const [a, b] = [out[at], out[at + by]];
+  if (a === undefined || b === undefined) return out;
+  out[at] = b;
+  out[at + by] = a;
+  return out;
+}
+
+/** What the Impact Player box says: used, possible now, or when. */
+export function swapNotice(t: NonNullable<HandView['team']>): string {
+  const { used, options } = t.impact;
+  if (used) return `${used.in.name} came on for ${used.out.name}. One a match.`;
+  return options.length
+    ? 'You can bring on one substitute now. The player he replaces cannot come back.'
+    : 'Once a match: at the start of an over or right after a wicket.';
+}
+
 /** "5.3" overs from legal balls. */
 export const oversOf = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 

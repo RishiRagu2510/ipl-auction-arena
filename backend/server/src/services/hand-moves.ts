@@ -157,6 +157,46 @@ export async function bowlerMove(
   };
 }
 
+/**
+ * An owner changes his side during the match (docs/adr/0081): the order of the batters still to come, or the
+ * Impact Player at an over start or after a wicket. It holds from the next ball bowled.
+ */
+export async function teamMove(
+  h: HandMatch,
+  input: Input,
+  franchise: number,
+  body: { order?: number[] | undefined; impact?: { in: number; out: number } | undefined },
+): Promise<HandMatch> {
+  if (h.status !== 'PLAYING') throw new HttpError('HAND_CLOSED');
+  if (!h.humans.includes(franchise)) throw new HttpError('HAND_REFUSED');
+  const now = await input();
+  const team = playHand(now).next?.teams.find((t) => t.franchiseId === franchise);
+  if (!team) throw new HttpError('HAND_CLOSED');
+  const { order, impact } = body;
+  // Somebody may have gone in since the owner looked: the rest of his order stands.
+  const still = order?.filter((id) => team.waiting.includes(id));
+  if (order && !still?.length) throw new HttpError('HAND_REFUSED');
+  if (impact && !team.impact.options.some((o) => o.in === impact.in && o.outs.includes(impact.out)))
+    throw new HttpError('HAND_REFUSED');
+  const ball = h.balls.length;
+  const mine = (c: HandMatch['changes'][number]) => c.ball === ball && c.franchiseId === franchise;
+  return {
+    ...h,
+    changes: [
+      // A second order before the same ball replaces the first.
+      ...h.changes.filter((c) => !(still && !c.impact && mine(c))),
+      {
+        ball,
+        franchiseId: franchise,
+        ...(still ? { order: still } : {}),
+        ...(impact ? { impact } : {}),
+      },
+    ],
+    // Once a match: time to pick after the swap.
+    deadline: impact ? Math.max(h.deadline ?? 0, Date.now() + HAND_BALL_MS) : h.deadline,
+  };
+}
+
 /** The match as `franchise` sees it: never the other owner's pick for the ball being played. */
 export function handViewOf(
   h: HandMatch,
@@ -168,6 +208,8 @@ export function handViewOf(
     nameOf: (id: number) => string;
     /** Overs a side, when not 20. */
     overs?: number;
+    /** Who may bowl, by franchise and as named before the match. */
+    bowls: (id: number) => boolean;
   },
 ): HandView {
   const n = state?.next;
@@ -175,6 +217,8 @@ export function handViewOf(
   const plays = h.humans.includes(franchise);
   const away =
     h.status === 'PLAYING' ? h.humans.filter((id) => handAway(h.balls as HandBalls, id)) : [];
+  const mine = plays ? n?.teams.find((t) => t.franchiseId === franchise) : undefined;
+  const player = (id: number) => ({ playerId: id, name: nameOf(id), bowls: c.bowls(id) });
   const best = state?.result ? bestPlayer(state.result, nameOf) : null;
   return {
     matchNo: h.matchNo,
@@ -290,6 +334,23 @@ export function handViewOf(
               : String(state?.lastEvent?.batRuns ?? 0),
         }
       : null,
+    ...(mine
+      ? {
+          team: {
+            waiting: mine.waiting.map(player),
+            impact: {
+              used: mine.impact.used && {
+                in: player(mine.impact.used.in),
+                out: player(mine.impact.used.out),
+              },
+              options: mine.impact.options.map((o) => ({
+                in: player(o.in),
+                outs: o.outs.map(player),
+              })),
+            },
+          },
+        }
+      : {}),
     ...(away.length ? { computerFor: away } : {}),
     ...(best ? { playerOfMatch: best } : {}),
     ...(c.overs ? { overs: c.overs } : {}),

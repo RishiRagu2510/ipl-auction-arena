@@ -6,8 +6,10 @@ import {
   ballCue,
   bowlersNow,
   chaseLine,
+  moved,
   playerOfMatchLine,
   prompt,
+  swapNotice,
 } from '../src/season/hand-view';
 
 const line = (playerId: number, legalBalls: number) => ({
@@ -105,5 +107,24 @@ describe('player of the match and sounds', () => {
       null,
       null,
     ]);
+  });
+});
+
+describe('my team during the match', () => {
+  it('moves a batter one place, and not past the ends', () => {
+    expect(moved([1, 2, 3], 1, -1)).toEqual([2, 1, 3]);
+    expect(moved([1, 2, 3], 1, 1)).toEqual([1, 3, 2]);
+    expect(moved([1, 2, 3], 0, -1)).toEqual([1, 2, 3]);
+  });
+  it('says when the Impact Player can come on, and who came on', () => {
+    const [a, b] = ['A', 'B'].map((name, i) => ({ playerId: i + 1, name, bowls: false }));
+    if (!a || !b) return;
+    const team = (used: { in: typeof a; out: typeof a } | null, now: boolean) => ({
+      waiting: [],
+      impact: { used, options: now ? [{ in: a, outs: [b] }] : [] },
+    });
+    expect(swapNotice(team(null, false))).toContain('right after a wicket');
+    expect(swapNotice(team(null, true))).toContain('now');
+    expect(swapNotice(team({ in: a, out: b }, false))).toBe('A came on for B. One a match.');
   });
 });

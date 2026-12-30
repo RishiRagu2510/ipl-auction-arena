@@ -140,9 +140,11 @@ export function scorecardProblems(m: MatchResult): string[] {
     p.push('Super Overs in a match decided in 20 overs');
   // The Impact Player: the replaced player takes no part afterwards.
   for (const s of m.impact) {
-    const after = m.events.filter(
-      (e) => e.innings > s.innings || (e.innings === s.innings && e.over >= s.over),
-    );
+    let balls = 0; // of that innings
+    const after = m.events.filter((e) => {
+      if (e.innings !== s.innings) return e.innings > s.innings;
+      return s.ball === undefined ? e.over >= s.over : balls++ >= s.ball;
+    });
     if (after.some((e) => e.batter === s.out || e.nonStriker === s.out || e.bowler === s.out))
       p.push(`player ${s.out} played after being replaced`);
   }
