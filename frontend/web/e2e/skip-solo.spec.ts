@@ -1,7 +1,7 @@
 // The creator alone presses Skip to tournament: the squads are filled and the trade window opens
 // by itself, still there after a reload, and the season starts. Throwaway example.test account.
 import { expect, test } from '@playwright/test';
-import { codes, signUp } from '../test/e2e-steps';
+import { codes, signUp, toTrades } from '../test/e2e-steps';
 
 test('one owner: skip to tournament, trade window, start the season', async ({ page }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
@@ -15,6 +15,7 @@ test('one owner: skip to tournament, trade window, start the season', async ({ p
   await expect(page).toHaveURL(/\/league\/[0-9a-f-]+$/);
   await page.goto(`${page.url()}/room`);
   await expect(page.getByTestId('room-status')).toHaveText('Live');
+  await page.removeLocatorHandler(toTrades(page)); // here we look at that screen
   await page.getByRole('button', { name: 'Start the auction' }).click();
   await page.getByRole('button', { name: 'Skip to tournament' }).click();
   await page
@@ -22,6 +23,16 @@ test('one owner: skip to tournament, trade window, start the season', async ({ p
     .getByRole('button', { name: 'Skip to the tournament' })
     .click();
   const trades = page.getByTestId('trades');
+  // The finished auction stays, with the squads filled, also after a reload; Continue moves on.
+  const opens = page.getByTestId('opens-in');
+  await expect(opens).toContainText(/ (10:00|9:\d\d)/, { timeout: 40_000 });
+  await expect(page.getByText('Squad: 18/25')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('over.png') });
+  await page.waitForTimeout(2000);
+  await page.reload();
+  await expect(opens).toContainText(/ 9:\d\d/);
+  await expect(trades).toBeHidden();
+  await toTrades(page).click();
   await expect(trades).toBeVisible({ timeout: 40_000 });
   await page.screenshot({ path: info.outputPath('trades.png') });
   await page.reload();

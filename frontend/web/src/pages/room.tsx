@@ -6,6 +6,7 @@ import { Alert, Button, Card } from '@arena/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { useAfterAuction } from '../auction/after';
 import { Commentator, commentaryOn, setCommentaryOn, speak } from '../auction/commentary';
 import { fillNotice } from '../auction/fill-notice';
 import { bidOption, LotPanel, type Team } from '../auction/panel';
@@ -67,7 +68,9 @@ export function RoomPage() {
   const teams = useFranchises();
   const me = useMe();
   const [status, setStatus] = useState<RoomStatus>({ kind: 'connecting' });
-  const [view, setView] = useState<AuctionView | null>(null);
+  const [current, setView] = useState<AuctionView | null>(null);
+  // The finished auction stays on show for a while (docs/adr/0082).
+  const { view, opensAt, leave } = useAfterAuction(leagueId, current);
   const [feed, setFeed] = useState<{ id: number; text: string }[]>([]);
   const [announce, setAnnounce] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -503,7 +506,11 @@ export function RoomPage() {
                 onSkipPlayer={() => conn.current?.send('auction.skip_player', {})}
                 onSkipSet={() => conn.current?.send('auction.skip_set', {})}
                 onSkipToTournament={() => conn.current?.send('auction.skip_to_tournament', {})}
-                onContinue={async () => (await api.finishAuction(leagueId)).ready}
+                opensAt={opensAt}
+                onContinue={async () => {
+                  leave();
+                  return opensAt !== null || (await api.finishAuction(leagueId)).ready;
+                }}
                 sound={sound}
                 onRtmDecide={(amount) => {
                   const lot = view.lot;

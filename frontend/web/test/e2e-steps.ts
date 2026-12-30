@@ -44,7 +44,11 @@ export async function signUp(page: Page, email: string, name: string, analytics 
   if (analytics) await page.getByTestId('analytics-consent').check();
   await page.getByRole('button', { name: 'Start playing' }).click();
   await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
+  // The finished auction stays on show for 10 minutes (docs/adr/0082); the tests move on.
+  await page.addLocatorHandler(toTrades(page), (b) => b.click());
 }
+export const toTrades = (page: Page) =>
+  page.getByRole('button', { name: 'Continue to trade window' });
 
 export async function createLeague(
   page: Page,

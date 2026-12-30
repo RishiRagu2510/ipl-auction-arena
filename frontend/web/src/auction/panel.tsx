@@ -7,6 +7,7 @@ import { Button, FranchiseBadge } from '@arena/ui';
 import { Gavel, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatLakh } from '../client';
+import { clock } from './after';
 import { ArenaPanel } from './arena-panel';
 import { Coach } from './coach';
 import { RtmBox } from './rtm-box';
@@ -92,6 +93,7 @@ export function LotPanel({
   onSkipPlayer,
   onSkipSet,
   onSkipToTournament,
+  opensAt,
   onContinue,
   sound,
   onSound,
@@ -117,6 +119,8 @@ export function LotPanel({
   onSkipSet?: () => void;
   onSkipToTournament?: () => void;
   /** After the auction: asks the server to finish; true once the season has moved on. */
+  /** The trade window is open behind the finished auction, and shows by itself at this time. */
+  opensAt: number | null;
   onContinue: () => Promise<boolean>;
   sound: boolean;
   onSound: (on: boolean) => void;
@@ -476,7 +480,7 @@ export function LotPanel({
               </p>
             </div>
           ) : null}
-          <ContinueButton onContinue={onContinue} />
+          <ContinueButton opensAt={opensAt} onContinue={onContinue} />
         </div>
       ) : (
         <div className="flex flex-col gap-4 py-2">
@@ -622,10 +626,23 @@ function Clock({
 }
 
 /**
- * The auction is over and the squads are being filled. The room moves on by itself; the button asks
- * the server to finish now and keeps asking until the trade window is open.
+ * The auction is over. Once the squads are filled the screen stays for a while (auction/after.ts) and
+ * the button moves on at once. Before that it asks the server to finish now, and keeps asking until the
+ * trade window is open.
  */
-function ContinueButton({ onContinue }: { onContinue: () => Promise<boolean> }) {
+function ContinueButton({
+  opensAt,
+  onContinue,
+}: {
+  opensAt: number | null;
+  onContinue: () => Promise<boolean>;
+}) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (opensAt === null) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [opensAt]);
   const [state, setState] = useState<'idle' | 'busy' | 'slow'>('idle');
   const shown = useRef(true);
   useEffect(() => {
@@ -635,6 +652,7 @@ function ContinueButton({ onContinue }: { onContinue: () => Promise<boolean> }) 
     };
   }, []);
   const go = async () => {
+    if (opensAt !== null) return void (await onContinue()); // open: this screen goes away
     setState('busy');
     for (let i = 0; i < 15 && shown.current; i++) {
       // Open already, but this page missed it: load the room afresh.
@@ -648,11 +666,19 @@ function ContinueButton({ onContinue }: { onContinue: () => Promise<boolean> }) 
       <Button busy={state === 'busy'} onClick={() => void go()}>
         Continue to trade window
       </Button>
-      <p className="text-sm text-ink-muted" role="status">
-        {state === 'slow'
-          ? 'This is taking longer than usual. Your auction is saved: press Continue to try again.'
-          : 'Filling the squads. The trade window opens in a few seconds.'}
-      </p>
+      {opensAt === null ? (
+        <p className="text-sm text-ink-muted" role="status">
+          {state === 'slow'
+            ? 'This is taking longer than usual. Your auction is saved: press Continue to try again.'
+            : 'Filling the squads. This takes a few seconds.'}
+        </p>
+      ) : (
+        <p className="text-sm text-ink-muted" data-testid="opens-in">
+          The squads are ready. Take a look: the trade window opens in{' '}
+          <span className="font-semibold tabular-nums text-ink">{clock(opensAt - now)}</span>, or
+          when you press Continue.
+        </p>
+      )}
     </div>
   );
 }
