@@ -138,7 +138,7 @@ describe('server events (versioned, with a sequence number)', () => {
       price: 220,
       deadline: 1797600030000,
     },
-    'rtm.claimed': { lotId: LOT, deadline: 1797600040000 },
+    'rtm.claimed': { lotId: LOT, amount: 350, deadline: 1797600040000 },
     'rtm.raised': { lotId: LOT, franchiseId: 6, amount: 400, deadline: 1797600050000 },
     'rtm.decided': { lotId: LOT, used: false },
     'auction.paused': {},
@@ -248,7 +248,7 @@ describe('server events (versioned, with a sequence number)', () => {
 describe('client commands', () => {
   const examples: Record<string, unknown> = {
     bid: { lotId: LOT, amount: 220, seenSeq: 7 },
-    'rtm.decide': { lotId: LOT, use: true },
+    'rtm.decide': { lotId: LOT, use: true, amount: 350 },
     'rtm.raise': { lotId: LOT, amount: 400 },
     'chat.send': { body: 'Well bid' },
     react: { reaction: 'CLAP' },

@@ -3,12 +3,13 @@
 // the page. The server decides every bid; a refused one says why.
 import type { Role } from '@arena/contracts';
 import { maxBid, nextBid } from '@arena/rules';
-import { Button, FranchiseBadge, TextField } from '@arena/ui';
+import { Button, FranchiseBadge } from '@arena/ui';
 import { Gavel, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatLakh } from '../client';
 import { ArenaPanel } from './arena-panel';
 import { Coach } from './coach';
+import { RtmBox } from './rtm-box';
 import { countdownCue, sounds } from './sound';
 import type { AuctionView } from './state';
 import { setName, skipOptions } from './state';
@@ -68,34 +69,6 @@ export function bidOption(
   return { amount, reason: null };
 }
 
-export type RtmOption =
-  | { act: 'DECIDE'; step: 'OFFER' | 'MATCH'; price: number }
-  | { act: 'RAISE'; price: number; min: number; max: number }
-  | { act: 'WAIT'; step: 'OFFER' | 'RAISE' | 'MATCH'; price: number };
-
-/**
- * What this franchise may do in the right-to-match steps (P2-04): the holder decides the offer and
- * the match, the winner makes one final raise (from the next step to his maximum bid), everyone
- * else waits. Null when no RTM step is running. The server checks every step again.
- */
-export function rtmOption(v: AuctionView, myFranchise: number | null): RtmOption | null {
-  const r = v.lot?.rtm;
-  if (!r) return null;
-  const me = v.franchises.find((f) => f.franchiseId === myFranchise);
-  const wait = { act: 'WAIT' as const, step: r.step, price: r.price };
-  if (!me || me.isBot) return wait;
-  if (r.step !== 'RAISE' && me.franchiseId === r.holderId)
-    return { act: 'DECIDE', step: r.step, price: r.price };
-  if (r.step === 'RAISE' && me.franchiseId === r.winnerId)
-    return {
-      act: 'RAISE',
-      price: r.price,
-      min: nextBid(r.price),
-      max: maxBid({ purse: me.purse, squadSize: me.squadSize }),
-    };
-  return wait;
-}
-
 const ROLE_WORDS = {
   BAT: 'Batter',
   WK: 'Wicketkeeper',
@@ -150,9 +123,9 @@ export function LotPanel({
   commentary: boolean;
   commentaryLine: string | null;
   onCommentary: (on: boolean) => void;
-  /** The holder uses (claims, or matches the raise) or passes. */
-  onRtmDecide: (use: boolean) => void;
-  /** The winner's final raise; null for none. */
+  /** The holder's price; null lets him go. */
+  onRtmDecide: (amount: number | null) => void;
+  /** What the winner pays to keep the player; null lets him go. */
   onRtmRaise: (amount: number | null) => void;
 }) {
   const lot = view.lot;
@@ -171,7 +144,11 @@ export function LotPanel({
     if (cue) sounds[cue]();
   }, [seconds, ticking]);
   const stageWords =
-    lot?.stage === 'TWICE' ? 'Going twice' : lot?.stage === 'ONCE' ? 'Going once' : null;
+    lot?.rtm || !lot || lot.stage === 'OPEN'
+      ? null
+      : lot.stage === 'TWICE'
+        ? 'Going twice'
+        : 'Going once';
   // Skipping cannot be undone, so the creator confirms first (owner decision, docs/adr/0064).
   // Skip set needs a player on the block and is not offered in the unsold round.
   const watchlist = useWatchlist();
@@ -372,9 +349,9 @@ export function LotPanel({
             <div>
               <div className="flex items-center gap-2">
                 <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">
-                  {lot.current ? 'Current bid' : 'Opening bid'}
+                  {lot.rtm ? 'Winning bid' : lot.current ? 'Current bid' : 'Opening bid'}
                 </p>
-                {lot.current?.franchiseId === myFranchise ? (
+                {!lot.rtm && lot.current?.franchiseId === myFranchise ? (
                   <span className="rounded-full bg-good/15 px-2 py-0.5 text-xs font-semibold text-good ring-1 ring-good/30">
                     You lead
                   </span>
@@ -412,22 +389,29 @@ export function LotPanel({
             />
           ) : null}
           <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
-              <Button
-                className="min-h-14 flex-1 text-lg"
-                disabled={option.reason !== null || option.amount === null}
-                onClick={() => option.amount !== null && onBid(option.amount)}
-                aria-keyshortcuts="B"
-                data-testid="bid-button"
-              >
-                <Gavel size={20} aria-hidden="true" />
-                {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}
-              </Button>
-            </div>
-            <p className="text-sm text-ink-muted" aria-live="polite">
-              {option.reason ? option.reason + (/[.…!?]$/.test(option.reason) ? '' : '.') : null}
-              {option.reason ? null : <span className="max-lg:hidden">Press B to bid.</span>}
-            </p>
+            {lot.rtm ? null : (
+              <>
+                {' '}
+                <div className="flex gap-2">
+                  <Button
+                    className="min-h-14 flex-1 text-lg"
+                    disabled={option.reason !== null || option.amount === null}
+                    onClick={() => option.amount !== null && onBid(option.amount)}
+                    aria-keyshortcuts="B"
+                    data-testid="bid-button"
+                  >
+                    <Gavel size={20} aria-hidden="true" />
+                    {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}
+                  </Button>
+                </div>
+                <p className="text-sm text-ink-muted" aria-live="polite">
+                  {option.reason
+                    ? option.reason + (/[.…!?]$/.test(option.reason) ? '' : '.')
+                    : null}
+                  {option.reason ? null : <span className="max-lg:hidden">Press B to bid.</span>}
+                </p>
+              </>
+            )}
             {me ? (
               <dl className="grid grid-cols-3 gap-2 text-center text-xs">
                 {[
@@ -635,86 +619,6 @@ function Clock({
         </span>
       </div>
     </div>
-  );
-}
-
-/** The right-to-match steps (P2-04): what is happening, and the buttons for whoever acts now. */
-function RtmBox({
-  view,
-  teams,
-  myFranchise,
-  onDecide,
-  onRaise,
-}: {
-  view: AuctionView;
-  teams: Team[];
-  myFranchise: number | null;
-  onDecide: (use: boolean) => void;
-  onRaise: (amount: number | null) => void;
-}) {
-  const r = view.lot?.rtm;
-  const option = rtmOption(view, myFranchise);
-  const [amount, setAmount] = useState(option?.act === 'RAISE' ? String(option.min) : '');
-  if (!r || !option) return null;
-  const name = (id: number) => teams.find((t) => t.franchiseId === id)?.name ?? `Franchise ${id}`;
-  const holder = name(r.holderId);
-  const winner = name(r.winnerId);
-  const text =
-    r.step === 'OFFER'
-      ? `${holder} released this player and may use a right-to-match card to match ${winner}’s ${formatLakh(r.price)}.`
-      : r.step === 'RAISE'
-        ? `${holder} will match. ${winner} may raise once.`
-        : `${winner} raised to ${formatLakh(r.price)}. ${holder} may match it.`;
-  const raise = Number(amount);
-  const raiseOk =
-    option.act === 'RAISE' && Number.isInteger(raise) && raise >= option.min && raise <= option.max;
-  return (
-    <fieldset
-      className="flex flex-col gap-3 rounded-xl bg-gold-400/10 p-4 ring-1 ring-gold-400/40"
-      data-testid="rtm-box"
-    >
-      <legend className="float-left mb-1 font-semibold text-gold-300">Right to match</legend>
-      <p data-testid="rtm-text">{text}</p>
-      {option.act === 'DECIDE' ? (
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => onDecide(true)} data-testid="rtm-use">
-            {option.step === 'OFFER'
-              ? `Use RTM at ${formatLakh(option.price)}`
-              : `Match ${formatLakh(option.price)}`}
-          </Button>
-          <Button variant="secondary" onClick={() => onDecide(false)} data-testid="rtm-pass">
-            Pass
-          </Button>
-        </div>
-      ) : null}
-      {option.act === 'RAISE' ? (
-        <div className="flex flex-col gap-2">
-          <TextField
-            label="Your one final raise, in lakh"
-            type="number"
-            inputMode="numeric"
-            min={option.min}
-            max={option.max}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            hint={`From ${formatLakh(option.min)} to ${formatLakh(option.max)}. ${holder} can then match it.`}
-            data-testid="rtm-raise-input"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              disabled={!raiseOk}
-              onClick={() => raiseOk && onRaise(raise)}
-              data-testid="rtm-raise"
-            >
-              {raiseOk ? `Raise to ${formatLakh(raise)}` : 'Raise'}
-            </Button>
-            <Button variant="secondary" onClick={() => onRaise(null)} data-testid="rtm-no-raise">
-              No raise
-            </Button>
-          </div>
-        </div>
-      ) : null}
-    </fieldset>
   );
 }
 

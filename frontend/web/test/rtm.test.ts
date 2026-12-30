@@ -1,10 +1,12 @@
-// The room's view of right to match (P2-04; docs/adr/0033): the steps as events arrive, and what
+// The room's view of right to match (docs/adr/0079): the steps as events arrive, and what
 // each franchise may do at each step. Real players from data/input/players.csv.
 import { readFileSync } from 'node:fs';
 import type { PlayerSummary, ServerEvent } from '@arena/contracts';
 import { maxBid, nextBid } from '@arena/rules';
 import { describe, expect, it } from 'vitest';
-import { bidOption, rtmOption } from '../src/auction/panel';
+import { croreText, lakhFromCrore } from '../src/auction/crore';
+import { bidOption } from '../src/auction/panel';
+import { rtmOption } from '../src/auction/rtm-option';
 import { type AuctionView, apply, fromSnapshot } from '../src/auction/state';
 
 const rows = readFileSync(new URL('../../../data/input/players.csv', import.meta.url), 'utf8')
@@ -75,19 +77,19 @@ describe('the RTM steps in the view', () => {
     let v = offered();
     expect(v.lot?.rtm).toEqual({ step: 'OFFER', holderId: HOLDER, winnerId: WINNER, price: 300 });
     expect(v.lot?.deadline).toBe(1797600030000);
-    v = apply(v, ev(14, 'rtm.claimed', { lotId: LOT, deadline: 1797600040000 }));
-    expect(v.lot?.rtm?.step).toBe('RAISE');
-    v = apply(
+    v = apply(v, ev(14, 'rtm.claimed', { lotId: LOT, amount: 450, deadline: 1797600040000 }));
+    expect(v.lot?.rtm).toEqual({ step: 'RAISE', holderId: HOLDER, winnerId: WINNER, price: 450 });
+    expect(v.lot?.current).toEqual({ franchiseId: WINNER, amount: 300 }); // still the winning bid
+    const paid = apply(
       v,
       ev(15, 'rtm.raised', {
         lotId: LOT,
         franchiseId: WINNER,
-        amount: 450,
-        deadline: 1797600050000,
+        amount: 475,
+        deadline: 1797600041000,
       }),
     );
-    expect(v.lot?.rtm).toEqual({ step: 'MATCH', holderId: HOLDER, winnerId: WINNER, price: 450 });
-    expect(v.lot?.current).toEqual({ franchiseId: WINNER, amount: 450 });
+    expect(paid.lot?.current).toEqual({ franchiseId: WINNER, amount: 475 });
     v = apply(v, ev(16, 'rtm.decided', { lotId: LOT, used: true }));
     expect(v.lot?.rtm).toBeNull();
     v = apply(
@@ -128,30 +130,19 @@ describe('who may do what', () => {
   it('bidding is over for everyone during the steps', () => {
     expect(bidOption(offered(), 4, true).reason).toBe('Bidding is over: right to match');
   });
-  it('the holder decides the offer and the match; the winner raises; others watch', () => {
+  it('the holder names a price, the winner answers it, others watch', () => {
     const v = offered();
-    expect(rtmOption(v, HOLDER)).toMatchObject({ act: 'DECIDE', price: 300 });
-    expect(rtmOption(v, WINNER)).toMatchObject({ act: 'WAIT' });
+    const max = maxBid({ purse: 12500, squadSize: 10 });
+    expect(rtmOption(v, HOLDER)).toEqual({ act: 'NAME', price: 300, min: 300, max });
+    expect(rtmOption(v, WINNER)).toEqual({ act: 'WAIT', price: 300 });
     expect(rtmOption(v, 7)).toMatchObject({ act: 'WAIT' });
-    const raise = apply(v, ev(14, 'rtm.claimed', { lotId: LOT, deadline: 1797600040000 }));
-    expect(rtmOption(raise, WINNER)).toEqual({
-      act: 'RAISE',
-      price: 300,
-      min: nextBid(300),
-      max: maxBid({ purse: 12500, squadSize: 10 }),
-    });
-    expect(rtmOption(raise, HOLDER)).toMatchObject({ act: 'WAIT' });
-    const match = apply(
-      raise,
-      ev(15, 'rtm.raised', {
-        lotId: LOT,
-        franchiseId: WINNER,
-        amount: 450,
-        deadline: 1797600050000,
-      }),
+    const named = apply(
+      v,
+      ev(14, 'rtm.claimed', { lotId: LOT, amount: 450, deadline: 1797600040000 }),
     );
-    expect(rtmOption(match, HOLDER)).toMatchObject({ act: 'DECIDE', price: 450 });
-    expect(rtmOption(match, null)).toMatchObject({ act: 'WAIT' });
+    expect(rtmOption(named, WINNER)).toEqual({ act: 'ANSWER', price: 450, min: nextBid(450), max });
+    expect(rtmOption(named, HOLDER)).toEqual({ act: 'WAIT', price: 450 });
+    expect(rtmOption(named, null)).toMatchObject({ act: 'WAIT' });
   });
   it('a bot-run franchise does not act from the screen', () => {
     const v = offered();
@@ -160,5 +151,15 @@ describe('who may do what', () => {
       franchises: v.franchises.map((f) => (f.franchiseId === HOLDER ? { ...f, isBot: true } : f)),
     };
     expect(rtmOption(bot, HOLDER)).toMatchObject({ act: 'WAIT' });
+  });
+});
+
+describe('a price typed in crore', () => {
+  it('is whole lakh, or not a price', () => {
+    expect(['13', '13.5', '13.05', '0.75', ' 2. '].map(lakhFromCrore)).toEqual([
+      1300, 1350, 1305, 75, 200,
+    ]);
+    expect(['', 'x', '13.555', '-1', '1e3'].map(lakhFromCrore)).toEqual(Array(5).fill(null));
+    for (const n of [30, 75, 200, 1305, 1350, 12000]) expect(lakhFromCrore(croreText(n))).toBe(n);
   });
 });

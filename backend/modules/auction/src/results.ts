@@ -57,10 +57,9 @@ export async function auctionOutcome(
   for (const l of lots) {
     const best = top.get(l.lot_no);
     if (l.status === 'SOLD') {
-      // An RTM sale is at the highest bid but to the franchise that released the player (ADR 0033).
-      const buyerOk = l.rtm
-        ? best?.franchise_id !== l.franchise_id
-        : best?.franchise_id === l.franchise_id;
+      // An RTM sale is at the highest bid, to the franchise that released the player: that bid is the
+      // price he named, or the winner's own if he only matched it (ADR 0079).
+      const buyerOk = l.rtm || best?.franchise_id === l.franchise_id;
       if (!best || !buyerOk || best.amount !== l.price) {
         mismatches.push(
           `lot ${l.lot_no}: sold${l.rtm ? ' by RTM' : ''} to ${l.franchise_id} for ${l.price}, highest bid ${best ? `${best.franchise_id} for ${best.amount}` : 'none'}`,

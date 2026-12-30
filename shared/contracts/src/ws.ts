@@ -45,10 +45,10 @@ const FranchiseState = z.strictObject({
   // RTM cards left during a mini auction (P2-04); absent outside the auction.
   rtmCards: z.int().min(0).max(25).optional(),
 });
-// The RTM steps of a sold lot (P2-04; docs/adr/0033): the holder (who released the player) may
-// match; then the winner raises once; then the holder may match the raise. price: the bid on the table.
+// The RTM steps of a sold lot (docs/adr/0079): OFFER, the holder (who released the player) names a price
+// or passes; RAISE, the winner pays more once or lets him go. price: the winning bid, then the one named.
 const RtmState = z.strictObject({
-  step: z.enum(['OFFER', 'RAISE', 'MATCH']),
+  step: z.enum(['OFFER', 'RAISE']),
   holderId: FranchiseId,
   winnerId: FranchiseId,
   price: Lakh,
@@ -132,9 +132,9 @@ export const ServerEvent = z.discriminatedUnion('type', [
       deadline: EpochMs,
     }),
   ),
-  // The holder claimed: the winner may make one final raise until the deadline.
-  event('rtm.claimed', z.strictObject({ lotId: LotId, deadline: EpochMs })),
-  // The winner raised: the holder may match amount until the deadline.
+  // The holder named amount: the winner may pay more, once, until the deadline.
+  event('rtm.claimed', z.strictObject({ lotId: LotId, amount: Lakh, deadline: EpochMs })),
+  // The winner paid amount to keep the player: lot.sold follows.
   event(
     'rtm.raised',
     z.strictObject({ lotId: LotId, franchiseId: FranchiseId, amount: Lakh, deadline: EpochMs }),
@@ -309,8 +309,12 @@ export const ClientCommand = z.discriminatedUnion('type', [
   // seenSeq: the last event the client saw, so a stale click is refused with the new price.
   command('bid', z.strictObject({ lotId: LotId, amount: Lakh, seenSeq: z.int().nonnegative() })),
   // The holder: use (claim, or match the raise) or pass.
-  command('rtm.decide', z.strictObject({ lotId: LotId, use: z.boolean() })),
-  // The winner's one final raise; amount null = no raise.
+  command(
+    'rtm.decide',
+    // amount: the price the holder names, with use; left out, the winning bid.
+    z.strictObject({ lotId: LotId, use: z.boolean(), amount: Lakh.optional() }),
+  ),
+  // The winner's one answer; amount null = he lets the player go.
   command('rtm.raise', z.strictObject({ lotId: LotId, amount: Lakh.nullable() })),
   // Retention picks are sent over HTTP: PUT /api/seasons/:id/retention (P2-02).
   command('chat.send', z.strictObject({ body: z.string().min(1).max(300) })),

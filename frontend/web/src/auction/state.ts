@@ -143,7 +143,11 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
       if (!v.lot?.rtm || v.lot.lotId !== e.payload.lotId) return v;
       return {
         ...v,
-        lot: { ...v.lot, deadline: e.payload.deadline, rtm: { ...v.lot.rtm, step: 'RAISE' } },
+        lot: {
+          ...v.lot,
+          deadline: e.payload.deadline,
+          rtm: { ...v.lot.rtm, step: 'RAISE', price: e.payload.amount },
+        },
       };
     case 'rtm.raised':
       if (!v.lot?.rtm || v.lot.lotId !== e.payload.lotId) return v;
@@ -154,7 +158,7 @@ export function apply(v: AuctionView, e: ServerEvent): AuctionView {
           current: { franchiseId: e.payload.franchiseId, amount: e.payload.amount },
           deadline: e.payload.deadline,
           priceSeq: e.seq,
-          rtm: { ...v.lot.rtm, step: 'MATCH', price: e.payload.amount },
+          rtm: { ...v.lot.rtm, price: e.payload.amount },
         },
       };
     case 'rtm.decided':

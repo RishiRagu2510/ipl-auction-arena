@@ -9,6 +9,7 @@ import {
   botUsesRtm,
   botValue,
   finalRaiseRange,
+  maxBid,
   type RoleRatings,
 } from '@arena/rules';
 import type { BotState, RtmCommand } from './engine';
@@ -72,9 +73,9 @@ export function decideBotBid(
 }
 
 /**
- * A bot's RTM step (P2-04; docs/adr/0033), or null when the step is a person's. As holder it uses
- * the card if the price is within its value (botUsesRtm); as winner it makes its one final raise
- * up to its own value, or none if that is below the next step.
+ * A bot's RTM step (docs/adr/0079), or null when the step is a person's. As holder it passes if the
+ * price is over its value (botUsesRtm), else names a price halfway from there to its value; as winner it
+ * pays the next step to keep him if he is worth that, else lets him go.
  */
 export function decideBotRtm(
   state: BotState,
@@ -98,13 +99,17 @@ export function decideBotRtm(
     roles,
     poolAverageBase: state.poolAverageBase,
   };
-  if (r.step !== 'RAISE')
-    return {
-      franchiseId: actor,
-      action: botUsesRtm({ ...view, price: r.price }) ? 'use' : 'pass',
-    };
-  const range = finalRaiseRange({ purse: f.purse, squad }, state.lot.player, r.price);
   const { value } = botValue(view);
-  const amount = range && value >= range.min ? Math.min(value, range.max) : 0;
-  return { franchiseId: actor, action: 'raise', amount };
+  if (r.step === 'OFFER') {
+    if (!botUsesRtm({ ...view, price: r.price })) return { franchiseId: actor, action: 'pass' };
+    const most = Math.min(value, maxBid({ purse: f.purse, squadSize: squad.length }));
+    const named = Math.floor((r.price + most) / 10) * 5; // halfway, to a whole ₹5 L
+    return { franchiseId: actor, action: 'use', amount: Math.max(r.price, named) };
+  }
+  const range = finalRaiseRange({ purse: f.purse, squad }, state.lot.player, r.price);
+  return {
+    franchiseId: actor,
+    action: 'raise',
+    amount: range && value >= range.min ? range.min : 0,
+  };
 }

@@ -251,7 +251,9 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
               lotId: c.payload.lotId,
               commandId: c.commandId,
               ...(c.type === 'rtm.decide'
-                ? { action: c.payload.use ? ('use' as const) : ('pass' as const) }
+                ? c.payload.use
+                  ? { action: 'use' as const, amount: c.payload.amount ?? 0 }
+                  : { action: 'pass' as const }
                 : { action: 'raise' as const, amount: c.payload.amount ?? 0 }),
             });
             return r.kind === 'rejected' ? fail(r.code) : undefined;

@@ -297,11 +297,15 @@ test('two seasons: a keyboard-only mega auction, then retention, RTM and a mini 
         if (await use.isVisible().catch(() => false)) {
           // Short timeouts: the box can close between two looks (the offer timed out).
           const label = (await use.textContent({ timeout: 200 }).catch(() => '')) ?? '';
-          // One card, and the final raise matched if the winner makes one.
-          const offer = arjunUsed === 0 && label.startsWith('Use RTM');
-          if (offer || label.startsWith('Match')) {
+          // One card: he names ₹1 Cr more than the winning bid, and gets him unless the winner pays more.
+          const offer = arjunUsed === 0 && label.startsWith('Offer');
+          if (offer) {
+            await arjun
+              .getByRole('button', { name: '+₹1 Cr' })
+              .click({ timeout: 500 })
+              .catch(() => {});
             await use.click({ timeout: 500 }).catch(() => {});
-            if (offer) arjunUsed++;
+            arjunUsed++;
           } else
             await arjun
               .getByTestId('rtm-pass')

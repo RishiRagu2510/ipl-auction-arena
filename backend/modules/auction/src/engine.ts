@@ -98,22 +98,24 @@ export interface BidCommand {
   lotId: string;
 }
 
-/** An RTM step: the holder uses or passes (offer and match), the winner raises (amount 0: no raise). */
+/** An RTM step: the holder names a price (use) or passes, the winner answers (raise; amount 0: lets him go). */
 export interface RtmCommand {
   franchiseId: number;
   lotId: string;
   commandId: string;
   action: 'use' | 'pass' | 'raise';
+  /** use: the price named (the winning bid if left out). raise: what the winner pays. */
   amount?: number;
 }
 
-export type RtmStep = 'OFFER' | 'RAISE' | 'MATCH';
+export type RtmStep = 'OFFER' | 'RAISE';
 
 /** The RTM steps of the open lot: holder = the franchise that released the player. */
 export interface RtmState {
   step: RtmStep;
   holderId: number;
   winnerId: number;
+  /** The winning bid, then the price the holder named. */
   price: number;
 }
 
@@ -559,6 +561,6 @@ function rtmOf(st: Record<string, string>): RtmState | null {
     step: st.rtm as RtmStep,
     holderId: Number(st.rtmFr),
     winnerId: Number(st.leader),
-    price: Number(st.price),
+    price: st.rtm === 'RAISE' ? Number(st.rtmPrice || st.price) : Number(st.price),
   };
 }

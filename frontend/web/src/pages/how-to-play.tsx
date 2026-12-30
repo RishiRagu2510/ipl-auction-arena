@@ -59,7 +59,7 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
     points: [
       'Before a mini auction you may keep up to 6 players: at most 5 capped (they have played for their country) and 2 uncapped.',
       'Capped players cost ₹18, 14, 11, 18 and 14 Cr in the order you pick them; uncapped players cost ₹4 Cr each. Keep only those worth the price.',
-      'Every place you do not use is a Right to Match card. When someone wins one of your old players, you can take him back at that price. The winner may raise once before you decide.',
+      'Every place you do not use is a Right to Match card. When someone wins one of your old players, you can take him back by naming your price: that bid or more. The other team may pay more once and keep him; if they do not, he is yours.',
       'About every third season is a mega auction: nobody is kept and every player is for sale. The league’s creator can change this.',
     ],
   },

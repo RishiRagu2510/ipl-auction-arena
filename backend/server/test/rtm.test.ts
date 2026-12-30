@@ -1,5 +1,5 @@
-// Right to match in the live auction (ROADMAP P2-04; owner decision 19 Dec 2026: the official IPL
-// steps, 10 s per step = the league's bid timer; docs/adr/0033). Real Valkey and PostgreSQL with
+// Right to match in the live auction (ROADMAP P2-04; owner decision 30 Dec 2026: the holder names a
+// price, the winner answers once, 10 s per step = the league's bid timer; docs/adr/0079). Real Valkey and PostgreSQL with
 // the real player pool. A league's season-1 room is started, then its live state is rebuilt as a
 // mini auction: players released by franchise 2, which holds RTM cards (the pool builder, P2-05,
 // will start mini auctions for real). Users are throwaway accounts on example.test.
@@ -206,7 +206,7 @@ const waitFor = async (check: () => Promise<boolean>, ms = 20_000) => {
 };
 
 describe('the RTM steps', () => {
-  it('pass, claim with no raise, raise and match, raise and decline; cards and purses follow', async () => {
+  it('pass, match, a price of his own, and the winner paying more; cards and purses follow', async () => {
     const { leagueId, roomId } = await miniAuction({ cards: 2 });
     const types = async (from: number) => (await roomEvents(leagueId, from)).map((e) => e.type);
 
@@ -237,7 +237,7 @@ describe('the RTM steps', () => {
     });
     expect(await cardsOf(leagueId, HOLDER)).toBe(2);
 
-    // Lot 2: the holder claims, the winner does not raise: the holder buys at the bid with a card.
+    // Lot 2: the holder matches the bid, the winner lets him go: the holder buys at it with a card.
     seq = await lastSeq(leagueId);
     const b = await bidOn(leagueId, WINNER);
     expect(await expire(leagueId)).toBe('rtm');
@@ -259,27 +259,29 @@ describe('the RTM steps', () => {
     });
     expect(await cardsOf(leagueId, HOLDER)).toBe(1);
 
-    // Lot 3: claim, a raise of ₹1 Cr, the holder matches: it buys at the raise with its last card.
+    // Lot 3: the holder names ₹1 Cr more, the winner lets him go: he buys at it with his last card.
     seq = await lastSeq(leagueId);
     const c = await bidOn(leagueId, WINNER);
     await expire(leagueId);
-    expect(await rtm(leagueId, c.lotId, HOLDER, 'use')).toBe('accepted');
-    const raised = c.price + 100;
-    expect(await rtm(leagueId, c.lotId, WINNER, 'raise', raised)).toBe('accepted');
-    expect((await st(leagueId)).rtm).toBe('MATCH');
-    expect(await rtm(leagueId, c.lotId, HOLDER, 'use')).toBe('accepted');
-    expect(await types(seq)).toEqual([
+    const named = c.price + 100;
+    expect(await rtm(leagueId, c.lotId, HOLDER, 'use', named)).toBe('accepted');
+    const asked = await engine.snapshot(leagueId);
+    expect(asked?.lot?.rtm).toMatchObject({ step: 'RAISE', price: named });
+    expect(asked?.lot?.current).toEqual({ franchiseId: WINNER, amount: c.price });
+    expect(await rtm(leagueId, c.lotId, WINNER, 'raise', 0)).toBe('accepted');
+    const after = await roomEvents(leagueId, seq);
+    expect(after.map((e) => e.type)).toEqual([
       'lot.opened',
       'bid.placed',
       'rtm.offered',
       'rtm.claimed',
-      'rtm.raised',
       'rtm.decided',
       'lot.sold',
     ]);
-    expect((await roomEvents(leagueId, seq)).at(-1)?.payload).toMatchObject({
+    expect(after[3]?.payload).toMatchObject({ lotId: c.lotId, amount: named });
+    expect(after.at(-1)?.payload).toMatchObject({
       franchiseId: HOLDER,
-      price: raised,
+      price: named,
       source: 'RTM',
     });
     expect(await cardsOf(leagueId, HOLDER)).toBe(0);
@@ -290,10 +292,10 @@ describe('the RTM steps', () => {
     expect(await expire(leagueId)).toBe('closed');
     expect(await types(seq)).toEqual(['lot.opened', 'bid.placed', 'lot.sold']);
 
-    expect(await purseOf(leagueId, HOLDER)).toBe(12500 - b.price - raised);
+    expect(await purseOf(leagueId, HOLDER)).toBe(12500 - b.price - named);
     expect(await purseOf(leagueId, WINNER)).toBe(12500 - a.price - d.price);
 
-    // PostgreSQL agrees: the RTM lots, the raise as the lot's last bid, and no mismatch.
+    // PostgreSQL agrees: the RTM lots, the price named as the lot's last bid, and no mismatch.
     await waitFor(async () => (await valkey.xlen(engine.ledgerKey)) === 0);
     const lots = (
       await db.query<{ lot_no: number; franchise_id: number; price: number; rtm: boolean }>(
@@ -304,38 +306,44 @@ describe('the RTM steps', () => {
     expect(lots).toEqual([
       { lot_no: 1, franchise_id: WINNER, price: a.price, rtm: false },
       { lot_no: 2, franchise_id: HOLDER, price: b.price, rtm: true },
-      { lot_no: 3, franchise_id: HOLDER, price: raised, rtm: true },
+      { lot_no: 3, franchise_id: HOLDER, price: named, rtm: true },
       { lot_no: 4, franchise_id: WINNER, price: d.price, rtm: false },
     ]);
-    const raise = (
+    const last = (
       await db.query<{ franchise_id: number; amount: number }>(
         'SELECT franchise_id, amount FROM auction.bids WHERE room_id = $1 AND lot_no = 3 ORDER BY amount DESC LIMIT 1',
         [roomId],
       )
     ).rows[0];
-    expect(raise).toEqual({ franchise_id: WINNER, amount: raised });
+    expect(last).toEqual({ franchise_id: HOLDER, amount: named });
     const outcome = await auctionOutcome(db, roomId);
     expect(outcome?.mismatches).toEqual([]);
     expect(outcome?.sold.map((s) => s.source)).toEqual(['AUCTION', 'RTM', 'RTM', 'AUCTION']);
   });
 
-  it('a declined raise goes to the winner and the card is kept', async () => {
-    const { leagueId } = await miniAuction({ cards: 1 });
+  it('the winner pays more, once: he has the player and the card is kept', async () => {
+    const { leagueId, roomId } = await miniAuction({ cards: 1 });
     const a = await bidOn(leagueId, WINNER);
     await expire(leagueId);
-    expect(await rtm(leagueId, a.lotId, HOLDER, 'use')).toBe('accepted');
-    expect(await rtm(leagueId, a.lotId, WINNER, 'raise', a.price + 100)).toBe('accepted');
-    expect(await rtm(leagueId, a.lotId, HOLDER, 'pass')).toBe('accepted');
-    const sold = (await roomEvents(leagueId)).at(-1);
-    expect(sold?.payload).toMatchObject({
+    const named = a.price + 100;
+    expect(await rtm(leagueId, a.lotId, HOLDER, 'use', named)).toBe('accepted');
+    const seq = await lastSeq(leagueId);
+    expect(await rtm(leagueId, a.lotId, WINNER, 'raise', nextBid(named))).toBe('accepted');
+    const events = await roomEvents(leagueId, seq);
+    expect(events.map((e) => e.type)).toEqual(['rtm.raised', 'rtm.decided', 'lot.sold']);
+    expect(events[1]?.payload).toMatchObject({ used: false });
+    expect(events[2]?.payload).toMatchObject({
       franchiseId: WINNER,
-      price: a.price + 100,
+      price: nextBid(named),
       source: 'AUCTION',
     });
     expect(await cardsOf(leagueId, HOLDER)).toBe(1);
+    expect(await purseOf(leagueId, WINNER)).toBe(12500 - nextBid(named));
+    await waitFor(async () => (await valkey.xlen(engine.ledgerKey)) === 0);
+    expect((await auctionOutcome(db, roomId))?.mismatches).toEqual([]);
   });
 
-  it('each step has its own timer: no answer passes, no raise lets the holder buy', async () => {
+  it('each step has its own timer: no price named is a pass, no answer lets the holder buy', async () => {
     const { leagueId } = await miniAuction({ cards: 3 });
     // Offer unanswered: the winner buys.
     const a = await bidOn(leagueId, WINNER);
@@ -347,25 +355,15 @@ describe('the RTM steps', () => {
       franchiseId: WINNER,
       price: a.price,
     });
-    // Claimed, the winner never raises: the holder buys at the bid.
+    // Named, the winner never answers: the holder buys at the price he named.
     const b = await bidOn(leagueId, WINNER);
     await expire(leagueId);
-    await rtm(leagueId, b.lotId, HOLDER, 'use');
+    await rtm(leagueId, b.lotId, HOLDER, 'use', b.price + 35);
     expect(await expire(leagueId)).toBe('closed');
     expect((await roomEvents(leagueId)).at(-1)?.payload).toMatchObject({
       franchiseId: HOLDER,
-      price: b.price,
+      price: b.price + 35,
       source: 'RTM',
-    });
-    // Raised, the holder never matches: the winner buys at the raise.
-    const c = await bidOn(leagueId, WINNER);
-    await expire(leagueId);
-    await rtm(leagueId, c.lotId, HOLDER, 'use');
-    await rtm(leagueId, c.lotId, WINNER, 'raise', c.price + 100);
-    expect(await expire(leagueId)).toBe('closed');
-    expect((await roomEvents(leagueId)).at(-1)?.payload).toMatchObject({
-      franchiseId: WINNER,
-      price: c.price + 100,
     });
     expect(await cardsOf(leagueId, HOLDER)).toBe(2);
   });
@@ -389,6 +387,8 @@ describe('the RTM steps', () => {
     expect(await rtm(leagueId, a.lotId, WINNER, 'use')).toBe('RTM_NOT_ALLOWED'); // not the holder
     expect(await rtm(leagueId, a.lotId, HOLDER, 'raise', 300)).toBe('RTM_NOT_ALLOWED'); // not the raise step
     expect(await rtm(leagueId, randomUUID(), HOLDER, 'use')).toBe('LOT_CLOSED');
+    expect(await rtm(leagueId, a.lotId, HOLDER, 'use', a.price - 1)).toBe('NOT_NEXT_INCREMENT');
+    expect(await rtm(leagueId, a.lotId, HOLDER, 'use', 12500)).toBe('ABOVE_MAX_BID');
     expect(await rtm(leagueId, a.lotId, HOLDER, 'use')).toBe('accepted');
     expect(await rtm(leagueId, a.lotId, HOLDER, 'use')).toBe('RTM_NOT_ALLOWED'); // the winner's turn
     expect(await rtm(leagueId, a.lotId, WINNER, 'raise', a.price)).toBe('NOT_NEXT_INCREMENT');
@@ -438,40 +438,42 @@ describe('the RTM steps', () => {
         amount: cap,
       }),
     ).toEqual(once);
-    expect((await st(leagueId)).price).toBe(String(cap));
+    expect((await roomEvents(leagueId)).at(-1)?.payload).toMatchObject({
+      franchiseId: WINNER,
+      price: cap,
+    });
   });
 
-  it('no offer when the holder could not pay; a raise beyond its reach goes straight to the winner', async () => {
+  it('no offer when the holder could not pay; a winner who cannot pay a step more is not asked', async () => {
     const { leagueId } = await miniAuction({ cards: 2 });
-    // The holder (0 players) may pay at most its purse less ₹30L for each of 17 more slots.
-    const holderCanPay = (top: number) =>
-      valkey.hset(`${prefix}:auc:${leagueId}:fr`, `purse:${HOLDER}`, String(top + 17 * 30));
-    // A winning bid one step above what the holder could pay: no offer at all.
+    // With no players, a team may pay at most its purse less ₹30L for each of 17 more slots.
+    const canPay = (f: number, top: number) =>
+      valkey.hset(`${prefix}:auc:${leagueId}:fr`, `purse:${f}`, String(top + 17 * 30));
     const a = await bidOn(leagueId, WINNER);
-    await holderCanPay(a.price - 5);
-    expect(maxBid({ purse: a.price - 5 + 17 * 30, squadSize: 0 })).toBe(a.price - 5);
+    await canPay(HOLDER, a.price - 5);
     expect(await expire(leagueId)).toBe('closed');
     expect((await roomEvents(leagueId)).at(-1)?.payload).toMatchObject({
       franchiseId: WINNER,
       source: 'AUCTION',
     });
-    // A bid it can pay is offered; the winner's raise beyond the holder's reach ends the lot at once.
-    const b = await bidOn(leagueId, WINNER);
-    await holderCanPay(b.price + 50);
+    // Franchise 4 can pay ₹50 L more than its bid; the holder names exactly that.
+    const b = await bidOn(leagueId, 4);
+    await canPay(HOLDER, 5000);
+    await canPay(4, b.price + 50);
     expect(await expire(leagueId)).toBe('rtm');
-    await rtm(leagueId, b.lotId, HOLDER, 'use');
     const seq = await lastSeq(leagueId);
-    expect(await rtm(leagueId, b.lotId, WINNER, 'raise', b.price + 55)).toBe('accepted');
+    expect(await rtm(leagueId, b.lotId, HOLDER, 'use', b.price + 50)).toBe('accepted');
     expect((await roomEvents(leagueId, seq)).map((e) => e.type)).toEqual([
-      'rtm.raised',
+      'rtm.claimed',
       'rtm.decided',
       'lot.sold',
     ]);
     expect((await roomEvents(leagueId)).at(-1)?.payload).toMatchObject({
-      franchiseId: WINNER,
-      price: b.price + 55,
+      franchiseId: HOLDER,
+      price: b.price + 50,
+      source: 'RTM',
     });
-    expect(await cardsOf(leagueId, HOLDER)).toBe(2);
+    expect(await cardsOf(leagueId, HOLDER)).toBe(1);
   });
 
   it('a step lasts the auction’s own RTM time when one is set (development clock)', async () => {
@@ -499,7 +501,7 @@ describe('the RTM steps', () => {
 });
 
 describe('bots and RTM', () => {
-  it('a bot holder uses its card when the price is within its value; a person’s step gets no bot move', async () => {
+  it('a bot holder names a price within its value; a person’s step gets no bot move', async () => {
     const { leagueId } = await miniAuction({ cards: 2, bots: [HOLDER, WINNER] });
     await bidOn(leagueId, 4); // person 4 wins the bidding on a player bot 2 released
     await expire(leagueId);
@@ -515,15 +517,19 @@ describe('bots and RTM', () => {
       roles,
       poolAverageBase: state.poolAverageBase,
     };
-    expect(decideBotRtm(state, roles)).toEqual({
-      franchiseId: HOLDER,
-      action: botUsesRtm({ ...view, price: state.lot.price }) ? 'use' : 'pass',
-    });
-    // The raise is person 4's to make: no bot decision.
+    const { value } = botValue(view);
+    const most = Math.min(value, maxBid({ purse: view.purse, squadSize: 0 }));
+    const offerOf = decideBotRtm(state, roles);
+    if (botUsesRtm({ ...view, price: state.lot.price })) {
+      expect(offerOf).toMatchObject({ franchiseId: HOLDER, action: 'use' });
+      expect(offerOf?.amount).toBeGreaterThanOrEqual(state.lot.price);
+      expect(offerOf?.amount).toBeLessThanOrEqual(most);
+    } else expect(offerOf).toEqual({ franchiseId: HOLDER, action: 'pass' });
+    // The answer is person 4's to make: no bot decision.
     expect(
       decideBotRtm({ ...state, lot: { ...state.lot, rtm: { ...offer, step: 'RAISE' } } }, roles),
     ).toBeNull();
-    // A bot winner raises to its own value when that is above the next step, else not at all.
+    // A bot winner pays the next step if he is worth that to it, else lets him go.
     const asWinner = {
       ...state,
       lot: {
@@ -531,15 +537,11 @@ describe('bots and RTM', () => {
         rtm: { ...offer, holderId: 4, winnerId: HOLDER, step: 'RAISE' as const },
       },
     };
-    const { value } = botValue(view);
     const r = decideBotRtm(asWinner, roles);
     expect(r).toEqual({
       franchiseId: HOLDER,
       action: 'raise',
-      amount:
-        value >= nextBid(state.lot.price)
-          ? Math.min(value, maxBid({ purse: view.purse, squadSize: 0 }))
-          : 0,
+      amount: value >= nextBid(state.lot.price) ? nextBid(state.lot.price) : 0,
     });
     // The worker plays the bot's real step through the engine.
     const d = decideBotRtm(state, roles);

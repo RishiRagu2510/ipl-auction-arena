@@ -1,6 +1,6 @@
 # ADR 0033: Right to match in the live auction
 
-- Status: accepted
+- Status: accepted; the steps are replaced by ADR 0079 (30 December 2026)
 - Date: 19 December 2026
 - Task: P2-04
 

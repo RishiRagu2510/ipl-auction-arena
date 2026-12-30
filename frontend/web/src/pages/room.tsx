@@ -172,14 +172,16 @@ export function RoomPage() {
             break;
           case 'rtm.offered':
             say(
-              `${name(e.payload.franchiseId)} may use a right-to-match card at ${formatLakh(e.payload.price)}.`,
+              `${name(e.payload.franchiseId)} has a right to match: ${formatLakh(e.payload.price)} or more.`,
             );
             break;
           case 'rtm.claimed':
-            say('Right to match claimed. The winning bidder may raise once.');
+            say(
+              `Right to match at ${formatLakh(e.payload.amount)}. The winning bidder may pay more, once.`,
+            );
             break;
           case 'rtm.raised':
-            say(`${name(e.payload.franchiseId)} raises to ${formatLakh(e.payload.amount)}.`);
+            say(`${name(e.payload.franchiseId)} pays ${formatLakh(e.payload.amount)} to keep him.`);
             break;
           case 'rtm.decided':
             say(e.payload.used ? 'Right to match used.' : 'No right to match.', false);
@@ -500,11 +502,15 @@ export function RoomPage() {
                 onSkipToTournament={() => conn.current?.send('auction.skip_to_tournament', {})}
                 onContinue={async () => (await api.finishAuction(leagueId)).ready}
                 sound={sound}
-                onRtmDecide={(use) => {
+                onRtmDecide={(amount) => {
                   const lot = view.lot;
                   if (!lot || !conn.current) return;
                   setProblem(null);
-                  conn.current.send('rtm.decide', { lotId: lot.lotId, use });
+                  conn.current.send('rtm.decide', {
+                    lotId: lot.lotId,
+                    use: amount !== null,
+                    ...(amount === null ? {} : { amount }),
+                  });
                 }}
                 onRtmRaise={(amount) => {
                   const lot = view.lot;

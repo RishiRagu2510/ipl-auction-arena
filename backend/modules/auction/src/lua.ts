@@ -9,7 +9,8 @@
 //       (13 for BID: the command's cached answer)
 // The franchises hash also holds each franchise's RTM cards left (cards:<id>) and, for each player
 // released this season, the franchise that released him (rel:<playerId>) (P2-04, docs/adr/0033).
-// During a lot's RTM steps the state hash has rtm = OFFER | RAISE | MATCH and rtmFr = the holder.
+// During a lot's RTM steps the state hash has rtm = OFFER | RAISE, rtmFr = the holder and,
+// in RAISE, rtmPrice = the price the holder named (price and leader stay the winning bid).
 // A lot entry is lotId|accelerated lotId|playerId|base|overseas|role|Arena record JSON|summary
 // JSON; the second id is used if the player comes up again in the accelerated round (empty in that
 // round). The Arena record (P5-02) is the player's figures in this league's finished seasons, or null.
@@ -108,6 +109,8 @@ local function rtmMs()
   if r > 0 then return r end
   return num(get('timerMs'))
 end
+-- The price the holder named.
+local function rtmNamed() return math.max(num(get('rtmPrice')), num(get('price'))) end
 local function rtmDecided(used)
   local u = 'false'
   if used then u = 'true' end
@@ -263,13 +266,13 @@ local lotId = get('lotId')
 local rtm = get('rtm') or ''
 if NOW >= deadline then
   local leader, price, playerId, lot = num(get('leader')), num(get('price')), get('player'), get('lot')
-  -- An RTM step ran out of time: no answer is a pass, and no raise means the holder buys.
-  if rtm == 'OFFER' or rtm == 'MATCH' then
+  -- An RTM step ran out of time: no price named is a pass, and no answer lets the holder buy.
+  if rtm == 'RAISE' then
+    rtmDecided(true)
+    return sell(num(get('rtmFr')), rtmNamed(), 'RTM')
+  elseif rtm ~= '' then
     rtmDecided(false)
     return sell(leader, price, bought())
-  elseif rtm == 'RAISE' then
-    rtmDecided(true)
-    return sell(num(get('rtmFr')), price, 'RTM')
   end
   if leader > 0 then
     -- Released this season by another franchise with a card that could pay this price: offer the match.
@@ -316,11 +319,12 @@ redis.call('ZADD', DUE, nextAction(deadline, stage, timerMs), LEAGUE)
 return 'wait'`;
 
 /**
- * An RTM step (P2-04; docs/adr/0033). KEYS 13: the command's cached answer.
- * ARGV 3..: franchise, action (use | pass | raise), amount (raise only; 0 = no raise), commandId,
+ * An RTM step (docs/adr/0079). KEYS 13: the command's cached answer.
+ * ARGV 3..: franchise, action (use | pass | raise), amount (use: the price named, 0 = the
+ * winning bid; raise: 0 = none), commandId,
  * lotId, minSquad, maxSquad, maxOverseas, minBase, answerTtl, byBot, thinkMs.
- * The holder answers the offer (use claims, pass lets the winner buy) and later the raise (use
- * matches it); the winner raises once or not at all.
+ * The holder names a price (use) or lets the winner buy (pass); the winner then pays more, once, and has
+ * the player, or lets him go to the holder at the price named.
  */
 export const RTM = `${PRELUDE}
 local CMD = KEYS[13]
@@ -341,55 +345,52 @@ if NOW >= num(get('deadline')) then return reject('LOT_CLOSED') end
 if (redis.call('SISMEMBER', BOTS, f) == 1) ~= byBot then return reject('FORBIDDEN') end
 local holder, leader, price = num(get('rtmFr')), num(get('leader')), num(get('price'))
 if action == 'use' or action == 'pass' then
-  if f ~= holder or rtm == 'RAISE' then return reject('RTM_NOT_ALLOWED') end
+  if f ~= holder or rtm ~= 'OFFER' then return reject('RTM_NOT_ALLOWED') end
   if action == 'pass' then
     rtmDecided(false)
     sell(leader, price, bought())
     return answer('accepted')
   end
-  if rtm == 'MATCH' then
+  if amount == 0 then amount = price end
+  if amount < price then return reject('NOT_NEXT_INCREMENT') end
+  local refused = refusal(holder, amount, minSquad, maxSquad, maxOs, minBase)
+  if refused then return reject(refused) end
+  -- A winner who cannot pay even one step more is not asked: the holder buys at once.
+  local asked = not refusal(leader, amount + incr(amount), minSquad, maxSquad, maxOs, minBase)
+  local until_ = NOW
+  if asked then until_ = NOW + rtmMs() end
+  redis.call('HSET', S, 'rtm', 'RAISE', 'rtmPrice', amount, 'deadline', fmt(until_))
+  local seq = emit('rtm.claimed', '{"lotId":"' .. lotId .. '","amount":' .. amount .. ',"deadline":' .. fmt(until_) .. '}')
+  -- Above the winning bid, the price named is a bid of its own: the lot's price is always its highest bid.
+  if amount > price then
+    ledger('bid', '{"id":"' .. commandId .. '","lot":' .. get('lot') .. ',"franchise":' .. holder .. ',"amount":' .. amount .. ',"seq":' .. seq .. '}')
+  end
+  if not asked then
     rtmDecided(true)
-    sell(holder, price, 'RTM')
+    sell(holder, amount, 'RTM')
     return answer('accepted')
   end
-  -- The claim. If the winner cannot raise even one step, the holder buys at once.
-  if refusal(leader, price + incr(price), minSquad, maxSquad, maxOs, minBase) then
-    emit('rtm.claimed', '{"lotId":"' .. lotId .. '","deadline":' .. fmt(NOW) .. '}')
-    rtmDecided(true)
-    sell(holder, price, 'RTM')
-    return answer('accepted')
-  end
-  local until_ = NOW + rtmMs()
-  redis.call('HSET', S, 'rtm', 'RAISE', 'deadline', fmt(until_))
-  emit('rtm.claimed', '{"lotId":"' .. lotId .. '","deadline":' .. fmt(until_) .. '}')
   redis.call('ZADD', DUE, until_, LEAGUE)
   botTurn(thinkMs)
   return answer('accepted')
 end
 if action ~= 'raise' or f ~= leader or rtm ~= 'RAISE' then return reject('RTM_NOT_ALLOWED') end
+local named = rtmNamed()
 if amount == 0 then
   rtmDecided(true)
-  sell(holder, price, 'RTM')
+  sell(holder, named, 'RTM')
   return answer('accepted')
 end
-if amount < price + incr(price) then return reject('NOT_NEXT_INCREMENT') end
+if amount < named + incr(named) then return reject('NOT_NEXT_INCREMENT') end
 local refused = refusal(leader, amount, minSquad, maxSquad, maxOs, minBase)
 if refused then return reject(refused) end
--- The final raise is the lot's last bid; the holder may match it if it could pay it.
-local canMatch = not refusal(holder, amount, minSquad, maxSquad, maxOs, minBase)
-local until_ = NOW
-if canMatch then until_ = NOW + rtmMs() end
-redis.call('HSET', S, 'price', amount, 'rtm', 'MATCH', 'deadline', fmt(until_))
-local seq = emit('rtm.raised', '{"lotId":"' .. lotId .. '","franchiseId":' .. leader .. ',"amount":' .. amount .. ',"deadline":' .. fmt(until_) .. '}')
+-- The answer is the lot's last bid, and final.
+redis.call('HSET', S, 'price', amount)
+local seq = emit('rtm.raised', '{"lotId":"' .. lotId .. '","franchiseId":' .. leader .. ',"amount":' .. amount .. ',"deadline":' .. fmt(NOW) .. '}')
 redis.call('HSET', S, 'priceSeq', seq)
 ledger('bid', '{"id":"' .. commandId .. '","lot":' .. get('lot') .. ',"franchise":' .. leader .. ',"amount":' .. amount .. ',"seq":' .. seq .. '}')
-if not canMatch then
-  rtmDecided(false)
-  sell(leader, amount, bought())
-  return answer('accepted')
-end
-redis.call('ZADD', DUE, until_, LEAGUE)
-botTurn(thinkMs)
+rtmDecided(false)
+sell(leader, amount, bought())
 return answer('accepted')`;
 
 /**

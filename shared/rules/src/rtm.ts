@@ -1,12 +1,12 @@
-// Right to match in mini auctions (README "Season details and edge cases"; owner decision
-// 19 December 2026: the official IPL steps; docs/adr/0033).
+// Right to match in mini auctions (README "Season details and edge cases"; owner decision 30 December
+// 2026: the holder names his price; docs/adr/0079, which replaces the steps of 0033).
 //   1. Bidding ends with the winner on `price`. The holder (the franchise that released the player
-//      this season) is offered a match if it has a card and could legally pay `price`.
-//   2. The holder claims (or passes: the winner buys at `price`).
-//   3. The winner gets one final raise, any whole lakh from the next bid step up to his maximum
-//      bid (or makes none: the holder buys at `price` with a card).
-//   4. The holder matches the raise (buys at it with a card) or declines (the winner buys at it and
-//      the holder keeps the card). A raise the holder cannot legally pay goes to the winner.
+//      this season) is offered him if it has a card and could legally pay `price`.
+//   2. The holder names any whole lakh from `price` up to his own maximum bid (or passes: the winner
+//      buys at `price`).
+//   3. The winner answers once: he pays more, from the next bid step above the holder's price up to his
+//      maximum bid, and has the player; or he lets him go, and the holder buys at the price he named
+//      with a card. A winner who cannot pay a step more is not asked.
 // The live auction runs these steps in Valkey with a timer on each (auction module); this is the
 // reference the engine is tested against.
 import { AUCTION_DEFAULTS, maxBid, nextBid } from './money';
@@ -51,7 +51,7 @@ export function rtmMatchErrors(
   ];
 }
 
-/** The winner's one final raise: from the next step above `price` to his maximum bid; null if none. */
+/** What the winner may answer a named `price` with: the next step to his maximum bid; null if nothing. */
 export function finalRaiseRange(
   winner: RtmSide,
   player: RtmPlayer,
@@ -82,12 +82,10 @@ export function finalRaiseRange(
 }
 
 export interface RtmDecisions {
-  /** Step 2: the holder claims. */
-  claim: boolean;
-  /** Step 3: the winner's final raise, or null for none. */
-  raise: number | null;
-  /** Step 4: the holder matches the raise. */
-  match: boolean;
+  /** Step 2: the price the holder names, or null for a pass. */
+  named: number | null;
+  /** Step 3: what the winner pays to keep the player, or null to let him go. */
+  answer: number | null;
 }
 
 export interface RtmOutcome {
@@ -98,7 +96,7 @@ export interface RtmOutcome {
   offered: boolean;
 }
 
-/** One sold lot through every RTM step. Throws RangeError for a raise outside finalRaiseRange. */
+/** One sold lot through every RTM step. Throws RangeError for a price either side may not pay. */
 export function settleRtm(
   lot: { player: RtmPlayer; price: number; winner: RtmSide; holder: RtmHolder },
   d: RtmDecisions,
@@ -108,14 +106,17 @@ export function settleRtm(
   const { player, price, winner, holder } = lot;
   if (rtmMatchErrors(holder, player, price, limits, minBasePrice).length > 0)
     return { to: 'WINNER', price, cardUsed: false, offered: false };
-  if (!d.claim) return { to: 'WINNER', price, cardUsed: false, offered: true };
-  const range = finalRaiseRange(winner, player, price, limits, minBasePrice);
-  if (d.raise === null || range === null)
-    return { to: 'HOLDER', price, cardUsed: true, offered: true };
-  if (!Number.isInteger(d.raise) || d.raise < range.min || d.raise > range.max)
-    throw new RangeError(`final raise ${d.raise} is outside ${range.min} to ${range.max}`);
-  const canMatch = rtmMatchErrors(holder, player, d.raise, limits, minBasePrice).length === 0;
-  return d.match && canMatch
-    ? { to: 'HOLDER', price: d.raise, cardUsed: true, offered: true }
-    : { to: 'WINNER', price: d.raise, cardUsed: false, offered: true };
+  if (d.named === null) return { to: 'WINNER', price, cardUsed: false, offered: true };
+  if (
+    !Number.isInteger(d.named) ||
+    d.named < price ||
+    rtmMatchErrors(holder, player, d.named, limits, minBasePrice).length > 0
+  )
+    throw new RangeError(`the holder may not name ${d.named} over ${price}`);
+  const range = finalRaiseRange(winner, player, d.named, limits, minBasePrice);
+  if (d.answer === null || range === null)
+    return { to: 'HOLDER', price: d.named, cardUsed: true, offered: true };
+  if (!Number.isInteger(d.answer) || d.answer < range.min || d.answer > range.max)
+    throw new RangeError(`the answer ${d.answer} is outside ${range.min} to ${range.max}`);
+  return { to: 'WINNER', price: d.answer, cardUsed: false, offered: true };
 }

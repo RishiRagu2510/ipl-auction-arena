@@ -1,6 +1,6 @@
-// Right to match (README "Season details and edge cases"; owner decision 19 Dec 2026: the official
-// IPL steps). The holder (the franchise that released the player) may match the winning bid; the
-// winner then gets one final raise; the holder may match that too. Players are real records.
+// Right to match (README "Season details and edge cases"; owner decision 30 Dec 2026, docs/adr/0079):
+// the holder (the franchise that released the player) names a price, the winning bid or more; the winner
+// pays more, once, or the holder has him. Players are real records.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -38,11 +38,7 @@ const holder = (purse: number, squad: readonly SquadPlayer[], cardsLeft = 2): Rt
   squad,
   cardsLeft,
 });
-const d = (claim: boolean, raise: number | null, match: boolean): RtmDecisions => ({
-  claim,
-  raise,
-  match,
-});
+const d = (named: number | null, answer: number | null): RtmDecisions => ({ named, answer });
 
 describe('rtmMatchErrors', () => {
   it('needs a card', () => {
@@ -82,63 +78,39 @@ describe('settleRtm: the steps', () => {
   const h = holder(6000, squadOf(12, 3, 20));
   const lot = { player: lotPlayer, price: 500, winner: w, holder: h };
 
+  const holderHas = (price: number) => ({ to: 'HOLDER', price, cardUsed: true, offered: true });
+  const winnerHas = (price: number) => ({ to: 'WINNER', price, cardUsed: false, offered: true });
+
   it('holder passes: the winner buys at his bid, no card used', () => {
-    expect(settleRtm(lot, d(false, null, false))).toEqual({
-      to: 'WINNER',
-      price: 500,
-      cardUsed: false,
-      offered: true,
-    });
+    expect(settleRtm(lot, d(null, null))).toEqual(winnerHas(500));
   });
-  it('holder claims and the winner does not raise: the holder buys at the bid with a card', () => {
-    expect(settleRtm(lot, d(true, null, false))).toEqual({
-      to: 'HOLDER',
-      price: 500,
-      cardUsed: true,
-      offered: true,
-    });
+  it('holder names a price and the winner lets him go: the holder buys at it with a card', () => {
+    expect(settleRtm(lot, d(500, null))).toEqual(holderHas(500));
+    expect(settleRtm(lot, d(813, null))).toEqual(holderHas(813));
   });
-  it('winner raises, holder matches: the holder buys at the raise with a card', () => {
-    expect(settleRtm(lot, d(true, 800, true))).toEqual({
-      to: 'HOLDER',
-      price: 800,
-      cardUsed: true,
-      offered: true,
-    });
+  it('the winner pays more, once: he has the player at that and the card is kept', () => {
+    expect(settleRtm(lot, d(800, nextBid(800)))).toEqual(winnerHas(nextBid(800)));
   });
-  it('winner raises, holder declines: the winner buys at his raise and the card is kept', () => {
-    expect(settleRtm(lot, d(true, 800, false))).toEqual({
-      to: 'WINNER',
-      price: 800,
-      cardUsed: false,
-      offered: true,
-    });
-  });
-  it('a raise the holder cannot afford goes to the winner whatever the holder wanted', () => {
-    const poor = { ...lot, holder: holder(1000, squadOf(12, 3, 20)) };
-    // 15 players: 2 slots still needed after this one, so ₹9.4 Cr is the most it may pay.
+  it('a winner who cannot pay a step more is not asked', () => {
+    const poor = { ...lot, winner: side(1000, squadOf(12, 3)) };
+    // 15 players: 2 slots still needed after this one, so ₹9.4 Cr is the most he may pay.
     expect(maxBid({ purse: 1000, squadSize: 15 })).toBe(940);
-    expect(settleRtm(poor, d(true, 960, true))).toEqual({
-      to: 'WINNER',
-      price: 960,
-      cardUsed: false,
-      offered: true,
-    });
+    expect(settleRtm(poor, d(930, 940))).toEqual(holderHas(930));
   });
   it('no offer when the holder has no card or cannot pay the bid', () => {
-    expect(settleRtm({ ...lot, holder: holder(6000, h.squad, 0) }, d(true, null, true))).toEqual({
+    expect(settleRtm({ ...lot, holder: holder(6000, h.squad, 0) }, d(500, null))).toEqual({
       to: 'WINNER',
       price: 500,
       cardUsed: false,
       offered: false,
     });
-    expect(settleRtm({ ...lot, holder: holder(400, h.squad) }, d(true, null, true)).offered).toBe(
-      false,
-    );
+    expect(settleRtm({ ...lot, holder: holder(400, h.squad) }, d(500, null)).offered).toBe(false);
   });
-  it('a raise outside the range is refused', () => {
-    expect(() => settleRtm(lot, d(true, 510, true))).toThrow(RangeError);
-    expect(() => settleRtm(lot, d(true, 999_999, true))).toThrow(RangeError);
+  it('refuses a price under the bid or over what either side may pay, and an answer under a step', () => {
+    expect(() => settleRtm(lot, d(495, null))).toThrow(RangeError);
+    expect(() => settleRtm(lot, d(999_999, null))).toThrow(RangeError);
+    expect(() => settleRtm(lot, d(800, 805))).toThrow(RangeError);
+    expect(() => settleRtm(lot, d(800, 999_999))).toThrow(RangeError);
   });
 });
 
@@ -160,9 +132,9 @@ describe('RTM properties (ROADMAP P2-04 done-when)', () => {
         winnerIsA: fc.boolean(),
         bidPct: fc.integer({ min: 0, max: 100 }),
         claim: fc.boolean(),
+        namedPct: fc.integer({ min: 0, max: 100 }),
         raises: fc.boolean(),
         raisePct: fc.integer({ min: 0, max: 100 }),
-        match: fc.boolean(),
       }),
       { minLength: 1, maxLength: 40 },
     ),
@@ -207,14 +179,19 @@ describe('RTM properties (ROADMAP P2-04 done-when)', () => {
           if (p.isOverseas && w.squad.filter((x) => x.isOverseas).length >= LIMITS.maxOverseas)
             continue;
           const price = p.basePrice + Math.floor(((cap - p.basePrice) * l.bidPct) / 100);
-          const range = finalRaiseRange(w, p, price);
-          const raise =
+          const reach = maxBid({ purse: h.purse, squadSize: h.squad.length });
+          const named =
+            l.claim && reach >= price
+              ? price + Math.floor(((reach - price) * l.namedPct) / 100)
+              : null;
+          const range = named === null ? null : finalRaiseRange(w, p, named);
+          const answer =
             l.raises && range
               ? range.min + Math.floor(((range.max - range.min) * l.raisePct) / 100)
               : null;
           const out = settleRtm(
             { player: p, price, winner: w, holder: { ...h, cardsLeft: h.allowance - h.used } },
-            { claim: l.claim, raise, match: l.match },
+            { named, answer },
           );
           const buyer = out.to === 'WINNER' ? w : h;
           if (out.cardUsed) {
@@ -249,27 +226,22 @@ describe('RTM properties (ROADMAP P2-04 done-when)', () => {
         fc.constantFrom(...REAL_PLAYERS),
         fc.integer({ min: 0, max: 3 }),
         fc.integer({ min: 0, max: 100 }),
-        fc.boolean(),
-        fc.boolean(),
         fc.integer({ min: 0, max: 100 }),
-        (rp, cards, bidPct, claim, match, raisePct) => {
+        fc.boolean(),
+        (rp, cards, bidPct, namedPct, pays) => {
           const p = player(rp);
           const w = side(8000, squadOf(10, 2));
           const h = holder(8000, squadOf(10, 2, 40), cards);
           const cap = maxBid({ purse: 8000, squadSize: 12 });
           const price = p.basePrice + Math.floor(((cap - p.basePrice) * bidPct) / 100);
-          const range = finalRaiseRange(w, p, price);
-          const raise = range
-            ? range.min + Math.floor(((range.max - range.min) * raisePct) / 100)
-            : null;
-          const out = settleRtm(
-            { player: p, price, winner: w, holder: h },
-            { claim, raise, match },
-          );
+          const named = price + Math.floor(((cap - price) * namedPct) / 100);
+          const range = finalRaiseRange(w, p, named);
+          const answer = pays && range ? range.min : null;
+          const out = settleRtm({ player: p, price, winner: w, holder: h }, { named, answer });
           expect(out.price).toBeGreaterThanOrEqual(price);
           if (out.to === 'HOLDER') expect(cards).toBeGreaterThan(0);
           expect(out.cardUsed).toBe(out.to === 'HOLDER');
-          if (raise !== null && claim && out.offered) expect(out.price).toBe(raise);
+          if (out.offered) expect(out.price).toBe(answer ?? named);
           expect(nextBid(price)).toBeGreaterThan(price);
         },
       ),
