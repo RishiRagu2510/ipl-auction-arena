@@ -186,7 +186,7 @@ describe('fillSquads', () => {
     }
     for (let t = 1; t <= 10; t++) {
       const spent = r.fills.filter((f) => f.franchiseId === t).reduce((s, f) => s + f.price, 0);
-      expect(spent).toBeLessThanOrEqual(12000);
+      expect(spent).toBeLessThanOrEqual(10_800); // a tenth stays for the trade window
     }
     const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
     const top = r.fills.filter((f) => base(f.playerId) === 200).map((f) => f.price);

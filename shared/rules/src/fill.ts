@@ -142,7 +142,8 @@ export function fillSquads(input: FillInput): FillResult {
  * order (owner decision, 30 December 2026; docs/adr/0080). He costs what the bidding would have
  * reached: one step past the keenest other franchise's value, but no more than his new franchise's
  * own value; always at least one bid step above his base price while the purse allows. Money for a
- * franchise's later fills is set aside first, so a raised price never leaves it a player short.
+ * franchise's later fills is set aside first, so a raised price never leaves it a player short, and
+ * a tenth of its purse is kept for the trade window.
  */
 function priced(input: FillInput, fills: readonly Fill[]): Fill[] {
   const byId = new Map(input.unsold.map((p) => [p.playerId, p]));
@@ -161,6 +162,8 @@ function priced(input: FillInput, fills: readonly Fill[]): Fill[] {
       f.franchiseId,
       {
         purse: f.purse,
+        /** Left for the trade window: a purse spent to the last lakh could swap for nobody dearer. */
+        keep: Math.floor(f.purse / 10),
         squad: f.squad.map(asBot),
         appetitePct: botAppetitePct(input.seed, f.franchiseId),
       },
@@ -187,7 +190,8 @@ function priced(input: FillInput, fills: readonly Fill[]): Fill[] {
       );
       const own = value(team);
       if (least(f) <= most) price = least(f);
-      while (price <= rival && nextBid(price) <= Math.min(own, most)) price = nextBid(price);
+      while (price <= rival && nextBid(price) <= Math.min(own, most - team.keep))
+        price = nextBid(price);
     }
     team.purse -= price;
     team.squad.push(lot);

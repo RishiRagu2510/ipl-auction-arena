@@ -8,6 +8,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { auth } from './client';
 import { ReportProblem } from './problem';
 import { useMe } from './queries';
+import { FirstTour } from './tour/tour';
 
 export function Shell() {
   const me = useMe();
@@ -74,6 +75,7 @@ export function Shell() {
       <main id="main" className="flex-1 pb-10">
         <Outlet />
       </main>
+      <FirstTour ready={me.data?.state === 'READY'} />
       <footer className="border-t border-night-700 py-5 text-xs text-ink-faint">
         <p>
           Unofficial fan game, not connected with the IPL, the BCCI or any team. Virtual money only.

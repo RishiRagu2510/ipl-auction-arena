@@ -1,10 +1,11 @@
 // How to play (owner request, 26 December 2026): the whole game on one short page, for a friend's
 // first time. Open to everyone. The README holds the full rules; keep the numbers here the same.
-import { Card } from '@arena/ui';
-import type { ReactNode } from 'react';
+import { Button, Card } from '@arena/ui';
+import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { useMe } from '../queries';
 import { Title } from '../shell';
+import { TourDialog } from '../tour/tour';
 
 const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
   {
@@ -75,11 +76,16 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
 
 export function HowToPlayPage() {
   const me = useMe();
+  const [tour, setTour] = useState(false);
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4" data-testid="how-to-play">
       <Title sub="Buy a team, play your friends, win the season, then do it again.">
         How to play
       </Title>
+      <Button variant="secondary" className="self-start" onClick={() => setTour(true)}>
+        Show me the tour
+      </Button>
+      {tour ? <TourDialog onClose={() => setTour(false)} /> : null}
       {PARTS.map((p) => (
         <Card key={p.id}>
           <h2 className="mb-2 text-lg font-bold" id={p.id}>

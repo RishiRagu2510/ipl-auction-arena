@@ -18,7 +18,8 @@ for an increased price.
   bid step past the keenest other franchise's value (`botValue`, each franchise's appetite from the
   auction's seed), at most his new franchise's own value, and at least one step above base. The
   purse's needs for that franchise's later fills are set aside first, so a higher price never costs a
-  squad a player. Only a purse with no room for a step still pays base price.
+  squad a player. A tenth of the purse is kept for the trade window (added the same day: purses spent to
+  the last lakh could swap for nobody dearer). Only a purse with no room for a step still pays base price.
 - This covers every fill, not only those after a skip. After a full auction the other squads want
   nobody else, so a fill costs one step above base.
 - Reserve-list players keep their fixed price.
@@ -30,7 +31,7 @@ is bid for as usual.
 nobody bids against himself.
 
 **Seen** with the real pool, ten empty squads and seed 42: ₹2 Cr players went for ₹2.2 to 14 Cr, ₹30 L
-players for ₹35 L to 1.1 Cr, and each franchise spent ₹106 to 119 Cr of its ₹120 Cr.
+players for ₹35 L to 1.1 Cr, and each franchise spent ₹107 to 108 Cr of its ₹120 Cr.
 
 Tests: `shared/rules/test/fill.test.ts`, `backend/server/test/skip.test.ts`,
 `backend/server/test/finish.test.ts`.

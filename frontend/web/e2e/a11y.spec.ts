@@ -14,6 +14,7 @@ import {
   openTab,
   signInOrUp,
   signUp,
+  skipTour,
 } from '../test/e2e-steps';
 
 // Each test's findings are appended to one report (a failed test restarts the worker).
@@ -51,6 +52,12 @@ test('before the auction: sign-in to the league room', async ({ page, browser, b
   await audit(page, 'welcome: error');
   await page.getByLabel('I am 18 or older.').check();
   await page.getByRole('button', { name: 'Start playing' }).click();
+  const tour = page.getByTestId('tour');
+  for (let i = 1; i <= 6; i++) {
+    await expect(tour).toContainText(`Step ${i} of 6`);
+    await audit(page, `tour: step ${i}`);
+    await tour.getByRole('button', { name: i < 6 ? 'Next' : 'Let’s play' }).click();
+  }
   await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
   await audit(page, 'my leagues (empty)');
 
@@ -94,6 +101,7 @@ test('before the auction: sign-in to the league room', async ({ page, browser, b
   await friend.getByLabel(/I accept the/).check();
   await friend.getByLabel('I am 18 or older.').check();
   await friend.getByRole('button', { name: 'Start playing' }).click();
+  await skipTour(friend);
   await friend.getByRole('button', { name: 'Join league' }).waitFor();
   const join = friend.locator('section', { hasText: 'Join a league' });
   await join.getByLabel('Room code').fill(roomCode);

@@ -43,10 +43,13 @@ export async function signUp(page: Page, email: string, name: string, analytics 
   await expect(page.getByTestId('analytics-consent')).not.toBeChecked();
   if (analytics) await page.getByTestId('analytics-consent').check();
   await page.getByRole('button', { name: 'Start playing' }).click();
+  await skipTour(page);
   await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
   // The finished auction stays on show for 10 minutes (docs/adr/0082); the tests move on.
   await page.addLocatorHandler(toTrades(page), (b) => b.click());
 }
+/** Somebody new sees the tour first (docs/adr/0083). */
+export const skipTour = (page: Page) => page.getByRole('button', { name: 'Skip the tour' }).click();
 export const toTrades = (page: Page) =>
   page.getByRole('button', { name: 'Continue to trade window' });
 
@@ -108,6 +111,7 @@ export async function signInOrUp(page: Page, email: string, name: string) {
     await page.getByLabel(/I accept the/).check();
     await page.getByLabel('I am 18 or older.').check();
     await page.getByRole('button', { name: 'Start playing' }).click();
+    await skipTour(page);
   }
   await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
 }
