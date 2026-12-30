@@ -79,7 +79,11 @@ export function TradesCard({
             </p>
           </div>
           {v.status === 'OPEN' && isCreator && !confirming ? (
-            <Button disabled={busy || !live} onClick={() => setConfirming(true)}>
+            <Button
+              data-guide="start-season"
+              disabled={busy || !live}
+              onClick={() => setConfirming(true)}
+            >
               Start the season
             </Button>
           ) : null}

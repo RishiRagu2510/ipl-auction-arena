@@ -7,6 +7,8 @@
 // - Each owner may pick 4 and 6 at most twice an over.
 // - During the match an owner may change the order of the batters still to come, and bring on one Impact
 //   substitute at an over end, the start of an innings or after a wicket (docs/adr/0081).
+// - A star has one bonus a match (docs/adr/0085). A batter's first out does not count: no run, he stays. A
+//   bowler has one danger ball, when his owner chooses: his number and those beside it are out.
 // - 20 overs, 10 wickets; ties go to up to 3 hand cricket Super Overs, then a seeded coin toss.
 import {
   type BallEvent,
@@ -29,6 +31,8 @@ export type HandPick = 1 | 2 | 3 | 4 | 5 | 6;
 export interface HandBall {
   bat: HandPick | null;
   bowl: HandPick | null;
+  /** The bowler's danger ball. Without a star bowling, on a free hit or used already: nothing. */
+  danger?: boolean;
   /** Owners who sent no number for this ball; the rules above do not read it. */
   missed?: number[];
 }
@@ -77,6 +81,12 @@ export interface HandTeam {
   };
 }
 
+/** A player with a bonus; BOTH: the one that comes first. */
+export interface HandStar {
+  playerId: number;
+  bonus: 'BAT' | 'BOWL' | 'BOTH';
+}
+
 export interface HandInput {
   seed: number;
   home: TeamSheet;
@@ -86,6 +96,8 @@ export interface HandInput {
   bowlers?: HandBowlerCall[];
   /** The owners' changes during the match, in the order they made them. One the rules refuse does nothing. */
   changes?: HandChange[];
+  /** Both sides' stars. */
+  stars?: readonly HandStar[];
   /** Overs a side: 20, or fewer in a quick match (docs/adr/0072). */
   overs?: number;
 }
@@ -113,9 +125,13 @@ export interface HandState {
         batNoBallStreak: number;
         bowlNoBallStreak: number;
         teams: HandTeam[];
+        /** The bowler may bowl his danger ball now. */
+        danger: boolean;
       }
     | undefined;
   innings: InningsResult[];
+  /** Stars whose bonus is gone. */
+  starsUsed: number[];
   lastEvent?: BallEvent | undefined;
 }
 
@@ -138,6 +154,10 @@ export function handPick(seed: number, step: number, allowed: readonly HandPick[
   const rng = seededRandom((seed + step * 2654435761) >>> 0);
   return allowed[rng.nextInt(allowed.length)] ?? 1;
 }
+
+/** Out on a danger ball: his number, and the ones beside it on the buttons (4 is beside 3 and 6). */
+const beside = (a: HandPick, b: HandPick) =>
+  Math.abs(ALL_PICKS.indexOf(a) - ALL_PICKS.indexOf(b)) <= 1;
 
 function allowedPicks(used4: number, used6: number): HandPick[] {
   return ALL_PICKS.filter((n) => (n === 4 ? used4 < 2 : n === 6 ? used6 < 2 : true));
@@ -240,6 +260,10 @@ export function playHand(input: HandInput): HandState {
   const sideBy = (fid: number) => (fid === input.home.franchiseId ? home : away);
   const changes = input.changes ?? [];
   let made = 0;
+  const starsUsed: number[] = [];
+  const hasBonus = (id: number, bonus: 'BAT' | 'BOWL') =>
+    !starsUsed.includes(id) &&
+    (input.stars ?? []).some((s) => s.playerId === id && (s.bonus === bonus || s.bonus === 'BOTH'));
 
   let ballIdx = 0;
   const matchEvents: BallEvent[] = [];
@@ -429,6 +453,7 @@ export function playHand(input: HandInput): HandState {
               bowlAllowed,
               batNoBallStreak: 0,
               bowlNoBallStreak,
+              danger: !freeHit && hasBonus(bowler, 'BOWL'),
               teams: [batSide, bowlSide].map((side) => ({
                 franchiseId: side.sheet.franchiseId,
                 waiting:
@@ -457,6 +482,11 @@ export function playHand(input: HandInput): HandState {
         if (batPick === 6) bat6++;
         if (bowlPick === 4) bowl4++;
         if (bowlPick === 6) bowl6++;
+
+        const danger =
+          Boolean(pick.danger) && bowlPick !== null && !freeHit && hasBonus(bowler, 'BOWL');
+        if (danger) starsUsed.push(bowler);
+        const flag = danger ? { danger: true as const } : {};
 
         const sLine = ensureBat(striker);
 
@@ -511,6 +541,7 @@ export function playHand(input: HandInput): HandState {
             extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0 },
             freeHit,
             ...(penalty ? { penalty } : {}),
+            ...flag,
           };
           events.push(ev);
           lastEvent = ev;
@@ -518,7 +549,28 @@ export function playHand(input: HandInput): HandState {
           continue;
         }
 
-        if (batPick === bowlPick && !freeHit) {
+        const out = !freeHit && (batPick === bowlPick || (danger && beside(batPick, bowlPick)));
+        if (out && hasBonus(striker, 'BAT')) {
+          starsUsed.push(striker);
+          const ev: BallEvent = {
+            innings: inningsNo,
+            over,
+            kind: 'LEGAL',
+            batter: striker,
+            nonStriker,
+            bowler,
+            batRuns: 0,
+            extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0 },
+            freeHit: false,
+            dropped: true,
+            ...flag,
+          };
+          events.push(ev);
+          lastEvent = ev;
+          continue;
+        }
+
+        if (out) {
           wickets++;
           bLine.wickets += 1;
           sLine.out = { kind: 'bowled', bowler };
@@ -534,6 +586,7 @@ export function playHand(input: HandInput): HandState {
             extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0 },
             freeHit: false,
             wicket: { kind: 'bowled', playerOut: striker, bowlerCredited: true },
+            ...flag,
           };
           events.push(ev);
           lastEvent = ev;
@@ -566,6 +619,7 @@ export function playHand(input: HandInput): HandState {
           batRuns: batPick,
           extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0 },
           freeHit,
+          ...flag,
         };
         events.push(ev);
         lastEvent = ev;
@@ -602,6 +656,7 @@ export function playHand(input: HandInput): HandState {
       done: false,
       next: i1.paused,
       innings: [i1.result],
+      starsUsed,
       lastEvent,
     };
   }
@@ -612,6 +667,7 @@ export function playHand(input: HandInput): HandState {
       done: false,
       next: i2.paused,
       innings: [i1.result, i2.result],
+      starsUsed,
       lastEvent,
     };
   }
@@ -634,6 +690,7 @@ export function playHand(input: HandInput): HandState {
           done: false,
           next: so1.paused,
           innings: [i1.result, i2.result],
+          starsUsed,
           lastEvent,
         };
       }
@@ -643,6 +700,7 @@ export function playHand(input: HandInput): HandState {
           done: false,
           next: so2.paused,
           innings: [i1.result, i2.result],
+          starsUsed,
           lastEvent,
         };
       }
@@ -665,6 +723,7 @@ export function playHand(input: HandInput): HandState {
   return {
     done: true,
     innings: [i1.result, i2.result],
+    starsUsed,
     lastEvent,
     result: {
       seed: input.seed,

@@ -53,6 +53,10 @@ export interface BallEvent {
   batRuns: number;
   extras: { wides: number; noballs: number; byes: number; legbyes: number };
   freeHit: boolean;
+  /** Hand cricket: a star batter's first "out", which does not count (docs/adr/0085). */
+  dropped?: true;
+  /** Hand cricket: a star bowler's danger ball. */
+  danger?: true;
   /** Hand cricket: runs taken off the total because the batter picked no number. */
   penalty?: number;
   wicket?: { kind: string; playerOut: number; bowlerCredited: boolean };

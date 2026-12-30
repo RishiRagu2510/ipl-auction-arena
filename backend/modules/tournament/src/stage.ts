@@ -390,6 +390,14 @@ export async function dueLive(db: SqlClient): Promise<string[]> {
   return rows.map((r) => r.season_id);
 }
 
+/** A star of one side: why, and his one bonus in this match. */
+export interface HandStarRow {
+  playerId: number;
+  franchiseId: number;
+  kind: 'PRICE' | 'FORM';
+  bonus: 'BAT' | 'BOWL' | 'BOTH';
+}
+
 export interface HandMatch {
   matchNo: number;
   humans: number[];
@@ -400,7 +408,12 @@ export interface HandMatch {
   tossWinner: number | null;
   choseTo: 'BAT' | 'BOWL' | null;
   /** Each ball's numbers, and the owners who sent none (missed). */
-  balls: Array<{ bat: number | null; bowl: number | null; missed?: number[] }>;
+  balls: Array<{
+    bat: number | null;
+    bowl: number | null;
+    missed?: number[];
+    danger?: boolean;
+  }>;
   bowlers: Array<{ innings: 1 | 2; over: number; bowler: number }>;
   /** The owners' changes to their sides, in the order made (the engine's HandChange). */
   changes: Array<{
@@ -409,7 +422,10 @@ export interface HandMatch {
     order?: number[];
     impact?: { in: number; out: number };
   }>;
+  /** The numbers sent for the ball being played, by franchise; `danger`: 1 for a danger ball. */
   pending: Record<string, number>;
+  /** Both sides' stars, fixed when the match begins. */
+  stars: HandStarRow[];
   deadline: number | null;
   remainingMs: number | null;
 }
@@ -426,6 +442,7 @@ type HandRow = {
   balls: HandMatch['balls'];
   bowlers: HandMatch['bowlers'];
   changes: HandMatch['changes'];
+  stars: HandMatch['stars'];
   pending: HandMatch['pending'];
   deadline: Date | null;
   remaining_ms: number | null;
@@ -443,6 +460,7 @@ const handOf = (r: HandRow): HandMatch => ({
   balls: r.balls,
   bowlers: r.bowlers,
   changes: r.changes,
+  stars: r.stars,
   pending: r.pending,
   deadline: r.deadline ? r.deadline.getTime() : null,
   remainingMs: r.remaining_ms,
@@ -451,7 +469,7 @@ const handOf = (r: HandRow): HandMatch => ({
 export async function handMatches(db: SqlClient, tournamentId: string): Promise<HandMatch[]> {
   const { rows } = await db.query<HandRow>(
     `SELECT match_no, humans, status, caller, call, coin, toss_winner, chose_to,
-            balls, bowlers, changes, pending, deadline, remaining_ms
+            balls, bowlers, changes, stars, pending, deadline, remaining_ms
        FROM tournament.hand WHERE tournament_id = $1 ORDER BY match_no`,
     [tournamentId],
   );
@@ -466,7 +484,7 @@ export async function handMatch(
 ): Promise<HandMatch | null> {
   const { rows } = await db.query<HandRow>(
     `SELECT match_no, humans, status, caller, call, coin, toss_winner, chose_to,
-            balls, bowlers, changes, pending, deadline, remaining_ms
+            balls, bowlers, changes, stars, pending, deadline, remaining_ms
        FROM tournament.hand WHERE tournament_id = $1 AND match_no = $2${lock ? ' FOR UPDATE' : ''}`,
     [tournamentId, matchNo],
   );
@@ -477,12 +495,19 @@ export async function handMatch(
 export async function createHand(
   db: SqlClient,
   tournamentId: string,
-  m: Pick<HandMatch, 'matchNo' | 'humans' | 'caller' | 'deadline'>,
+  m: Pick<HandMatch, 'matchNo' | 'humans' | 'caller' | 'deadline' | 'stars'>,
 ): Promise<void> {
   await db.query(
-    `INSERT INTO tournament.hand (tournament_id, match_no, humans, status, caller, deadline)
-     VALUES ($1, $2, $3, 'TOSS_CALL', $4, $5) ON CONFLICT (tournament_id, match_no) DO NOTHING`,
-    [tournamentId, m.matchNo, m.humans, m.caller, m.deadline ? new Date(m.deadline) : null],
+    `INSERT INTO tournament.hand (tournament_id, match_no, humans, status, caller, deadline, stars)
+     VALUES ($1, $2, $3, 'TOSS_CALL', $4, $5, $6) ON CONFLICT (tournament_id, match_no) DO NOTHING`,
+    [
+      tournamentId,
+      m.matchNo,
+      m.humans,
+      m.caller,
+      m.deadline ? new Date(m.deadline) : null,
+      JSON.stringify(m.stars),
+    ],
   );
 }
 

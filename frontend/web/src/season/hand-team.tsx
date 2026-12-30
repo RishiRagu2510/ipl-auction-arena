@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useState } from 'react';
 import { PlainTag } from '../player-tags';
 import { moved, swapNotice } from './hand-view';
+import { StarMark, type StarOf } from './stars';
 
 type Team = NonNullable<HandView['team']>;
 export type TeamChange = { order: number[] } | { impact: { in: number; out: number } };
@@ -16,10 +17,12 @@ const SELECT = 'min-h-11 w-full rounded-xl bg-night-900 px-3 ring-1 ring-night-5
 
 export function HandTeam({
   team,
+  star,
   disabled,
   onChange,
 }: {
   team: Team;
+  star: (playerId: number) => StarOf | undefined;
   disabled: boolean;
   onChange: (c: TeamChange) => void;
 }) {
@@ -43,7 +46,10 @@ export function HandTeam({
               className="flex items-center gap-2 rounded-lg bg-night-800 px-2.5 py-1.5"
             >
               <span className="min-w-0 flex-1">
-                <span className="mr-2 font-semibold">{p.name}</span>
+                <span className="mr-2 font-semibold">
+                  {p.name}
+                  <StarMark star={star(p.playerId)} />
+                </span>
                 {p.bowls ? <PlainTag>Bowls</PlainTag> : null}
               </span>
               <button

@@ -1,11 +1,11 @@
 // A short tour for somebody new (docs/adr/0083): one step at a time from left to right, each with a small
-// picture of the screen it is about. Opens once after signing up, and from How to play.
+// picture of the screen it is about. Opened from How to play; on the
+// screens themselves the pointer tour shows somebody around (guide.tsx).
 import { Button } from '@arena/ui';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
 import { Preview } from './preview';
-import { STEPS, tourOpens, tourSeen } from './steps';
+import { STEPS } from './steps';
 
 export function TourDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -75,20 +75,4 @@ export function TourDialog({ onClose }: { onClose: () => void }) {
       </div>
     </dialog>
   );
-}
-
-/** Opens the tour by itself for somebody who has just signed up. */
-export function FirstTour({ ready }: { ready: boolean }) {
-  const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
-  // Asked again on every page: somebody new may come from a page without it (signing up, the room).
-  useEffect(() => setOpen(tourOpens(pathname, ready)), [pathname, ready]);
-  return open ? (
-    <TourDialog
-      onClose={() => {
-        tourSeen();
-        setOpen(false);
-      }}
-    />
-  ) : null;
 }

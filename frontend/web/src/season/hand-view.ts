@@ -1,6 +1,15 @@
 // Pure helpers for the hand cricket card.
 import type { HandView, PlayerOfMatch } from '@arena/contracts';
 
+/** What a star's bonus did on the last ball, if one was used. */
+export function starLine(b: HandView['lastBall']): string | null {
+  if (!b?.dropped && !b?.danger) return null;
+  const danger = b.danger ? 'Danger ball! ' : '';
+  if (b.dropped)
+    return `${danger}Dropped! ${b.dropped.name} stays in: a star’s first out does not count.`;
+  return b.text === 'OUT' ? 'Danger ball! Out.' : 'Danger ball! The batter got away with it.';
+}
+
 /** The batters still to come with one of them a place earlier (-1) or later (1). */
 export function moved(ids: readonly number[], at: number, by: 1 | -1): number[] {
   const out = [...ids];

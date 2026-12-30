@@ -113,6 +113,8 @@ export function LeaguesPage() {
             type="button"
             role="tab"
             aria-selected={mobileTab === id}
+            // On a phone the other card is behind its tab.
+            data-guide={mobileTab === id ? undefined : id === 'JOIN' ? 'join' : 'create'}
             onClick={() => setMobileTab(id)}
             className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
               mobileTab === id ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
@@ -160,7 +162,7 @@ function CreateLeague() {
     }
   };
   return (
-    <Card>
+    <Card data-guide="create">
       <div className="mb-4 flex items-center gap-3">
         <span className="flex size-9 items-center justify-center rounded-xl bg-gold-400/15 text-gold-300 ring-1 ring-gold-400/30">
           <Trophy size={18} aria-hidden="true" />
@@ -193,7 +195,7 @@ function CreateLeague() {
         </p>
         <p className="text-sm text-ink-muted">Bots run the other nine until friends join.</p>
         {error ? <Alert tone="error">{error}</Alert> : null}
-        <Button type="submit" busy={busy}>
+        <Button type="submit" busy={busy} data-guide="create-go">
           Create league
         </Button>
       </form>
@@ -237,7 +239,7 @@ function JoinLeague() {
     }
   };
   return (
-    <Card>
+    <Card data-guide="join">
       <div className="mb-4 flex items-center gap-3">
         <span className="flex size-9 items-center justify-center rounded-xl bg-night-800 text-ink-muted ring-1 ring-night-700">
           <LogIn size={18} aria-hidden="true" />

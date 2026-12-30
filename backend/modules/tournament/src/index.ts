@@ -13,6 +13,7 @@ export type {
   BigLine,
   FixtureStage,
   HandMatch,
+  HandStarRow,
   LineupSource,
   LiveMatch,
   MatchFixture,

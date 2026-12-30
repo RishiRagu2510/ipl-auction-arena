@@ -52,12 +52,7 @@ test('before the auction: sign-in to the league room', async ({ page, browser, b
   await audit(page, 'welcome: error');
   await page.getByLabel('I am 18 or older.').check();
   await page.getByRole('button', { name: 'Start playing' }).click();
-  const tour = page.getByTestId('tour');
-  for (let i = 1; i <= 6; i++) {
-    await expect(tour).toContainText(`Step ${i} of 6`);
-    await audit(page, `tour: step ${i}`);
-    await tour.getByRole('button', { name: i < 6 ? 'Next' : 'Let’s play' }).click();
-  }
+  await skipTour(page); // looked at in tour.spec.ts
   await expect(page.getByRole('heading', { name: 'My leagues' })).toBeVisible();
   await audit(page, 'my leagues (empty)');
 

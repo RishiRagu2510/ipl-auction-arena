@@ -98,13 +98,17 @@ export function Card({
   className,
   children,
   as: Tag = 'section',
+  'data-guide': guide,
 }: {
   className?: string;
   children: ReactNode;
   as?: 'section' | 'div' | 'article';
+  /** What the pointer tour calls it (docs/adr/0084). */
+  'data-guide'?: string;
 }) {
   return (
     <Tag
+      data-guide={guide}
       className={cx(
         'rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700 shadow-xl shadow-black/30',
         className,

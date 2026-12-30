@@ -2,9 +2,10 @@
 // first time. Open to everyone. The README holds the full rules; keep the numbers here the same.
 import { Button, Card } from '@arena/ui';
 import { type ReactNode, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useMe } from '../queries';
 import { Title } from '../shell';
+import { startGuide } from '../tour/guide-steps';
 import { TourDialog } from '../tour/tour';
 
 const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
@@ -42,6 +43,7 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
       'On every ball, both sides pick 1, 2, 3, 4 or 6 in secret.',
       'Different numbers: the batter scores his number. The same number: he is out.',
       'You can pick 4 and 6 only twice each in an over, so choose when to use them.',
+      'Your 3 dearest players are stars (⭐), and so are up to 2 others in form (🔥: 35 runs or 2 wickets a match lately). Once a match a star batter survives his first out, and a star bowler has a danger ball: his number and the ones beside it are all out. An all-rounder has whichever comes first.',
       'Playing a friend, you have 7 seconds a ball. Miss one while batting and you lose 5 runs; miss one while bowling and it is a no-ball, with a free hit next.',
       'My team, during the match: change who bats next, and once a match bring on an Impact substitute, at the start of an over or right after a wicket.',
       'Miss two in a row and the computer plays for you until you pick again.',
@@ -76,15 +78,28 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
 
 export function HowToPlayPage() {
   const me = useMe();
+  const navigate = useNavigate();
   const [tour, setTour] = useState(false);
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4" data-testid="how-to-play">
       <Title sub="Buy a team, play your friends, win the season, then do it again.">
         How to play
       </Title>
-      <Button variant="secondary" className="self-start" onClick={() => setTour(true)}>
-        Show me the tour
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {me.data?.state === 'READY' ? (
+          <Button
+            onClick={() => {
+              startGuide();
+              void navigate('/home');
+            }}
+          >
+            Show me around the screens
+          </Button>
+        ) : null}
+        <Button variant="secondary" onClick={() => setTour(true)}>
+          The game in 6 pictures
+        </Button>
+      </div>
       {tour ? <TourDialog onClose={() => setTour(false)} /> : null}
       {PARTS.map((p) => (
         <Card key={p.id}>

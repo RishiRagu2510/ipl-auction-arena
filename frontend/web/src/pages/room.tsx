@@ -553,7 +553,11 @@ export function RoomPage() {
                   an owner.
                   <span className="max-lg:hidden"> During the auction, press B to bid.</span>
                 </p>
-                <Button disabled={!live} onClick={() => conn.current?.send('auction.start', {})}>
+                <Button
+                  data-guide="start-auction"
+                  disabled={!live}
+                  onClick={() => conn.current?.send('auction.start', {})}
+                >
                   Start the auction
                 </Button>
               </Card>
@@ -809,6 +813,7 @@ function MobileBidBar({
 }) {
   return (
     <div
+      data-guide="bid-bar"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-night-700 bg-night-900/95 px-4 py-3 backdrop-blur lg:hidden"
       data-testid="mobile-bid-bar"
     >

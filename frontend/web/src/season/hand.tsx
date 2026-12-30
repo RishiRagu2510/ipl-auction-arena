@@ -21,10 +21,12 @@ import {
   playerOfMatchLine,
   prompt,
   scoreLine,
+  starLine,
   tossLine,
 } from './hand-view';
 import { matchShare } from './share';
 import { ShareLink } from './share-link';
+import { StarMark } from './stars';
 import { handFigures } from './story';
 import { Landmark } from './story-view';
 import { TeamBadge } from './team-badge';
@@ -35,7 +37,7 @@ export interface HandSource {
   title: string;
   view: () => Promise<HandView>;
   toss: (b: { call?: 'HEADS' | 'TAILS'; choseTo?: 'BAT' | 'BOWL' }) => Promise<unknown>;
-  pick: (ball: number, pick: number) => Promise<unknown>;
+  pick: (ball: number, pick: number, danger: boolean) => Promise<unknown>;
   bowler: (playerId: number) => Promise<unknown>;
   team: (change: TeamChange) => Promise<unknown>;
 }
@@ -58,7 +60,7 @@ export function HandMatchCard({
         title: `Match ${matchNo}`,
         view: () => api.hand(seasonId, matchNo),
         toss: (b) => api.handToss(seasonId, matchNo, b),
-        pick: (ball, pick) => api.handPick(seasonId, matchNo, ball, pick),
+        pick: (ball, pick, danger) => api.handPick(seasonId, matchNo, ball, pick, danger),
         bowler: (id) => api.handBowler(seasonId, matchNo, id),
         team: (change) => api.handTeam(seasonId, matchNo, change),
       }}
@@ -99,6 +101,8 @@ export function HandCard({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [chosenTab, setTab] = useState<'LIVE' | 'TEAM' | 'SCORECARD'>('LIVE');
+  // The ball the danger ball is meant for, so that it never carries over to the next one.
+  const [dangerAt, setDangerAt] = useState<number | null>(null);
   const [seenOver, setSeenOver] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<
     Array<{ ball: number; innings: number; over: number; text: string; title: string }>
@@ -140,7 +144,7 @@ export function HandCard({
           ball: v.ball,
           innings: inn,
           over: ov,
-          text: lb.text === 'OUT' ? 'W' : String(lb.bat ?? lb.text),
+          text: lb.text === 'OUT' ? 'W' : lb.dropped ? '0' : String(lb.bat ?? lb.text),
           title: `Bat ${lb.bat ?? '–'} · Bowl ${lb.bowl ?? '–'} → ${lb.text}`,
         },
       ].slice(-12);
@@ -168,6 +172,10 @@ export function HandCard({
     }
   };
   const n = v.next;
+  const danger = Boolean(n?.danger) && dangerAt === v.ball;
+  const starred = starLine(v.lastBall);
+  const starOf = (id: number) => v.stars.find((s) => s.playerId === id);
+  const withStar = <T extends { playerId: number }>(p: T) => ({ ...p, star: starOf(p.playerId) });
   // No team to change before the toss, after the match, or for somebody watching.
   const tab = chosenTab === 'TEAM' && !v.team ? 'LIVE' : chosenTab;
   const buttons = pickButtons(v);
@@ -201,6 +209,7 @@ export function HandCard({
                 key={t}
                 type="button"
                 aria-pressed={tab === t}
+                data-guide={t === 'TEAM' ? 'my-team' : undefined}
                 onClick={() => setTab(t)}
                 className={`min-h-8 rounded-md px-3 text-xs font-semibold transition ${
                   tab === t ? 'bg-gold-400 text-night-950' : 'text-ink-muted hover:text-ink'
@@ -296,10 +305,14 @@ export function HandCard({
               </p>
               <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-6">
                 {inn.batting?.length ? (
-                  <BattersTable rows={tab === 'SCORECARD' ? inn.batting : inn.batting.slice(-2)} />
+                  <BattersTable
+                    rows={(tab === 'SCORECARD' ? inn.batting : inn.batting.slice(-2)).map(withStar)}
+                  />
                 ) : null}
                 {inn.bowling?.length ? (
-                  <BowlersTable rows={tab === 'SCORECARD' ? inn.bowling : inn.bowling.slice(-2)} />
+                  <BowlersTable
+                    rows={(tab === 'SCORECARD' ? inn.bowling : inn.bowling.slice(-2)).map(withStar)}
+                  />
                 ) : null}
               </div>
             </div>
@@ -370,8 +383,47 @@ export function HandCard({
         </div>
       ) : null}
 
+      {tab === 'LIVE' && starred ? (
+        <p
+          className="rounded-lg bg-gold-400/10 px-3 py-2 font-semibold text-gold-300 ring-1 ring-gold-400/40"
+          role="status"
+          data-testid="star-line"
+        >
+          {starred}
+        </p>
+      ) : null}
+
+      {tab === 'LIVE' && n?.danger ? (
+        <button
+          type="button"
+          aria-pressed={danger}
+          disabled={busy || !live || v.myPick !== null}
+          onClick={() => setDangerAt(danger ? null : v.ball)}
+          className={`flex min-h-11 flex-wrap items-center gap-x-2 rounded-xl px-3 py-2 text-left ring-1 disabled:opacity-50 ${
+            danger
+              ? 'bg-gold-400 text-night-950 ring-gold-400'
+              : 'bg-gold-400/10 text-gold-300 ring-gold-400/50 hover:bg-gold-400/20'
+          }`}
+        >
+          <span className="font-bold">
+            {danger ? (
+              'Danger ball is on'
+            ) : (
+              <>
+                <span aria-hidden="true">⭐</span> Danger ball
+              </>
+            )}
+          </span>
+          <span className="text-xs">
+            {danger
+              ? 'Now pick a number: it and the ones beside it are out.'
+              : `${n.bowler.name} has one: your number and the ones beside it are all out.`}
+          </span>
+        </button>
+      ) : null}
+
       {tab === 'LIVE' && v.status === 'PLAYING' && (v.myTurn === 'BAT' || v.myTurn === 'BOWL') ? (
-        <fieldset className="mb-1" data-testid="hand-picks">
+        <fieldset className="mb-1" data-testid="hand-picks" data-guide="picks">
           <legend className="sr-only">Your number</legend>
           <div className="grid grid-cols-5 gap-2">
             {buttons.map((b) => (
@@ -380,7 +432,7 @@ export function HandCard({
                 className="min-h-14 text-xl"
                 variant={b.chosen ? 'primary' : 'secondary'}
                 disabled={!b.enabled || busy || !live}
-                onClick={() => run(() => source.pick(v.ball, b.n))}
+                onClick={() => run(() => source.pick(v.ball, b.n, danger))}
               >
                 {b.n}
               </Button>
@@ -409,7 +461,10 @@ export function HandCard({
                       : 'bg-night-900/70 text-ink ring-night-700 hover:bg-night-900 hover:ring-night-500'
                   }`}
                 >
-                  <span className="block">{o.name}</span>
+                  <span className="block">
+                    {o.name}
+                    <StarMark star={starOf(o.playerId)} />
+                  </span>
                   <span className="block font-normal text-ink-muted">{figures(o.playerId)}</span>
                 </button>
               );
@@ -420,6 +475,7 @@ export function HandCard({
       {tab === 'TEAM' && v.team ? (
         <HandTeam
           team={v.team}
+          star={starOf}
           disabled={busy || !live || v.paused}
           onChange={(c) => void run(() => source.team(c))}
         />
@@ -459,10 +515,10 @@ export function HandCard({
             ) : null}
           </div>
           <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 md:gap-6">
-            <BattersTable rows={[{ ...n.striker, strike: true }, n.nonStriker]} />
+            <BattersTable rows={[{ ...n.striker, strike: true }, n.nonStriker].map(withStar)} />
             <BowlersTable
               rows={bowlersNow(v).map((b) => ({
-                ...b,
+                ...withStar(b),
                 note: b.current ? 'this over' : 'last over',
               }))}
             />

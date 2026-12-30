@@ -8,7 +8,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../client';
 import { useConfig, useMe } from '../queries';
 import { Loading, Title } from '../shell';
-import { wantTour } from '../tour/steps';
+import { startGuide } from '../tour/guide-steps';
 
 export function WelcomePage() {
   const me = useMe();
@@ -45,7 +45,7 @@ export function WelcomePage() {
         privacyVersion: me.data?.privacyVersion ?? '',
         analyticsConsent: usage,
       });
-      wantTour();
+      startGuide();
       await qc.invalidateQueries({ queryKey: ['me'] });
       navigate(next, { replace: true });
     } catch (err) {

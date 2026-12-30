@@ -99,6 +99,7 @@ export function LeaguePage() {
           <div className="flex flex-col gap-2">
             <Link
               to={`/league/${leagueId}/room`}
+              data-guide="enter"
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-400 px-4 py-2 font-semibold text-night-950 hover:bg-gold-300"
             >
               <DoorOpen size={18} aria-hidden="true" /> Enter the room
@@ -116,6 +117,7 @@ export function LeaguePage() {
               </Button>
               <Button
                 variant="secondary"
+                data-guide="invite"
                 onClick={() =>
                   navigator.clipboard
                     ?.writeText(`${window.location.origin}/home?join=${l.roomCode}`)
@@ -133,7 +135,7 @@ export function LeaguePage() {
             </div>
           </div>
         </Card>
-        <Card>
+        <Card data-guide="teams">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold">Franchises</h2>
             <span className="rounded-full bg-night-800 px-2.5 py-0.5 text-xs font-medium text-ink-muted ring-1 ring-night-700">

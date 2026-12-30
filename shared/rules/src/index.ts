@@ -109,6 +109,8 @@ export {
   playoffSeeds,
   standings,
 } from './standings';
+export type { Star, StarBonus, StarPlayer } from './stars';
+export { FORM_STARS, PRICE_STARS, starsOf } from './stars';
 export type { MatchLine, PlayerStats } from './stats';
 export { addStats, careerStats, emptyStats, headToHead, matchStats } from './stats';
 export type { SeasonPlayer } from './team-of-season';

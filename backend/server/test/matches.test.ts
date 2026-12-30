@@ -650,6 +650,7 @@ describe('hand cricket', () => {
       let over = { key: '', bowler: 0, last: 0 };
       // Changes during the match (docs/adr/0081): a new order, then the Impact Player.
       let [ordered, came] = [0, 0];
+      let dangers = 0; // balls with my star bowler's bonus (docs/adr/0085)
       const code = (r: { body: unknown }) => (r.body as { error?: { code: string } }).error?.code;
       const team = (body: unknown) => call('POST', `${path}/team`, creator, body);
       for (let i = 0; h.status !== 'DONE'; i++) {
@@ -700,14 +701,28 @@ describe('hand cricket', () => {
         else {
           const allowed = h.next?.allowed ?? [];
           const pick = allowed[i % allowed.length];
+          const danger = h.next?.danger === true;
+          if (!danger)
+            expect(
+              code(
+                await call('POST', `${path}/pick`, creator, { ball: h.ball, pick, danger: true }),
+              ),
+            ).toBe('HAND_REFUSED');
           // Against a bot there is no clock: a late look costs nothing.
           if (i % 10 === 5) {
             await row("deadline = now() - interval '1 second'");
             const same = await hand();
             expect([same.ball, same.deadline]).toEqual([h.ball, null]);
           }
-          const r = await call('POST', `${path}/pick`, creator, { ball: h.ball, pick });
+          const r = await call('POST', `${path}/pick`, creator, { ball: h.ball, pick, danger });
           expect(r.status).toBe(204);
+          if (danger) {
+            dangers++;
+            const bowler = h.next?.bowler.playerId;
+            const now = await hand();
+            expect(now.lastBall?.danger).toBe(true);
+            expect(now.stars.find((x) => x.playerId === bowler)?.used).toBe(true);
+          }
         }
         h = await hand();
       }
@@ -741,6 +756,10 @@ describe('hand cricket', () => {
       expect([ordered, came].every(Boolean)).toBe(true);
       const card = (await call('GET', `/api/seasons/${seasonId}/scorecard/${matchNo}`, creator))
         .body as Scorecard;
+      // Three dear players a side at least; every danger ball of mine is on the scorecard.
+      expect(h.stars.filter((x) => x.kind === 'PRICE')).toHaveLength(6);
+      const used = (card.bonuses ?? []).filter((b) => b.kind === 'DANGER');
+      expect(used.length).toBeGreaterThanOrEqual(dangers);
       expect(card.impact.map((x) => x.in.playerId)).toContain(came);
     }
   }, 170_000);

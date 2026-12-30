@@ -20,6 +20,7 @@ import {
   xiReport,
 } from './lineup';
 import { FormLine } from './scouting';
+import { StarMark } from './stars';
 
 type Player = Squad[number];
 
@@ -122,11 +123,12 @@ export function LineupEditor({
   );
   const full = draft.xi.length >= 11;
   const form = new Map((scout?.form ?? []).map((f) => [f.playerId, f]));
+  const stars = new Map((scout?.stars ?? []).map((s) => [s.playerId, s]));
   const about = (p: Player) => {
     const f = form.get(p.playerId);
     return (
       <>
-        <PlayerName p={p} />
+        <PlayerName p={p} mark={<StarMark star={stars.get(p.playerId)} />} />
         {f ? <FormLine form={f} role={p.role} /> : null}
       </>
     );
@@ -189,12 +191,23 @@ export function LineupEditor({
                 : 'C is your captain and WK your wicketkeeper. The arrows change the batting order.'}
         </p>
         {scout?.suggested ? (
-          <Button variant="secondary" onClick={() => change(draftOf(scout.suggested))}>
+          <Button
+            variant="secondary"
+            data-guide="suggest"
+            onClick={() => change(draftOf(scout.suggested))}
+          >
             <Wand2 size={16} aria-hidden="true" />
             Suggest my XI
           </Button>
         ) : null}
       </div>
+      {stars.size ? (
+        <p className="text-xs text-ink-muted" data-testid="stars-note">
+          <span aria-hidden="true">⭐</span> Your 3 dearest players and{' '}
+          <span aria-hidden="true">🔥</span> up to 2 others in form are stars. Ball by ball, a star
+          batter survives his first out and a star bowler has one danger ball.
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[3fr_2fr]">
         <Box title="Batting order" count={`${xi.length}/11`}>
           {xi.length ? (
@@ -319,7 +332,12 @@ export function LineupEditor({
               </ul>
             ) : null}
             {problem ? <Alert tone="error">{problem}</Alert> : null}
-            <Button disabled={!live || !result.lineup} busy={busy} onClick={submit}>
+            <Button
+              data-guide="save"
+              disabled={!live || !result.lineup}
+              busy={busy}
+              onClick={submit}
+            >
               {saved ? 'Lineup saved' : 'Save lineup'}
             </Button>
           </TeamCheck>

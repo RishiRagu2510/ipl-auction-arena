@@ -96,6 +96,11 @@ export async function scorecard(
   const named = (id: number) => ({ playerId: id, name: info2.get(id)?.name ?? `Player ${id}` });
   const nameOf = (id: number) => named(id).name;
   const best = bestPlayer(card, nameOf);
+  // Stars' bonuses in the 20 overs a side (docs/adr/0085).
+  const bonuses = card.events.flatMap(({ innings, over, ...e }) => [
+    ...(e.danger ? [{ player: named(e.bowler), kind: 'DANGER' as const, innings, over }] : []),
+    ...(e.dropped ? [{ player: named(e.batter), kind: 'DROPPED' as const, innings, over }] : []),
+  ]);
   return {
     seasonNo: info.seasonNo,
     matchNo,
@@ -171,6 +176,7 @@ export async function scorecard(
       over: s.over,
       ...(s.ball === undefined ? {} : { afterWicket: true }),
     })),
+    ...(bonuses.length ? { bonuses } : {}),
     superOvers: card.superOvers.map((so) => ({
       innings: so.innings.map((inn, i) => ({
         franchiseId: inn.franchiseId,

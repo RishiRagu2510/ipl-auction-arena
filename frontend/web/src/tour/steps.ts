@@ -1,4 +1,4 @@
-// The tour's words and when it opens by itself (docs/adr/0083). The README holds the rules; keep the numbers
+// The words of the tour in pictures (docs/adr/0083). The README holds the rules; keep the numbers
 // here and on How to play the same.
 export type Scene = 'LEAGUE' | 'AUCTION' | 'SQUAD' | 'MATCH' | 'TABLE' | 'NEXT';
 
@@ -34,33 +34,3 @@ export const STEPS: readonly { scene: Scene; title: string; text: string }[] = [
     text: 'Keep some of your players, take one back with a Right to Match card, and bid in the next auction. Your league keeps its history.',
   },
 ];
-
-const KEY = 'tour';
-// Storage may be unavailable (private mode): then it is remembered until a reload.
-let wanted = false;
-
-/** Someone has just signed up: the tour opens on the next page. */
-export function wantTour() {
-  wanted = true;
-  try {
-    localStorage.setItem(KEY, 'new');
-  } catch {}
-}
-
-/** Seen or skipped: it does not open by itself again. */
-export function tourSeen() {
-  wanted = false;
-  try {
-    localStorage.removeItem(KEY);
-  } catch {}
-}
-
-/** Opens by itself for a new person, but never over the live room or while signing up. */
-export function tourOpens(path: string, ready: boolean): boolean {
-  if (!ready || path === '/welcome' || path.endsWith('/room')) return false;
-  try {
-    return wanted || localStorage.getItem(KEY) === 'new';
-  } catch {
-    return wanted;
-  }
-}

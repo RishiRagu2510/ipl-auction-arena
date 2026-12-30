@@ -226,7 +226,7 @@ export function LotPanel({
         </div>
       </div>
       {isCreator && !view.finished ? (
-        <div className="mb-4 flex flex-wrap gap-1.5">
+        <div data-guide="skip" className="mb-4 flex flex-wrap gap-1.5">
           {view.paused ? (
             <Button className={SMALL} variant="secondary" onClick={onResume}>
               Resume
@@ -318,7 +318,7 @@ export function LotPanel({
 
       {lot ? (
         <div className="flex flex-col gap-5">
-          <div>
+          <div data-guide="lot">
             <p
               className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl"
               data-testid="lot-player"
@@ -350,7 +350,10 @@ export function LotPanel({
               ) : null}
             </div>
           </div>
-          <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-night-800/70 p-4 ring-1 ring-night-700">
+          <div
+            data-guide="lot"
+            className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-night-800/70 p-4 ring-1 ring-night-700"
+          >
             <div>
               <div className="flex items-center gap-2">
                 <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">
@@ -404,6 +407,7 @@ export function LotPanel({
                     onClick={() => option.amount !== null && onBid(option.amount)}
                     aria-keyshortcuts="B"
                     data-testid="bid-button"
+                    data-guide="bid"
                   >
                     <Gavel size={20} aria-hidden="true" />
                     {option.amount !== null ? `Bid ${formatLakh(option.amount)}` : 'Bid'}

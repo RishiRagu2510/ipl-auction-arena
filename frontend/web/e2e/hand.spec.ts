@@ -46,7 +46,10 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   const said = new Set<string>();
   const press = (name: string) => page.getByRole('button', { name, exact: true });
   let [reordered, swapped] = [false, false];
+  const shots = { danger: false, dropped: false };
   const myTeam = page.getByTestId('hand-team');
+  // The end-of-over box may come up at any moment.
+  await page.addLocatorHandler(press('Continue'), (b) => b.click());
   for (let i = 0; i < 2000 && !(await next.isVisible()); i++) {
     for (const b of [press('Continue'), press('Heads'), press('Bat first')])
       if (await b.isVisible()) await b.click({ timeout: 2000 }).catch(() => {});
@@ -79,6 +82,28 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
       swapped = true;
       await press('Live').click();
     }
+    // A star to bowl, so that there is a danger ball.
+    const starBowler = page.getByRole('button', { name: /one danger ball/ }).first();
+    if (!shots.danger && (await starBowler.isVisible()))
+      await starBowler.click({ timeout: 2000 }).catch(() => {});
+    const dangerBall = page.getByRole('button', { name: /Danger ball/ });
+    // Not switched off again before the number is picked.
+    if (
+      (await dangerBall.isEnabled({ timeout: 50 }).catch(() => false)) &&
+      (await dangerBall.getAttribute('aria-pressed', { timeout: 200 }).catch(() => '')) === 'false'
+    ) {
+      await dangerBall.click({ timeout: 2000 }).catch(() => {});
+      if (!shots.danger && (await dangerBall.isVisible())) {
+        await page.screenshot({ path: info.outputPath('danger.png'), fullPage: true });
+        await audit(page, 'hand cricket: danger ball');
+        shots.danger = true;
+      }
+    }
+    const starred = page.getByTestId('star-line');
+    if (!shots.dropped && (await starred.getByText('Dropped!').isVisible())) {
+      await page.screenshot({ path: info.outputPath('dropped.png'), fullPage: true });
+      shots.dropped = true;
+    }
     const pick = page.getByTestId('hand-picks').locator('button:enabled');
     const n = await pick.count();
     if (n)
@@ -87,7 +112,8 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
         .click({ timeout: 2000 })
         .catch(() => {});
   }
-  expect([reordered, swapped]).toEqual([true, true]);
+  expect([reordered, swapped, shots.danger]).toEqual([true, true, true]);
+  info.annotations.push({ type: 'stars', description: JSON.stringify(shots) });
   await expect(next).toHaveCount(1);
   info.annotations.push({ type: 'landmarks', description: [...said].join(' ') });
   await page.waitForTimeout(1500); // the last cheer follows its ball

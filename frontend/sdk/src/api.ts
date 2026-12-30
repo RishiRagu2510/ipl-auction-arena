@@ -203,12 +203,12 @@ export function createApi(o: ApiOptions = {}) {
       call('GET', `/seasons/${seasonId}/hand/${matchNo}`, HandView),
     handToss: (seasonId: string, matchNo: number, b: z.infer<typeof HandTossRequest>) =>
       call('POST', `/seasons/${seasonId}/hand/${matchNo}/toss`, null, HandTossRequest.parse(b)),
-    handPick: (seasonId: string, matchNo: number, ball: number, pick: number) =>
+    handPick: (seasonId: string, matchNo: number, ball: number, pick: number, danger?: boolean) =>
       call(
         'POST',
         `/seasons/${seasonId}/hand/${matchNo}/pick`,
         null,
-        HandPickRequest.parse({ ball, pick }),
+        HandPickRequest.parse({ ball, pick, ...(danger ? { danger } : {}) }),
       ),
     handBowler: (seasonId: string, matchNo: number, bowler: number) =>
       call(
@@ -232,12 +232,12 @@ export function createApi(o: ApiOptions = {}) {
     quick: (id: string, host: number) => call('GET', `/leagues/${id}/quick/${host}`, HandView),
     quickToss: (id: string, host: number, b: z.infer<typeof HandTossRequest>) =>
       call('POST', `/leagues/${id}/quick/${host}/toss`, null, HandTossRequest.parse(b)),
-    quickPick: (id: string, host: number, ball: number, pick: number) =>
+    quickPick: (id: string, host: number, ball: number, pick: number, danger?: boolean) =>
       call(
         'POST',
         `/leagues/${id}/quick/${host}/pick`,
         null,
-        HandPickRequest.parse({ ball, pick }),
+        HandPickRequest.parse({ ball, pick, ...(danger ? { danger } : {}) }),
       ),
     quickBowler: (id: string, host: number, bowler: number) =>
       call(

@@ -112,6 +112,7 @@ export function MatchesCard({
             {isCreator ? (
               <Button
                 className="self-start"
+                data-guide="start-matches"
                 disabled={!live}
                 busy={busy}
                 onClick={() => run(() => api.startMatches(seasonId))}
@@ -220,7 +221,7 @@ export function MatchesCard({
                       Play your match over by over (your calls before each over), or let it be
                       simulated quickly. If you choose neither, the AI covers your side.
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div data-guide="play" className="flex flex-wrap gap-2 self-start">
                       <Button
                         disabled={!live}
                         busy={busy}

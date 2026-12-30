@@ -6,7 +6,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { ratingsVersion } from '@arena/catalog';
 import type { HandView, QuickMatch, QuickMatches } from '@arena/contracts';
 import { humanOwners, memberFranchise } from '@arena/league';
-import { aiLineup, canFieldXi } from '@arena/rules';
+import { aiLineup, canFieldXi, starsOf } from '@arena/rules';
 import { type HandInput, playHand, type TeamSheet } from '@arena/sim-engine';
 import type { HandMatch } from '@arena/tournament';
 import type { Db } from '../db/client';
@@ -50,6 +50,8 @@ interface Stored {
   hostSheet: TeamSheet;
   guestSheet: TeamSheet;
   names: Record<string, string>;
+  /** The dearest players only: these matches keep no form. */
+  stars?: HandMatch['stars'];
 }
 
 const keyOf = (d: QuickDeps, leagueId: string, host: number) =>
@@ -95,7 +97,7 @@ async function me(d: QuickDeps, leagueId: string, userId: string): Promise<numbe
   return franchise;
 }
 
-const begin = (m: Pick<Stored, 'host' | 'guest'>, humans: number[]): HandMatch => ({
+const begin = (m: Pick<Stored, 'host' | 'guest' | 'stars'>, humans: number[]): HandMatch => ({
   matchNo: m.host,
   humans,
   status: 'TOSS_CALL',
@@ -108,6 +110,7 @@ const begin = (m: Pick<Stored, 'host' | 'guest'>, humans: number[]): HandMatch =
   balls: [],
   bowlers: [],
   changes: [],
+  stars: m.stars ?? [],
   pending: {},
   deadline: Date.now() + HAND_TOSS_MS,
   remainingMs: null,
@@ -146,13 +149,17 @@ export async function startQuick(
     if (!canFieldXi(squad)) throw new HttpError('QUICK_NO_SQUAD');
     return teamSheet(f, squad, { franchiseId: f, ...aiLineup(squad), source: 'AI' });
   };
+  const stars = [host, opponent].flatMap((franchiseId) =>
+    starsOf(teams.get(franchiseId) ?? []).map((s) => ({ ...s, franchiseId })),
+  );
   const friend = (await humanOwners(d.db, leagueId)).get(opponent);
   const made: Stored = {
     host,
     guest: opponent,
     createdAt: Date.now(),
     seed: randomInt(0, 2 ** 32),
-    hand: friend ? null : begin({ host, guest: opponent }, [host]),
+    hand: friend ? null : begin({ host, guest: opponent, stars }, [host]),
+    stars,
     hostSheet: sheet(host),
     guestSheet: sheet(opponent),
     names: Object.fromEntries(
@@ -207,6 +214,7 @@ function inputOf(m: Stored, h: HandMatch): HandInput {
     balls: h.balls as HandInput['balls'],
     bowlers: h.bowlers,
     changes: h.changes ?? [], // a match begun before there were any
+    stars: h.stars ?? [],
     overs: QUICK_OVERS,
   };
 }
@@ -254,7 +262,7 @@ export async function quickPick(
   leagueId: string,
   userId: string,
   host: number,
-  body: { ball: number; pick: number },
+  body: { ball: number; pick: number; danger?: boolean | undefined },
 ) {
   await change(d, leagueId, userId, host, async (m, franchise) =>
     pickMove(playing(m), async () => inputOf(m, playing(m)), franchise, body),

@@ -44,7 +44,16 @@ function handBall(input: HandInput, h: HandMatch): HandMatch {
       ? null
       : handPick(input.seed, step + 1, next.bowlAllowed));
   const missed = h.humans.filter((id) => h.pending[String(id)] === undefined);
-  const balls = [...h.balls, { bat, bowl, ...(missed.length ? { missed } : {}) }];
+  // The computer bowls a star's danger ball at a moment nobody can foresee: 1 ball in 6.
+  const danger =
+    next.danger &&
+    (here(next.fielding)
+      ? h.pending.danger === 1
+      : handPick(input.seed ^ 0x5da12, step, [1, 2, 3, 4, 5, 6]) === 1);
+  const balls = [
+    ...h.balls,
+    { bat, bowl, ...(danger ? { danger } : {}), ...(missed.length ? { missed } : {}) },
+  ];
   const after = playHand({ ...input, balls: balls as HandBalls });
   const { done } = after;
   return {
@@ -108,7 +117,7 @@ export async function pickMove(
   h: HandMatch,
   input: Input,
   franchise: number,
-  body: { ball: number; pick: number },
+  body: { ball: number; pick: number; danger?: boolean | undefined },
 ): Promise<HandMatch> {
   if (h.status !== 'PLAYING') throw new HttpError('HAND_CLOSED');
   if (!h.humans.includes(franchise)) throw new HttpError('HAND_REFUSED');
@@ -128,7 +137,15 @@ export async function pickMove(
   // 1, 2, 3, 4 or 6, and a 4 or a 6 at most twice an over: the server checks, not the buttons.
   const allowed = next.batting === franchise ? next.batAllowed : next.bowlAllowed;
   if (!allowed.some((n) => n === body.pick)) throw new HttpError('HAND_REFUSED');
-  const picked = { ...h, pending: { ...h.pending, [String(franchise)]: body.pick } };
+  if (body.danger && !(next.fielding === franchise && next.danger))
+    throw new HttpError('HAND_REFUSED');
+  // A number sent again takes the place of the first, with or without the danger ball.
+  const others = Object.fromEntries(Object.entries(h.pending).filter(([k]) => k !== 'danger'));
+  const kept = next.fielding === franchise ? others : h.pending;
+  const picked: HandMatch = {
+    ...h,
+    pending: { ...kept, [String(franchise)]: body.pick, ...(body.danger ? { danger: 1 } : {}) },
+  };
   return h.humans.every((id) => picked.pending[String(id)] !== undefined || handAway(now.balls, id))
     ? handBall(now, picked)
     : picked;
@@ -321,6 +338,7 @@ export function handViewOf(
           bowlerOptions: n.bowlerOptions.map((id) => ({ playerId: id, name: nameOf(id) })),
           freeHit: n.freeHit,
           allowed: n.batting === franchise ? n.batAllowed : n.bowlAllowed,
+          ...(n.fielding === franchise && plays && n.danger ? { danger: true } : {}),
         }
       : null,
     lastBall: h.balls.length
@@ -332,6 +350,12 @@ export function handViewOf(
             : state?.lastEvent?.kind === 'NOBALL'
               ? 'No-ball'
               : String(state?.lastEvent?.batRuns ?? 0),
+          ...(state?.lastEvent?.dropped
+            ? {
+                dropped: { playerId: state.lastEvent.batter, name: nameOf(state.lastEvent.batter) },
+              }
+            : {}),
+          ...(state?.lastEvent?.danger ? { danger: true } : {}),
         }
       : null,
     ...(mine
@@ -351,6 +375,12 @@ export function handViewOf(
           },
         }
       : {}),
+    stars: (h.stars ?? []).map((s) => ({
+      playerId: s.playerId,
+      kind: s.kind,
+      bonus: s.bonus,
+      used: state?.starsUsed.includes(s.playerId) ?? false,
+    })),
     ...(away.length ? { computerFor: away } : {}),
     ...(best ? { playerOfMatch: best } : {}),
     ...(c.overs ? { overs: c.overs } : {}),

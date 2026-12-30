@@ -330,3 +330,86 @@ describe('changes during a hand cricket match (docs/adr/0081)', () => {
     }
   });
 });
+
+describe('stars (docs/adr/0085)', () => {
+  const striker = home.battingOrder[0]?.playerId as number;
+  const bowler = playHand(base([])).next?.bowler as number;
+  const star = (playerId: number, bonus: 'BAT' | 'BOWL' | 'BOTH') => ({
+    stars: [{ playerId, bonus }],
+  });
+
+  it('a star batter’s first out does not count, his second does', () => {
+    const out: HandBall = { bat: 3, bowl: 3 };
+    const one = playHand(base([out], star(striker, 'BAT')));
+    expect(one.innings[0]).toMatchObject({ runs: 0, wickets: 0, legalBalls: 1 });
+    expect(one.next?.striker).toBe(striker);
+    expect(one.lastEvent?.dropped).toBe(true);
+    expect(one.starsUsed).toEqual([striker]);
+    expect(playHand(base([out, out], star(striker, 'BAT'))).innings[0]?.wickets).toBe(1);
+  });
+
+  it('a danger ball: his number and the ones beside it are out, once', () => {
+    const at = (bat: HandPick, bowl: HandPick, extra: Partial<HandBall> = { danger: true }) =>
+      playHand(base([{ bat, bowl, ...extra }], star(bowler, 'BOWL')));
+    const outOn = (bowl: HandPick) =>
+      ([1, 2, 3, 4, 6] as const).filter((bat) => at(bat, bowl).innings[0]?.wickets === 1);
+    expect([outOn(1), outOn(3), outOn(4), outOn(6)]).toEqual([
+      [1, 2],
+      [2, 3, 4],
+      [3, 4, 6],
+      [4, 6],
+    ]);
+    expect(at(2, 3, {}).innings[0]).toMatchObject({ wickets: 0, runs: 2 });
+    const ball: HandBall = { bat: 6, bowl: 1, danger: true };
+    const twice = playHand(base([ball, { bat: 2, bowl: 3, danger: true }], star(bowler, 'BOWL')));
+    expect(twice.innings[0]).toMatchObject({ wickets: 0, runs: 8 });
+    expect(twice.next?.danger).toBe(false);
+  });
+
+  it('nobody else has one, and not on a free hit', () => {
+    const free = (extra: Partial<HandInput>) =>
+      playHand(
+        base(
+          [
+            { bat: 1, bowl: null },
+            { bat: 2, bowl: 3, danger: true },
+          ],
+          extra,
+        ),
+      );
+    expect(playHand(base([{ bat: 2, bowl: 3, danger: true }])).innings[0]?.wickets).toBe(0);
+    expect(free(star(bowler, 'BOWL')).innings[0]?.wickets).toBe(0);
+    expect(free(star(bowler, 'BOWL')).starsUsed).toEqual([]);
+    expect(playHand(base([], star(bowler, 'BAT'))).next?.danger).toBe(false);
+  });
+
+  it('a star batter survives a danger ball; both bonuses are gone', () => {
+    const s = playHand(
+      base([{ bat: 2, bowl: 3, danger: true }], {
+        stars: [
+          { playerId: striker, bonus: 'BOTH' },
+          { playerId: bowler, bonus: 'BOTH' },
+        ],
+      }),
+    );
+    expect(s.innings[0]?.wickets).toBe(0);
+    expect([...s.starsUsed].sort()).toEqual([striker, bowler].sort());
+  });
+
+  it('whole matches with stars on both sides keep to the scorecard’s rules', () => {
+    const three = (t: TeamSheet): NonNullable<HandInput['stars']> => [
+      { playerId: t.battingOrder[0]?.playerId as number, bonus: 'BAT' },
+      { playerId: t.battingOrder[5]?.playerId as number, bonus: 'BOTH' },
+      { playerId: t.battingOrder[9]?.playerId as number, bonus: 'BOWL' },
+    ];
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = fill(base([], { seed, stars: [...three(home), ...three(away)] }), (n, a) => ({
+        bat: handPick(seed, 2 * n, a.bat),
+        bowl: handPick(seed, 2 * n + 1, a.bowl),
+        danger: n % 7 === 0,
+      }));
+      expect(scorecardProblems(s.result as NonNullable<typeof s.result>)).toEqual([]);
+      expect(new Set(s.starsUsed).size).toBe(s.starsUsed.length);
+    }
+  });
+});

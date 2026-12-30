@@ -64,6 +64,7 @@ export function OfferForm({
   return (
     <section
       aria-labelledby={`${id}-make`}
+      data-guide="offer"
       className="mb-5 rounded-2xl bg-night-800/50 p-3 text-sm ring-1 ring-night-700 sm:p-4"
     >
       <h3 id={`${id}-make`} className="mb-3 text-base font-bold">

@@ -1,5 +1,6 @@
 // A player's role and overseas mark as small tags, the same on every screen.
 import type { Role } from '@arena/contracts';
+import type { ReactNode } from 'react';
 
 export const ROLE_WORDS: Record<Role, string> = {
   BAT: 'Batter',
@@ -42,12 +43,18 @@ export const PlainTag = ({ children }: { children: string }) => (
 export const PlayerName = ({
   p,
   uncapped = false,
+  mark = null,
 }: {
   p: { name: string; role: Role; isOverseas: boolean };
   uncapped?: boolean;
+  /** Beside the name. */
+  mark?: ReactNode;
 }) => (
   <span className="min-w-0">
-    <span className="block font-semibold">{p.name}</span>
+    <span className="block font-semibold">
+      {p.name}
+      {mark}
+    </span>
     <span className="mt-0.5 flex flex-wrap gap-1">
       <RoleTag role={p.role} />
       {p.isOverseas ? <OverseasTag /> : null}

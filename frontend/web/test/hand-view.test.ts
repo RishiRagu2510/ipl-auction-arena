@@ -9,6 +9,7 @@ import {
   moved,
   playerOfMatchLine,
   prompt,
+  starLine,
   swapNotice,
 } from '../src/season/hand-view';
 
@@ -126,5 +127,19 @@ describe('my team during the match', () => {
     expect(swapNotice(team(null, false))).toContain('right after a wicket');
     expect(swapNotice(team(null, true))).toContain('now');
     expect(swapNotice(team({ in: a, out: b }, false))).toBe('A came on for B. One a match.');
+  });
+});
+
+describe('what a star did on the last ball', () => {
+  const ball = (x: object) => starLine({ bat: 2, bowl: 3, text: '0', ...x });
+  it('says it once, and nothing on other balls', () => {
+    expect(ball({})).toBeNull();
+    expect(starLine(null)).toBeNull();
+    expect(ball({ dropped: { playerId: 1, name: 'Asha' } })).toContain('Dropped! Asha stays in');
+    expect(ball({ danger: true, text: 'OUT' })).toBe('Danger ball! Out.');
+    expect(ball({ danger: true, text: '6' })).toContain('got away');
+    expect(ball({ danger: true, dropped: { playerId: 1, name: 'Asha' } })).toMatch(
+      /^Danger ball! Dropped!/,
+    );
   });
 });

@@ -13,6 +13,7 @@ export function TabBar<T extends string>({
   label,
   prefix = '',
   testId,
+  guide,
 }: {
   tabs: { id: T; label: string }[];
   active: T;
@@ -23,6 +24,8 @@ export function TabBar<T extends string>({
   /** Keeps the ids apart when one row of tabs is inside another's panel. */
   prefix?: string;
   testId?: string;
+  /** What the pointer tour calls it. */
+  guide?: string | undefined;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const onKey = (e: KeyboardEvent) => {
@@ -41,6 +44,7 @@ export function TabBar<T extends string>({
       role="tablist"
       aria-label={label}
       data-testid={testId}
+      data-guide={guide}
       onKeyDown={onKey}
       // On a phone in rows, so that every tab is in sight.
       className={`grid gap-1 rounded-xl bg-night-900 p-1 ring-1 ring-night-700 sm:flex ${tabs.length > 3 ? 'grid-cols-4' : 'grid-cols-3'}`}
@@ -77,7 +81,15 @@ export const SectionTabs = (p: {
   active: RoomSection;
   news: ReadonlySet<RoomSection>;
   onOpen: (id: RoomSection) => void;
-}) => <TabBar {...p} label="Season sections" testId="room-tabs" />;
+}) => (
+  <TabBar
+    {...p}
+    label="Season sections"
+    testId="room-tabs"
+    // Once the season is on: before that there are only a few.
+    guide={p.tabs.some((t) => t.id === 'RESULTS') ? 'tabs' : undefined}
+  />
+);
 
 /** One part. Without tabs (the auction, before it) it is a plain box that is always there. */
 export function Section({

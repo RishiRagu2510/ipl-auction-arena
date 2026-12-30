@@ -1,6 +1,7 @@
 # 0083: A tour for new people
 
-30 December 2026. Status: accepted (owner request).
+30 December 2026. Status: accepted (owner request). Since ADR 0084 it opens only from
+How to play (*The game in 6 pictures*); somebody new gets the pointer tour instead.
 
 - After signing up, a tour of six steps opens: league, auction, squad, matches, season, next season. One at
   a time from left to right, with Back, Next and Skip. It opens once; people who already have an

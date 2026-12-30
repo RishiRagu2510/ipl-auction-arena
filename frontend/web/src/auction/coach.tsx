@@ -113,6 +113,7 @@ export function Coach({
     <div
       className="flex flex-col gap-2 rounded-xl bg-night-800/60 p-3 text-xs ring-1 ring-night-700"
       data-testid="coach"
+      data-guide="coach"
     >
       <div className="flex min-h-7 flex-wrap items-center gap-2">
         <span className="flex items-center gap-1 font-semibold text-gold-300">

@@ -8,7 +8,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { auth } from './client';
 import { ReportProblem } from './problem';
 import { useMe } from './queries';
-import { FirstTour } from './tour/tour';
+import { Guide } from './tour/guide';
 
 export function Shell() {
   const me = useMe();
@@ -27,6 +27,8 @@ export function Shell() {
       >
         Skip to content
       </a>
+      {/* First on the page, so that the Tab key reaches the tour before what it is about. */}
+      <Guide ready={me.data?.state === 'READY'} />
       <header className="flex flex-wrap items-center justify-between gap-y-2 py-3 sm:py-5">
         <Link
           to={me.data ? '/home' : '/sign-in'}
@@ -75,7 +77,6 @@ export function Shell() {
       <main id="main" className="flex-1 pb-10">
         <Outlet />
       </main>
-      <FirstTour ready={me.data?.state === 'READY'} />
       <footer className="border-t border-night-700 py-5 text-xs text-ink-faint">
         <p>
           Unofficial fan game, not connected with the IPL, the BCCI or any team. Virtual money only.

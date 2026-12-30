@@ -30,6 +30,7 @@ import {
   completeSeasons,
   currentSquads,
   humanOwners,
+  leagueSeasons,
   memberFranchise,
   moveSeason,
   type SeasonInfo,
@@ -49,6 +50,7 @@ import {
   type PlayoffSeeds,
   playoffSeeds,
   purpleCap,
+  starsOf,
 } from '@arena/rules';
 import {
   type BaseRates,
@@ -83,6 +85,7 @@ import {
   matchdayLineups,
   playerTotals,
   readyFranchises,
+  recentLines,
   resultSummaries,
   resumeHands,
   type Stage,
@@ -220,6 +223,40 @@ export async function squads(
     );
   return out;
 }
+
+/** Two sides' stars for a match about to begin (docs/adr/0085). */
+async function matchStars(
+  db: Db,
+  leagueId: string,
+  sides: readonly number[],
+  version: string,
+): Promise<HandMatch['stars']> {
+  const teams = await squads(db, leagueId, version);
+  const latest = await latestFigures(
+    db,
+    leagueId,
+    sides.flatMap((id) => (teams.get(id) ?? []).map((p) => p.playerId)),
+  );
+  return sides.flatMap((franchiseId) =>
+    starsOf(teams.get(franchiseId) ?? [], latest).map((s) => ({ ...s, franchiseId })),
+  );
+}
+
+/** Each player's latest matches in this league, the newest first, at most 3 (docs/adr/0077). */
+export async function latestFigures(db: Db, leagueId: string, playerIds: readonly number[]) {
+  const seasons = await leagueSeasons(db, leagueId);
+  const lines = await recentLines(
+    db,
+    seasons.map((s) => s.seasonId),
+    playerIds,
+    LATEST_MATCHES,
+  );
+  const out = new Map<number, Omit<(typeof lines)[number], 'playerId'>[]>();
+  for (const { playerId, ...figures } of lines)
+    out.set(playerId, [...(out.get(playerId) ?? []), figures]);
+  return out;
+}
+const LATEST_MATCHES = 3;
 
 const leagueDays = (fixtures: MatchFixture[]) =>
   Math.max(0, ...fixtures.filter((f) => f.stage === 'LEAGUE').map((f) => f.matchday));
@@ -809,6 +846,7 @@ function handInput(
     balls: h.balls as HandBalls,
     bowlers: h.bowlers,
     changes: h.changes,
+    stars: h.stars,
   };
 }
 
@@ -1456,6 +1494,7 @@ export async function handView(
       humans: m.tactical,
       caller: m.tactical.includes(f.away) ? f.away : (m.tactical[0] as number),
       deadline: Date.now() + HAND_TOSS_MS,
+      stars: await matchStars(db, info.leagueId, [f.home, f.away], stage.ratingsVersion),
     });
     h = await handMatch(db, tournamentId, matchNo);
   }
@@ -1515,7 +1554,7 @@ export async function submitPick(
   seasonId: string,
   matchNo: number,
   userId: string,
-  body: { ball: number; pick: number },
+  body: { ball: number; pick: number; danger?: boolean | undefined },
 ): Promise<void> {
   const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
   await changeHand(d, info, tournamentId, matchNo, (h, _f, input) =>

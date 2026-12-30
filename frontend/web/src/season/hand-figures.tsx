@@ -2,10 +2,12 @@
 import type { ReactNode } from 'react';
 import { oversOf } from './hand-view';
 import { economy, strikeRate } from './lineup';
+import { StarMark, type StarOf } from './stars';
 
 export interface BatterRow {
   playerId: number;
   name: string;
+  star?: StarOf | undefined;
   runs: number;
   balls: number;
   out?: boolean;
@@ -15,6 +17,7 @@ export interface BatterRow {
 export interface BowlerRow {
   playerId: number;
   name: string;
+  star?: StarOf | undefined;
   legalBalls: number;
   runs: number;
   wickets: number;
@@ -38,7 +41,7 @@ const Head = ({ first, rest }: { first: string; rest: string[] }) => (
 const Name = ({ strong, children }: { strong: boolean; children: ReactNode }) => (
   <td className={`py-1.5 ${strong ? 'font-semibold text-ink' : 'text-ink-muted'}`}>{children}</td>
 );
-const Star = () => <span className="text-gold-400">*</span>;
+const Now = () => <span className="text-gold-400">*</span>;
 
 export const BattersTable = ({ rows }: { rows: readonly BatterRow[] }) => (
   <table className="w-full text-left text-sm">
@@ -48,7 +51,8 @@ export const BattersTable = ({ rows }: { rows: readonly BatterRow[] }) => (
         <tr key={b.playerId}>
           <Name strong={!b.out}>
             {b.name}
-            {b.strike ? <Star /> : null}
+            <StarMark star={b.star} />
+            {b.strike ? <Now /> : null}
             {b.out ? <span className="ml-1.5 text-xs">out</span> : null}
           </Name>
           <td className={`${NUM} font-bold`}>{b.runs}</td>
@@ -68,7 +72,8 @@ export const BowlersTable = ({ rows }: { rows: readonly BowlerRow[] }) => (
         <tr key={b.playerId}>
           <Name strong={b.current !== false}>
             {b.name}
-            {b.current ? <Star /> : null}
+            <StarMark star={b.star} />
+            {b.current ? <Now /> : null}
             {b.note ? (
               <span className="ml-1.5 text-xs font-normal text-ink-muted">{b.note}</span>
             ) : null}

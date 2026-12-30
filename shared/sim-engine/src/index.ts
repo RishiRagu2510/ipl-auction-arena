@@ -10,6 +10,7 @@ export type {
   HandChange,
   HandInput,
   HandPick,
+  HandStar,
   HandState,
   HandTeam,
 } from './hand';

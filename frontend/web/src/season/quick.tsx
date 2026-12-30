@@ -113,7 +113,7 @@ export function QuickCard({
                 title: 'Quick match',
                 view: () => api.quick(leagueId, m.host),
                 toss: (b) => api.quickToss(leagueId, m.host, b),
-                pick: (ball, pick) => api.quickPick(leagueId, m.host, ball, pick),
+                pick: (ball, pick, danger) => api.quickPick(leagueId, m.host, ball, pick, danger),
                 bowler: (id) => api.quickBowler(leagueId, m.host, id),
                 team: (change) => api.quickTeam(leagueId, m.host, change),
               }}

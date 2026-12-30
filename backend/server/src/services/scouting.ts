@@ -4,18 +4,25 @@
 import { playersById } from '@arena/catalog';
 import type { MatchSummary, Scouting } from '@arena/contracts';
 import { leagueSeasons, memberFranchise, seasonInfo } from '@arena/league';
-import { aiLineup, canFieldXi, headToHead, inForm, orangeCap, purpleCap } from '@arena/rules';
+import {
+  aiLineup,
+  canFieldXi,
+  headToHead,
+  inForm,
+  orangeCap,
+  purpleCap,
+  starsOf,
+} from '@arena/rules';
 import {
   allFixtures,
   matchesBetween,
   playerTotals,
-  recentLines,
   resultSummaries,
   stageOf,
 } from '@arena/tournament';
 import type { Db } from '../db/client';
 import { HttpError } from '../http/errors';
-import { squads } from './matches';
+import { latestFigures, squads } from './matches';
 import { tournamentFor } from './memo';
 
 const LATEST = 3;
@@ -28,7 +35,13 @@ export async function scouting(db: Db, seasonId: string, userId: string): Promis
     tournamentFor(db, seasonId),
   ]);
   if (me === null) throw new HttpError('NOT_A_MEMBER');
-  const none: Scouting = { seasonNo: info.seasonNo, form: [], suggested: null, opponent: null };
+  const none: Scouting = {
+    seasonNo: info.seasonNo,
+    form: [],
+    stars: [],
+    suggested: null,
+    opponent: null,
+  };
   const stage = tournamentId ? await stageOf(db, tournamentId) : null;
   if (!tournamentId || !stage) return none;
   const [teams, fixtures, seasons] = await Promise.all([
@@ -38,11 +51,10 @@ export async function scouting(db: Db, seasonId: string, userId: string): Promis
   ]);
   const squad = teams.get(me) ?? [];
   const seasonIds = seasons.map((s) => s.seasonId);
-  const lines = await recentLines(
+  const latest = await latestFigures(
     db,
-    seasonIds,
+    info.leagueId,
     squad.map((p) => p.playerId),
-    LATEST,
   );
   const mine = fixtures.find(
     (f) => f.matchday === stage.matchday && (f.home === me || f.away === me),
@@ -51,11 +63,10 @@ export async function scouting(db: Db, seasonId: string, userId: string): Promis
   return {
     ...none,
     form: squad.flatMap(({ playerId }) => {
-      const matches = lines
-        .filter((l) => l.playerId === playerId)
-        .map(({ playerId: _, ...figures }) => figures);
+      const matches = latest.get(playerId) ?? [];
       return matches.length ? [{ playerId, matches, inForm: inForm(matches) }] : [];
     }),
+    stars: starsOf(squad, latest),
     suggested: canFieldXi(squad) ? aiLineup(squad) : null,
     opponent: them === null ? null : await opponent(db, tournamentId, seasonIds, me, them),
   };

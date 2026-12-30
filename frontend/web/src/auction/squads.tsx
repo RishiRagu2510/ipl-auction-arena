@@ -31,6 +31,7 @@ export function SquadBoards({
   return (
     <section
       aria-labelledby="squads-heading"
+      data-guide="squads"
       className="rounded-2xl bg-night-900/90 p-5 ring-1 ring-night-700"
     >
       <h2 id="squads-heading" className="mb-3 text-lg font-bold">

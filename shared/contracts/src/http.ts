@@ -790,6 +790,8 @@ export type HandTossRequest = z.infer<typeof HandTossRequest>;
 export const HandPickRequest = z.strictObject({
   ball: z.int().min(0),
   pick: z.int().min(1).max(6),
+  /** With my star bowling: his one danger ball (docs/adr/0085). */
+  danger: z.boolean().optional(),
 });
 export type HandPickRequest = z.infer<typeof HandPickRequest>;
 
@@ -824,6 +826,14 @@ export const PlayerOfMatch = z.strictObject({
   wickets: z.int().min(0),
 });
 export type PlayerOfMatch = z.infer<typeof PlayerOfMatch>;
+
+/** One bonus a match: BAT, his first out does not count; BOWL, a danger ball; BOTH, whichever is first. */
+const Star = z.strictObject({
+  playerId: PlayerId,
+  kind: z.enum(['PRICE', 'FORM']),
+  bonus: z.enum(['BAT', 'BOWL', 'BOTH']),
+});
+export type Star = z.infer<typeof Star>;
 
 export const HandView = z.strictObject({
   matchNo: z.int().min(1).max(100),
@@ -904,6 +914,8 @@ export const HandView = z.strictObject({
       bowlerOptions: z.array(z.strictObject({ playerId: PlayerId, name: z.string() })),
       freeHit: z.boolean(),
       allowed: z.array(z.int().min(1).max(6)),
+      /** My bowler may bowl his danger ball now; left out otherwise. */
+      danger: z.boolean().optional(),
     })
     .nullable(),
   lastBall: z
@@ -911,8 +923,14 @@ export const HandView = z.strictObject({
       bat: z.int().min(1).max(6).nullable(),
       bowl: z.int().min(1).max(6).nullable(),
       text: z.string(),
+      /** A star batter's first "out", which did not count. */
+      dropped: z.strictObject({ playerId: PlayerId, name: z.string() }).optional(),
+      /** It was a star bowler's danger ball. */
+      danger: z.boolean().optional(),
     })
     .nullable(),
+  /** Both sides' stars (docs/adr/0085): PRICE, among the 3 dearest; FORM, in form. */
+  stars: z.array(Star.extend({ used: z.boolean() })),
   /** Franchises the computer plays for now, as their owners stopped answering; left out if none. */
   computerFor: z.array(FranchiseId).optional(),
   /** Once the match is over. */
@@ -1213,6 +1231,8 @@ export const Scouting = z.strictObject({
       inForm: z.boolean(),
     }),
   ),
+  /** My stars, if I play the next match ball by ball. */
+  stars: z.array(Star),
   /** The lineup the AI would pick from my squad; null if it cannot field one. */
   suggested: Lineup.nullable(),
   /** Whom I meet on this matchday. */
@@ -1326,6 +1346,17 @@ export const Scorecard = z.strictObject({
       afterWicket: z.boolean().optional(),
     }),
   ),
+  /** Stars' bonuses used in a match played ball by ball; left out if none. */
+  bonuses: z
+    .array(
+      z.strictObject({
+        player: CardPlayer,
+        kind: z.enum(['DROPPED', 'DANGER']),
+        innings: z.int().min(1).max(2),
+        over: z.int().min(0).max(19),
+      }),
+    )
+    .optional(),
   superOvers: z.array(
     z.strictObject({
       innings: z.array(

@@ -166,6 +166,10 @@ function Summary({
       name(x.franchiseId),
       `Captain ${x.captain?.name ?? '–'}, keeper ${x.keeper?.name ?? '–'}`,
     ]),
+    ...(c.bonuses ?? []).map((b): [string, string] => [
+      b.kind === 'DROPPED' ? 'Star batter' : 'Star bowler',
+      `${b.player.name}: ${b.kind === 'DROPPED' ? 'dropped, his first out did not count' : 'danger ball'} (innings ${b.innings}, over ${b.over + 1})`,
+    ]),
     ...c.impact.map((s): [string, string] => [
       `Impact Player, ${name(s.franchiseId)}`,
       `${s.in.name} for ${s.out.name} (${s.innings === 2 && s.over === 0 ? 'innings break' : `innings ${s.innings}, ${s.afterWicket ? 'after a wicket in' : 'before'} over ${s.over + 1}`})`,
