@@ -2,7 +2,8 @@
 // ledger has written the auction's last entry; safe to repeat.
 //   1. The auction's result must match its bid ledger exactly (each sold lot = its highest bid).
 //   2. Every sale becomes a contract (AUCTION, or ACCELERATED for the second round).
-//   3. Squads below 18 are completed (decision D1): real unsold players, then the reserve list.
+//   3. Squads below 18 are completed (decision D1): real unsold players, at the price they would
+//      have fetched (ADR 0080), then the reserve list.
 //   4. The season moves to TRADES (the trade window, when a franchise has a human owner;
 //      ADR 0065) or LEAGUE_STAGE. A squad still short plays as it is if it can field an XI
 //      (owner decision, 20 Dec 2026; there is no reserve list), and the room is told which ones.
@@ -108,6 +109,7 @@ export async function finishAuction(
       basePrice: p.basePrice,
     })),
     roles,
+    seed: outcome.seed,
     // Who fills a gap is judged by this season's league ratings (P5-05), else role values.
     ratings: new Map(
       [...(await currentRatings(db, season.leagueId)).values()].map((r) => [

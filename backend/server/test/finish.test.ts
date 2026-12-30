@@ -177,7 +177,7 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
       .filter((c) => soldIds.has(c.player_id))
       .map((c) => `${c.player_id}:${c.traded_from ?? c.franchise_id}:${c.price}`);
     expect(sales.sort()).toEqual(top.map((x) => x.split(':').slice(0, 3).join(':')).sort());
-    // Fills: real players nobody bought, at base price.
+    // Fills: real players nobody bought, never below base price (docs/adr/0080).
     const fills = cs.filter((c) => !soldIds.has(c.player_id));
     for (const f of fills) {
       const lot = (
@@ -186,7 +186,8 @@ describe('a whole auction to the league stage (P1-10 "done when")', () => {
           [roomId, f.player_id],
         )
       ).rows[0];
-      expect(lot).toMatchObject({ status: 'UNSOLD', base_price: f.price });
+      expect(lot).toMatchObject({ status: 'UNSOLD' });
+      expect(f.price).toBeGreaterThanOrEqual(lot?.base_price as number);
     }
     // Ten legal squads.
     for (let f = 1; f <= 10; f++) {
@@ -286,7 +287,14 @@ describe('edge cases (auctions stepped by hand)', () => {
     await until(async () => (await season(leagueId)).status === 'TRADES', 30_000);
     const cs = await contracts(leagueId);
     for (let f = 1; f <= 10; f++) expect(cs.filter((c) => c.franchise_id === f)).toHaveLength(18);
+    // Franchise 1 is a person's: it never bid. Nobody's player came at his base price (docs/adr/0080).
     expect(cs.filter((c) => c.franchise_id === 1).every((c) => c.source === 'FILL')).toBe(true);
+    const { rows } = await db.query<{ id: string; base: number }>(
+      'SELECT player_id AS id, base_price AS base FROM auction.lots l JOIN auction.rooms r ON r.id = l.room_id JOIN league.seasons s ON s.id = r.season_id WHERE s.league_id = $1',
+      [leagueId],
+    );
+    const base = new Map(rows.map((r) => [String(r.id), r.base]));
+    for (const c of cs) expect(c.price).toBeGreaterThan(base.get(String(c.player_id)) as number);
     expect((await roomState(db, leagueId, server.engine))?.phase).toBe('TRADES');
   }, 60_000);
 

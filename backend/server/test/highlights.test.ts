@@ -83,7 +83,7 @@ describe('the season so far', () => {
     expect(code(await call('GET', `/api/seasons/${seasonId}/highlights`, other))).toBe(
       'NOT_A_MEMBER',
     );
-    await call('POST', `/api/seasons/${seasonId}/matches/start`, asha);
+    // Before the start: when Asha's team sits the first matchday out, it plays at once.
     expect(await see()).toEqual({
       seasonNo: 1,
       myFranchise: 6,
@@ -91,6 +91,7 @@ describe('the season so far', () => {
       milestones: [],
       team: [],
     });
+    await call('POST', `/api/seasons/${seasonId}/matches/start`, asha);
 
     // The first matchday plays by itself; then a pause.
     await expect

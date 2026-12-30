@@ -1,8 +1,16 @@
 // Completing squads below the minimum after the auction (decision D1, option A; ROADMAP P1-09;
-// docs/adr/0022). Real unsold players first, at their base price; then the owner's reserve list of
-// real uncapped Indian players at the reserve price. Pure and deterministic.
-import { DEFAULT_BOT_SETTINGS, type Role, type RoleRatings, roleRating } from './bots';
-import { AUCTION_DEFAULTS } from './money';
+// docs/adr/0022). Real unsold players first, at the price they would have fetched (docs/adr/0080);
+// then the owner's reserve list of real uncapped Indian players at the reserve price. Pure and
+// deterministic.
+import {
+  botAppetitePct,
+  botValue,
+  DEFAULT_BOT_SETTINGS,
+  type Role,
+  type RoleRatings,
+  roleRating,
+} from './bots';
+import { AUCTION_DEFAULTS, nextBid } from './money';
 
 export interface FillPlayer {
   playerId: number;
@@ -24,6 +32,8 @@ export interface FillInput {
   /** The owner's reserve list (all Indian, uncapped); each costs `reservePrice`. */
   reserves: readonly FillPlayer[];
   roles: RoleRatings;
+  /** The auction's seed: how keen each franchise is, as its bot would be. */
+  seed: number;
   /** League ratings by player id where they differ from the role's starting values (from season 2). */
   ratings?: ReadonlyMap<number, { bat: number; bowl: number }>;
   minSquad?: number;
@@ -120,9 +130,67 @@ export function fillSquads(input: FillInput): FillResult {
     fills.push({ franchiseId: team.id, playerId: pick.playerId, price, from });
   }
   return {
-    fills,
+    fills: priced(input, fills),
     short: teams
       .filter((t) => t.squad.length < minSquad)
       .map((t) => ({ franchiseId: t.id, missing: minSquad - t.squad.length })),
   };
+}
+
+/**
+ * Who goes where is settled first, at base prices; then each unsold player is priced in the same
+ * order (owner decision, 30 December 2026; docs/adr/0080). He costs what the bidding would have
+ * reached: one step past the keenest other franchise's value, but no more than his new franchise's
+ * own value; always at least one bid step above his base price while the purse allows. Money for a
+ * franchise's later fills is set aside first, so a raised price never leaves it a player short.
+ */
+function priced(input: FillInput, fills: readonly Fill[]): Fill[] {
+  const byId = new Map(input.unsold.map((p) => [p.playerId, p]));
+  const asBot = (p: FillPlayer) => {
+    const r = input.ratings?.get(p.playerId) ?? input.roles[p.role];
+    return { ...p, bat: r.bat, bowl: r.bowl, isCapped: true }; // capped or not changes no value
+  };
+  const poolAverageBase = Math.max(
+    1,
+    Math.round(
+      input.unsold.reduce((t, p) => t + p.basePrice, 0) / Math.max(1, input.unsold.length),
+    ),
+  );
+  const teams = new Map(
+    input.franchises.map((f) => [
+      f.franchiseId,
+      {
+        purse: f.purse,
+        squad: f.squad.map(asBot),
+        appetitePct: botAppetitePct(input.seed, f.franchiseId),
+      },
+    ]),
+  );
+  const least = (f: Fill) => (f.from === 'UNSOLD' ? nextBid(f.price) : f.price);
+  return fills.map((f, i) => {
+    const team = teams.get(f.franchiseId);
+    const player = byId.get(f.playerId) ?? input.reserves.find((p) => p.playerId === f.playerId);
+    if (!team || !player) return f;
+    const lot = asBot(player);
+    let price = f.price;
+    if (f.from === 'UNSOLD') {
+      const later = fills.slice(i + 1).filter((x) => x.franchiseId === f.franchiseId);
+      const sum = (of: (x: Fill) => number) => later.reduce((t, x) => t + of(x), 0);
+      // One step each for the later fills too, if there is money for that; else their base prices.
+      const spare = team.purse - sum(least);
+      const most = spare >= least(f) ? spare : team.purse - sum((x) => x.price);
+      const value = (t: typeof team) =>
+        botValue({ ...t, lot, roles: input.roles, poolAverageBase }).value;
+      const rival = Math.max(
+        0,
+        ...[...teams].filter(([id]) => id !== f.franchiseId).map(([, t]) => value(t)),
+      );
+      const own = value(team);
+      if (least(f) <= most) price = least(f);
+      while (price <= rival && nextBid(price) <= Math.min(own, most)) price = nextBid(price);
+    }
+    team.purse -= price;
+    team.squad.push(lot);
+    return { ...f, price };
+  });
 }

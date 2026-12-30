@@ -3,11 +3,24 @@
 // (owner decision), written to PostgreSQL with the room, and the live state goes to Valkey with
 // the franchises bots run.
 import { randomInt, randomUUID } from 'node:crypto';
-import { type AuctionEngine, type AuctionSetup, createRoom, roomRecord } from '@arena/auction';
-import { auctionPool, catalogPlayers, playerSummaries, ratingsVersion } from '@arena/catalog';
+import {
+  type AuctionEngine,
+  type AuctionSetup,
+  botsLastBids,
+  createRoom,
+  roomRecord,
+} from '@arena/auction';
+import {
+  auctionPool,
+  catalogPlayers,
+  playerSummaries,
+  ratingsVersion,
+  roleRatings,
+} from '@arena/catalog';
 import {
   arenaRecords,
   auctionSettings,
+  currentRatings,
   releasedPlayers,
   roomRoster,
   startSeasonAuction,
@@ -196,9 +209,43 @@ export async function resumeAuction(
   await engine.resume(leagueId);
 }
 
+/** The bots' last bids on the open lot, placed at once. A bid that arrives meanwhile starts it again. */
+async function finishBidding(
+  db: Db,
+  engine: AuctionEngine,
+  leagueId: string,
+  mode: 'player' | 'set' | 'tournament',
+): Promise<void> {
+  const version = await ratingsVersion(db);
+  const roles = version ? await roleRatings(db, version) : null;
+  if (!roles) return;
+  const ratings = await currentRatings(db, leagueId);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const state = await engine.botState(leagueId);
+    // No open lot, a right-to-match step, or a skip that will be refused (no sets in the unsold round).
+    if (!state || state.lot.rtm || (mode === 'set' && state.round === 2)) return;
+    let seenSeq = state.lot.priceSeq;
+    let stale = false;
+    for (const b of botsLastBids(state, roles, ratings)) {
+      const r = await engine.bid(
+        leagueId,
+        { ...b, seenSeq, commandId: randomUUID(), lotId: state.lot.lotId },
+        true,
+      );
+      if (r.kind === 'accepted') seenSeq = r.seq;
+      else {
+        stale = r.code === 'STALE_BID' || r.code === 'ALREADY_HIGHEST_BIDDER';
+        break;
+      }
+    }
+    if (!stale) return;
+  }
+}
+
 /**
  * The creator skips the rest of the open lot's set, or every lot left (owner decisions, 20 December
- * 2026; docs/adr/0064). The open lot closes as usual; skipped players count as unsold.
+ * 2026; docs/adr/0064). The bots finish their bidding on the open lot first (docs/adr/0080), then it
+ * closes as usual; skipped players count as unsold.
  */
 export async function skipAuction(
   { db, engine }: AuctionDeps,
@@ -207,6 +254,7 @@ export async function skipAuction(
   mode: 'player' | 'set' | 'tournament',
 ): Promise<void> {
   await creatorSettings(db, leagueId, userId);
+  await finishBidding(db, engine, leagueId, mode);
   const r = await engine.skip(leagueId, mode);
   if (r === 'skipping') return;
   if (r === 'paused') throw new HttpError('AUCTION_PAUSED');

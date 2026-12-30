@@ -6,6 +6,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { RoleRatings } from '../src/bots';
 import { type FillPlayer, fillSquads } from '../src/fill';
+import { nextBid } from '../src/money';
 import { REAL_PLAYERS } from './real-players';
 
 const ROLES: RoleRatings = JSON.parse(
@@ -21,7 +22,7 @@ const indian = pool.filter((p) => !p.isOverseas);
 const overseas = pool.filter((p) => p.isOverseas);
 
 describe('fillSquads', () => {
-  it('fills a short squad to 18 from real unsold players at base price, roles it lacks first', () => {
+  it('fills a short squad to 18 from real unsold players, roles it lacks first', () => {
     const squad = indian.filter((p) => p.role === 'BAT').slice(0, 5); // 5 batters, no bowlers
     const unsold = pool.filter((p) => !squad.includes(p));
     const r = fillSquads({
@@ -29,12 +30,14 @@ describe('fillSquads', () => {
       unsold,
       reserves: [],
       roles: ROLES,
+      seed: 42,
     });
     expect(r.short).toEqual([]);
     expect(r.fills).toHaveLength(13);
     for (const f of r.fills) {
       const p = pool.find((x) => x.playerId === f.playerId) as FillPlayer;
-      expect([f.from, f.price]).toEqual(['UNSOLD', p.basePrice]);
+      expect(f.from).toBe('UNSOLD');
+      expect(f.price).toBeGreaterThan(p.basePrice);
     }
     // The first picks are the roles furthest below the bots' targets (BAT target 5 is met).
     const firstRoles = r.fills
@@ -51,6 +54,7 @@ describe('fillSquads', () => {
       unsold: overseas.slice(8).concat(indian),
       reserves: [],
       roles: ROLES,
+      seed: 42,
     });
     expect(r.fills.every((f) => !overseas.some((o) => o.playerId === f.playerId))).toBe(true);
   });
@@ -64,6 +68,7 @@ describe('fillSquads', () => {
       unsold: pricey,
       reserves: [],
       roles: ROLES,
+      seed: 42,
     });
     expect(r.fills).toEqual([]);
     expect(r.short).toEqual([{ franchiseId: 2, missing: 8 }]);
@@ -80,6 +85,7 @@ describe('fillSquads', () => {
       unsold: pool.slice(150),
       reserves: [],
       roles: ROLES,
+      seed: 42,
     });
     expect(r.fills.filter((f) => f.franchiseId === 1)).toHaveLength(0);
     expect(r.fills.filter((f) => f.franchiseId === 2)).toHaveLength(6);
@@ -100,6 +106,7 @@ describe('fillSquads', () => {
       unsold,
       reserves: [],
       roles: ROLES,
+      seed: 42,
     });
     expect(r.fills[0]?.franchiseId).toBe(2);
     expect(r.fills.filter((f) => f.franchiseId === 2)).toHaveLength(8);
@@ -124,7 +131,13 @@ describe('fillSquads', () => {
             at += n;
             return { franchiseId: i + 1, purse: 30 * 18 + 500, squad };
           });
-          const input = { franchises, unsold: shuffled.slice(at), reserves: [], roles: ROLES };
+          const input = {
+            franchises,
+            unsold: shuffled.slice(at),
+            reserves: [],
+            roles: ROLES,
+            seed,
+          };
           const r = fillSquads(input);
           expect(fillSquads(input)).toEqual(r);
           expect(new Set(r.fills.map((f) => f.playerId)).size).toBe(r.fills.length);
@@ -145,6 +158,60 @@ describe('fillSquads', () => {
     );
     // About 4 s alone; slower when every package's checks run at once (it timed out at 5 s).
   }, 30_000);
+
+  const steps = (base: number, price: number) => {
+    let p = base;
+    while (p < price) p = nextBid(p);
+    return p === price;
+  };
+
+  it('after a skip to the tournament (empty squads) nobody goes at base price, and the best cost most', () => {
+    const r = fillSquads({
+      franchises: Array.from({ length: 10 }, (_, i) => ({
+        franchiseId: i + 1,
+        purse: 12000,
+        squad: [],
+      })),
+      unsold: pool,
+      reserves: [],
+      roles: ROLES,
+      seed: 42,
+    });
+    expect(r.short).toEqual([]);
+    expect(r.fills).toHaveLength(180);
+    const base = (id: number) => pool.find((p) => p.playerId === id)?.basePrice as number;
+    for (const f of r.fills) {
+      expect(f.price).toBeGreaterThan(base(f.playerId));
+      expect(steps(base(f.playerId), f.price)).toBe(true);
+    }
+    for (let t = 1; t <= 10; t++) {
+      const spent = r.fills.filter((f) => f.franchiseId === t).reduce((s, f) => s + f.price, 0);
+      expect(spent).toBeLessThanOrEqual(12000);
+    }
+    const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    const top = r.fills.filter((f) => base(f.playerId) === 200).map((f) => f.price);
+    const low = r.fills.filter((f) => base(f.playerId) === 30).map((f) => f.price);
+    expect(mean(top)).toBeGreaterThan(3 * mean(low));
+  });
+
+  it('a squad with little money still fills up: prices never cost it a player', () => {
+    const squad = indian.slice(0, 10);
+    const cheap = pool.filter((p) => p.basePrice === 30 && !squad.includes(p));
+    const fill = (purse: number) =>
+      fillSquads({
+        franchises: [{ franchiseId: 2, purse, squad }],
+        unsold: cheap,
+        reserves: [],
+        roles: ROLES,
+        seed: 7,
+      });
+    expect(cheap.length).toBeGreaterThan(8);
+    // Exactly eight base prices: no room for a step. With ₹40 L more, one step (₹5 L) each.
+    expect(fill(240).fills.map((f) => f.price)).toEqual(Array(8).fill(30));
+    expect(fill(280).fills).toHaveLength(8);
+    expect(fill(280).fills.every((f) => f.price >= 35)).toBe(true);
+    expect(fill(280).fills.map((f) => f.playerId)).toEqual(fill(240).fills.map((f) => f.playerId));
+  });
 
   it.todo(
     'fills from the reserve list at ₹30L when unsold players run out (needs data/input/reserve_players.csv)',

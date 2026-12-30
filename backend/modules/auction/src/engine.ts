@@ -149,6 +149,8 @@ export interface AuctionSnapshot {
 /** What a bot needs to decide: the open lot, every franchise's purse and squad, which are bots. */
 export interface BotState {
   seed: number;
+  /** 2 in the unsold (accelerated) round. */
+  round: 1 | 2;
   lot: {
     lotId: string;
     player: PlayerSummary;
@@ -181,7 +183,7 @@ export class AuctionEngine {
   /** Each auction's players (they never change once it starts). */
   private readonly lotCache = new Map<
     string,
-    { players: Map<number, PlayerSummary>; poolAverageBase: number }
+    { seed: string | undefined; players: Map<number, PlayerSummary>; poolAverageBase: number }
   >();
 
   constructor(
@@ -437,8 +439,9 @@ export class AuctionEngine {
     ];
     const st = await this.valkey.hgetall(S);
     if (st.status !== 'RUNNING' || st.between !== '0') return null;
+    // Another process may have cleared last season's auction: its players are not this one's.
     let cached = this.lotCache.get(leagueId);
-    if (!cached) {
+    if (!cached || cached.seed !== st.seed) {
       const players = new Map<number, PlayerSummary>();
       for (const e of await this.valkey.lrange(LOTS, 0, -1)) {
         const p = lotParts(e).player;
@@ -452,6 +455,7 @@ export class AuctionEngine {
         if (!players.has(p.playerId)) players.set(p.playerId, p);
       }
       cached = {
+        seed: st.seed,
         players,
         poolAverageBase: Math.max(1, Math.round(total / Math.max(1, pooled))),
       };
@@ -471,6 +475,7 @@ export class AuctionEngine {
       .sort((a, b) => a - b);
     return {
       seed: Number(st.seed),
+      round: st.round === '2' ? 2 : 1,
       lot: {
         lotId: st.lotId as string,
         player,

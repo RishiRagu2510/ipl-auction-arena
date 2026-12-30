@@ -8,8 +8,10 @@ import {
   botBid,
   botUsesRtm,
   botValue,
+  checkBid,
   finalRaiseRange,
   maxBid,
+  nextBid,
   type RoleRatings,
 } from '@arena/rules';
 import type { BotState, RtmCommand } from './engine';
@@ -70,6 +72,44 @@ export function decideBotBid(
     if (d.bid !== null) return { franchiseId: f.franchiseId, amount: d.bid };
   }
   return null;
+}
+
+/**
+ * When the creator skips the open lot, the bots finish their bidding at once, so the player goes for
+ * what he would have fetched and not the price at that moment (owner decision, 30 December 2026;
+ * docs/adr/0080). The bids are worked out one after the other, as decideBotBid would make them, and
+ * only the last ones are placed: the winner's, after the runner-up's (the leader cannot raise
+ * himself). A bot alone in wanting him pays one step above the base price if it can. Empty when no
+ * bot raises: the lot then closes as it stands.
+ */
+export function botsLastBids(
+  state: BotState,
+  roles: RoleRatings,
+  ratings: BotRatings = NONE,
+): { franchiseId: number; amount: number }[] {
+  const bids: { franchiseId: number; amount: number }[] = [];
+  let lot = state.lot;
+  for (;;) {
+    const bid = decideBotBid({ ...state, lot }, roles, ratings);
+    if (!bid) break;
+    bids.push(bid);
+    lot = { ...lot, price: bid.amount, leader: bid.franchiseId, priceSeq: lot.priceSeq + 1 };
+  }
+  const last = bids.at(-1);
+  if (!last) return [];
+  const { basePrice } = state.lot.player;
+  if (last.amount === basePrice) {
+    const f = state.franchises.find((x) => x.franchiseId === last.franchiseId);
+    const squad = (f?.players ?? [])
+      .map((id) => state.players.get(id))
+      .filter((p): p is PlayerSummary => p !== undefined);
+    const amount = nextBid(basePrice);
+    const ok =
+      f && checkBid({ purse: f.purse, squad, player: state.lot.player, amount }).length === 0;
+    return [ok ? { ...last, amount } : last];
+  }
+  const before = bids.at(-2);
+  return before && before.franchiseId !== state.lot.leader ? [before, last] : [last];
 }
 
 /**

@@ -271,8 +271,8 @@ export function LotPanel({
         >
           <p className="w-full text-sm text-ink">
             {confirmSkip === 'set'
-              ? 'Skip the rest of this set? The player on the block is sold or goes unsold as usual; the other players in this set count as unsold and come back in the unsold round, if the league has one.'
-              : 'Skip to the tournament? The player on the block is sold or goes unsold as usual; every player still to come counts as unsold, there is no unsold round, and short squads are filled as usual. This cannot be undone.'}
+              ? 'Skip the rest of this set? The bots finish their bidding on the player on the block, then he is sold or goes unsold; the other players in this set count as unsold and come back in the unsold round, if the league has one.'
+              : 'Skip to the tournament? The bots finish their bidding on the player on the block, then he is sold or goes unsold. Every player still to come counts as unsold, there is no unsold round, and short squads are filled at the price each player would have fetched, not his base price. This cannot be undone.'}
           </p>
           <Button
             onClick={() => {

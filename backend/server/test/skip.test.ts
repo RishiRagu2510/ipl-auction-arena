@@ -58,10 +58,10 @@ async function user(): Promise<string> {
   return (rows[0] as { id: string }).id;
 }
 /**
- * A league's season-1 auction, started and held still: every franchise run by a person, and no
+ * A league's season-1 auction, started and held still: every franchise run by a person (or `bots`), and no
  * worker moves it (the test steps it with engine.tick, as auction.test.ts does).
  */
-async function auction() {
+async function auction(bots: number[] = []) {
   const creator = await user();
   const { leagueId } = await createLeague({ db, attempts: noAttempts }, creator, {
     name: `Skip ${++n}`,
@@ -74,6 +74,7 @@ async function auction() {
   );
   expect(await startAuction({ db, engine }, leagueId, creator)).toBe('started');
   await valkey.del(`${prefix}:auc:${leagueId}:bots`);
+  if (bots.length) await valkey.sadd(`${prefix}:auc:${leagueId}:bots`, ...bots.map(String));
   await valkey.zrem(engine.dueKey, leagueId);
   return { leagueId, creator };
 }
@@ -205,6 +206,81 @@ describe('Skip set', () => {
     expect(s.deadline).toBe(String(until));
     expect(s.skipMode).toBe('set');
     await engine.pause(leagueId);
+  });
+});
+
+describe('the bots finish their bidding on a skipped player (docs/adr/0080)', () => {
+  const BOTS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const bidEvents = async (leagueId: string) =>
+    (await roomEvents(leagueId)).filter((e) => e.type === 'bid.placed').map((e) => e.payload);
+
+  for (const mode of ['player', 'set', 'tournament'] as const) {
+    it(`Skip ${mode}: a player nobody has bid for yet is sold above his base price`, async () => {
+      const { leagueId, creator } = await auction(BOTS);
+      await tick(leagueId);
+      const base = Number((await st(leagueId)).base);
+      await skipAuction({ db, engine }, leagueId, creator, mode);
+      expect(await tick(leagueId)).toBe('closed');
+      const sold = (await roomEvents(leagueId)).find((e) => e.type === 'lot.sold')?.payload as {
+        franchiseId: number;
+        price: number;
+      };
+      expect(BOTS).toContain(sold.franchiseId);
+      expect(sold.price).toBeGreaterThan(base);
+      // At most the runner-up's and the winner's bids are shown, and the winner's is the price.
+      const bids = await bidEvents(leagueId);
+      expect(bids.length).toBeLessThanOrEqual(2);
+      expect(bids.at(-1)).toMatchObject({ franchiseId: sold.franchiseId, amount: sold.price });
+      await engine.pause(leagueId);
+    });
+  }
+
+  it('a person leading at base price does not get him for that: the bots answer first', async () => {
+    const { leagueId, creator } = await auction(BOTS);
+    await tick(leagueId);
+    const s = await st(leagueId);
+    await engine.bid(leagueId, {
+      franchiseId: 1,
+      amount: Number(s.base),
+      seenSeq: Number(s.priceSeq),
+      commandId: randomUUID(),
+      lotId: s.lotId as string,
+    });
+    await skipAuction({ db, engine }, leagueId, creator, 'player');
+    const after = await st(leagueId);
+    expect(after.leader).not.toBe('1');
+    expect(Number(after.price)).toBeGreaterThan(Number(s.base));
+    await engine.pause(leagueId);
+  });
+
+  it('a person whose bid is above every bot keeps his player at that bid', async () => {
+    const { leagueId, creator } = await auction(BOTS);
+    await tick(leagueId);
+    const s = await st(leagueId);
+    await engine.bid(leagueId, {
+      franchiseId: 1,
+      amount: 5000,
+      seenSeq: Number(s.priceSeq),
+      commandId: randomUUID(),
+      lotId: s.lotId as string,
+    });
+    await skipAuction({ db, engine }, leagueId, creator, 'player');
+    expect(await st(leagueId)).toMatchObject({ leader: '1', price: '5000' });
+    await engine.pause(leagueId);
+  });
+
+  it('a refused skip places no bids: paused, and Skip set in the unsold round', async () => {
+    const { leagueId, creator } = await auction(BOTS);
+    await tick(leagueId);
+    await valkey.hset(`${prefix}:auc:${leagueId}:state`, { round: '2' });
+    expect(await refusal(skipAuction({ db, engine }, leagueId, creator, 'set'))).toBe(
+      'SKIP_NOT_ALLOWED',
+    );
+    await engine.pause(leagueId);
+    expect(await refusal(skipAuction({ db, engine }, leagueId, creator, 'player'))).toBe(
+      'AUCTION_PAUSED',
+    );
+    expect(await bidEvents(leagueId)).toEqual([]);
   });
 });
 

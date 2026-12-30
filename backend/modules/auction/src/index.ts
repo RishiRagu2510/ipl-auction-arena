@@ -5,7 +5,7 @@ export const MIGRATIONS = {
   dir: new URL('../migrations/', import.meta.url),
 } as const;
 export type { BotRatings } from './bots';
-export { asBotPlayer, decideBotBid, decideBotRtm } from './bots';
+export { asBotPlayer, botsLastBids, decideBotBid, decideBotRtm } from './bots';
 export type {
   AuctionSetup,
   AuctionSnapshot,

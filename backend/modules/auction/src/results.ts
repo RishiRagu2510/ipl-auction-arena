@@ -4,6 +4,8 @@ import type { SqlClient } from './sql';
 export interface AuctionOutcome {
   roomId: string;
   seasonId: string;
+  /** The auction's seed (what each franchise thinks a player is worth; fills are priced with it). */
+  seed: number;
   /** The auction has finished and the ledger has written every lot's result. */
   complete: boolean;
   sold: {
@@ -24,8 +26,8 @@ export async function auctionOutcome(
   roomId: string,
 ): Promise<AuctionOutcome | null> {
   const room = (
-    await db.query<{ season_id: string; finished: boolean }>(
-      'SELECT season_id, finished_at IS NOT NULL AS finished FROM auction.rooms WHERE id = $1',
+    await db.query<{ season_id: string; seed: string; finished: boolean }>(
+      'SELECT season_id, seed, finished_at IS NOT NULL AS finished FROM auction.rooms WHERE id = $1',
       [roomId],
     )
   ).rows[0];
@@ -80,6 +82,7 @@ export async function auctionOutcome(
   return {
     roomId,
     seasonId: room.season_id,
+    seed: Number(room.seed),
     complete: room.finished && lots.every((l) => l.status !== 'PENDING'),
     sold,
     unsoldPlayerIds: [...new Set(lots.map((l) => Number(l.player_id)))].filter(
