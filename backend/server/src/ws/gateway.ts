@@ -119,13 +119,18 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
       await track(lock.release(r.userId, connId));
     };
 
-    const enter = async (userId: string, seatToken: string, resumeFrom: number | undefined) => {
+    const enter = async (
+      userId: string,
+      seatToken: string,
+      resumeFrom: number | undefined,
+      move: boolean,
+    ) => {
       const seat = await readSeatToken(valkey, prefix, seatToken);
       if (!seat || seat.userId !== userId) return fail('NOT_IN_ROOM');
       const franchiseId = await memberFranchise(db, seat.leagueId, userId);
       if (franchiseId === null) return fail('NOT_A_MEMBER');
       if (room && room.leagueId !== seat.leagueId) await leave();
-      const taken = await lock.take(userId, seat.leagueId, connId);
+      const taken = await lock.take(userId, seat.leagueId, connId, move);
       if (taken.kind === 'busy') {
         const name = (await leagueName(db, taken.leagueId)) ?? 'another league';
         return send('error', {
@@ -206,7 +211,7 @@ export async function mountGateway(app: FastifyInstance, deps: GatewayDeps): Pro
         if (c.type === 'ping')
           return send('pong', { clientTime: c.payload.clientTime, serverTime: Date.now() });
         if (c.type === 'room.enter')
-          return enter(s.user.id, c.payload.seatToken, c.payload.lastSeq);
+          return enter(s.user.id, c.payload.seatToken, c.payload.lastSeq, c.payload.move === true);
         if (c.type === 'room.leave') return leave();
         if (!room) return fail('NOT_IN_ROOM');
         const auction = {

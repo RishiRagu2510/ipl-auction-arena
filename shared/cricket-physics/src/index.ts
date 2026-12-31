@@ -10,10 +10,37 @@ export {
   flightMs,
   PATH_POINTS,
   PICK_LIMITS,
+  PRESS_Z,
   pickProblem,
+  pressMs,
   STUMPS_Z,
 } from './delivery';
 export type { Ball, BallResult, Shot } from './outcome';
 export { resolveBall, SHOTS } from './outcome';
+export type {
+  BallKind,
+  Delivery,
+  Length,
+  Level,
+  Side,
+  TimedBall,
+  TimedInnings,
+  TimedInput,
+  TimedShot,
+  TimedState,
+  Timing,
+  Way,
+} from './timed';
+export {
+  BALL_KINDS,
+  behind,
+  canGoBehind,
+  LENGTHS,
+  meterOf,
+  pickOf,
+  playTimed,
+  TIMED,
+  timingOf,
+} from './timed';
 export type { Judgement, TimingConfig } from './timing';
 export { judgeShot, SPIKE_TIMING } from './timing';

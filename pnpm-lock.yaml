@@ -422,6 +422,9 @@ importers:
       '@arena/contracts':
         specifier: workspace:*
         version: link:../../shared/contracts
+      '@arena/cricket-physics':
+        specifier: workspace:*
+        version: link:../../shared/cricket-physics
       '@arena/game-3d':
         specifier: workspace:*
         version: link:../game-3d

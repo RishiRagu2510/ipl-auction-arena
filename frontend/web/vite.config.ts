@@ -72,7 +72,8 @@ export default defineConfig({
       output: {
         // The 3D page's chunk (three.js) is named game-3d-*, so the app shell never precaches it.
         chunkFileNames: (c) =>
-          /game-3d[\\/]src[\\/]index\.ts$/.test(c.facadeModuleId ?? '')
+          /game-3d[\\/]src[\\/]/.test(c.facadeModuleId ?? '') ||
+          c.moduleIds.some((m) => /node_modules[\\/]three[\\/]/.test(m))
             ? 'assets/game-3d-[hash].js'
             : 'assets/[name]-[hash].js',
       },

@@ -72,6 +72,7 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
     title: 'Want to practise?',
     points: [
       'Once the auction is over, start a Quick match in the room: 5 overs a side against the computer or a friend. It does not count in the table.',
+      'On the same tab you can try a 2-over match with timing: hit left, right or behind you as the ball reaches the gold line, and stop the meter on green to bowl. It is a trial, against the computer only.',
     ],
   },
 ];

@@ -27,6 +27,8 @@ export const PICK_LIMITS = Object.freeze({
 export const STUMPS_Z = 18.9;
 /** Where bat meets ball: 1.5 m in front of the stumps. */
 export const CONTACT_Z = 17.4;
+/** The timing match's gold line: the ball is here when the swing must begin, as a swing takes its time. */
+export const PRESS_Z = 15;
 const RELEASE_Y = 2.2;
 const RELEASE_X = -0.3;
 const G = 9.81;
@@ -104,4 +106,12 @@ export function ballPath(p: Pick): Array<[number, number, number]> {
     }
   }
   return out;
+}
+
+/** When the ball reaches the gold line, ms after the release, for a path that takes `ms` to the bat. */
+export function pressMs(path: readonly (readonly [number, number, number])[], ms: number): number {
+  const i = path.findIndex((p) => p[2] >= PRESS_Z);
+  const [a, b] = [path[i - 1], path[i]];
+  if (!a || !b) return ms;
+  return ((i - 1 + (PRESS_Z - a[2]) / (b[2] - a[2])) / (path.length - 1)) * ms;
 }

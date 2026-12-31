@@ -327,6 +327,8 @@ export const ClientCommand = z.discriminatedUnion('type', [
     z.strictObject({
       seatToken: z.string().min(32).max(128),
       lastSeq: z.int().nonnegative().optional(),
+      // Live in another league's room: leave that one and be live here (ADR 0097).
+      move: z.boolean().optional(),
     }),
   ),
   command('room.leave', z.strictObject({})),

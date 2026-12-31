@@ -46,6 +46,10 @@ export class RoomConnection {
   private lastSeq: number | null = null;
   private attempt = 0;
   private stopped = false;
+  /** He asked to be live here instead of in the other room. */
+  private move = false;
+  /** Asked to enter, not answered yet. */
+  private entering = false;
   private pinger: ReturnType<typeof setInterval> | null = null;
   private readonly Ws: new (
     url: string,
@@ -71,18 +75,43 @@ export class RoomConnection {
     this.socket = ws;
     ws.onopen = async () => {
       try {
-        const seatToken = await this.o.seat();
-        this.send(
-          'room.enter',
-          this.lastSeq === null ? { seatToken } : { seatToken, lastSeq: this.lastSeq },
-        );
+        await this.enter();
       } catch {
         ws.close(4000, 'no seat');
       }
     };
     ws.onmessage = (ev) => this.receive(String(ev.data));
-    ws.onclose = (ev) => this.closed(ev.code);
+    // The end of an older connection says nothing about this one.
+    ws.onclose = (ev) => {
+      if (this.socket === ws) this.closed(ev.code);
+    };
     ws.onerror = () => {};
+  }
+
+  private async enter(): Promise<void> {
+    const seatToken = await this.o.seat();
+    this.send('room.enter', {
+      seatToken,
+      ...(this.lastSeq === null ? {} : { lastSeq: this.lastSeq }),
+      ...(this.move ? { move: true } : {}),
+    });
+    // A room where nothing was missed says nothing. Commands are answered in order: a pong without a
+    // refusal before it means he is in.
+    this.entering = true;
+    this.send('ping', { clientTime: Date.now() });
+  }
+
+  /** Live in another room: leaves that one and enters this one. */
+  enterHere(): void {
+    this.move = true;
+    if (this.socket?.readyState !== 1) {
+      this.connect();
+      return;
+    }
+    this.stopped = false;
+    this.o.onStatus({ kind: 'connecting' });
+    const ws = this.socket;
+    this.enter().catch(() => ws.close(4000, 'no seat'));
   }
 
   /** Sends a command; returns its commandId. */
@@ -111,8 +140,10 @@ export class RoomConnection {
     }
     if (e.type === 'pong') {
       this.clock.addSample(e.payload.clientTime, e.payload.serverTime);
+      if (this.entering) this.becameLive();
       return;
     }
+    if (e.type === 'error') this.entering = false;
     if (e.type === 'room.state') {
       this.lastSeq = e.seq; // a fresh snapshot: events continue after it
       this.becameLive();
@@ -131,12 +162,19 @@ export class RoomConnection {
     }
     if (e.type === 'seat.moved') {
       this.stopped = true;
+      this.stopPing();
+      // Done with: "Continue here" begins a new connection.
+      const old = this.socket;
+      this.socket = null;
+      old?.close(1000, 'moved');
       this.o.onStatus({ kind: 'moved' });
     }
     this.o.onEvent(e);
   }
 
   private becameLive(): void {
+    this.move = false;
+    this.entering = false;
     if (this.attempt !== 0 || !this.pinger) {
       this.attempt = 0;
       this.o.onStatus({ kind: 'live' });

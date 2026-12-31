@@ -36,7 +36,7 @@ const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
   connecting: 'Connecting…',
   live: 'Live',
   reconnecting: 'Connection lost. Reconnecting…',
-  moved: 'This room is open in another tab or device.',
+  moved: 'You are live in another tab or on another device now.',
   elsewhere: 'You are live in another room.',
   closed: 'Disconnected.',
 };
@@ -470,12 +470,22 @@ export function RoomPage() {
       </div>
       {status.kind === 'elsewhere' ? (
         <Alert tone="error">
-          You are live in "{status.name}". Leave that room first, or{' '}
-          <Link className="underline" to={`/league/${status.leagueId}/room`}>
-            go to it
-          </Link>
-          .
+          <p>
+            You are already live in "{status.name}", in another tab or on another device. You can be
+            live in one room at a time.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button onClick={() => conn.current?.enterHere()}>Enter here instead</Button>
+            <Link className="underline" to={`/league/${status.leagueId}/room`}>
+              Go to "{status.name}"
+            </Link>
+          </div>
         </Alert>
+      ) : null}
+      {status.kind === 'moved' ? (
+        <div>
+          <Button onClick={() => conn.current?.enterHere()}>Continue here</Button>
+        </div>
       ) : null}
       {problem ? <Alert tone="error">{problem}</Alert> : null}
       {view ? (

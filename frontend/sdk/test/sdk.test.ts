@@ -96,6 +96,35 @@ describe('RoomConnection', () => {
     r.close();
   });
 
+  it('back in a quiet room, where nothing was missed, it is live again', async () => {
+    FakeSocket.all = [];
+    const statuses: RoomStatus['kind'][] = [];
+    const r = room(statuses, []);
+    r.connect();
+    await tick();
+    (FakeSocket.all[0] as FakeSocket).push({ seq: 4, type: 'room.state', payload: {} });
+    (FakeSocket.all[0] as FakeSocket).close(1006);
+    await tick();
+    await tick();
+    const pong = { seq: 4, type: 'pong', payload: { clientTime: 1, serverTime: 2 } };
+    const s = FakeSocket.all[1] as FakeSocket;
+    expect(s.sent.map((x) => x.type)).toEqual(['room.enter', 'ping']);
+    s.push(pong);
+    expect(statuses.at(-1)).toBe('live');
+    r.close();
+
+    // Refused: the pong after it changes nothing.
+    const refused: RoomStatus['kind'][] = [];
+    const r2 = room(refused, []);
+    r2.connect();
+    await tick();
+    const t = FakeSocket.all[2] as FakeSocket;
+    t.push({ seq: 0, type: 'error', payload: { code: 'NOT_IN_ROOM', message: 'No.' } });
+    t.push(pong);
+    expect(refused).toEqual(['connecting']);
+    r2.close();
+  });
+
   it('stops for good when the seat moved to another tab or the account is live elsewhere', async () => {
     FakeSocket.all = [];
     const statuses: RoomStatus['kind'][] = [];
@@ -124,6 +153,15 @@ describe('RoomConnection', () => {
       },
     });
     expect(statuses2.at(-1)).toBe('elsewhere');
+
+    // He chooses this room: the same connection asks again, and says so.
+    r2.enterHere();
+    await tick();
+    const s2 = FakeSocket.all[1] as FakeSocket;
+    expect(s2.sent.at(-2)).toMatchObject({ type: 'room.enter', payload: { move: true } });
+    s2.push({ seq: 1, type: 'room.state', payload: {} });
+    expect(statuses2.at(-1)).toBe('live');
+    r2.close();
   });
 });
 

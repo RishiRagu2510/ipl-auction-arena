@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@arena/contracts": "workspace:*",
+    "@arena/cricket-physics": "workspace:*",
     "@arena/game-3d": "workspace:*",
     "@arena/rules": "workspace:*",
     "@arena/sdk": "workspace:*",

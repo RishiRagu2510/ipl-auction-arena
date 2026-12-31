@@ -111,7 +111,7 @@ test('sign up, create a league, a friend joins, both enter the live room', async
   await a2.goto(a.url());
   await expect(a2.getByTestId('room-status')).toHaveText('Live');
   await expect(a.getByTestId('room-status')).toHaveText(
-    'This room is open in another tab or device.',
+    'You are live in another tab or on another device now.',
   );
 });
 

@@ -21,6 +21,8 @@ add('index.html');
 const game = Object.keys(manifest).find((k) => manifest[k].src?.endsWith('game-3d/src/index.ts'));
 if (!game) throw new Error('the 3D chunk is not in the build');
 add(game);
+// The test page itself is a chunk of its own.
+for (const i of manifest[game].dynamicImports ?? []) add(i);
 for (const f of readdirSync(join(dist, '3d'))) files.add(`3d/${f}`);
 
 const rows = [...files].map((f) => {

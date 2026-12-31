@@ -64,10 +64,17 @@ async function seat(cookie: string, leagueId: string): Promise<string> {
   expect(r.status).toBe(200);
   return r.body.seatToken;
 }
-async function enter(s: Socket, cookie: string, leagueId: string, lastSeq?: number) {
+async function enter(
+  s: Socket,
+  cookie: string,
+  leagueId: string,
+  lastSeq?: number,
+  move?: boolean,
+) {
   s.send('room.enter', {
     seatToken: await seat(cookie, leagueId),
     ...(lastSeq === undefined ? {} : { lastSeq }),
+    ...(move === undefined ? {} : { move }),
   });
 }
 const bid = (i: number) => ({
@@ -225,6 +232,31 @@ describe('one live room at a time (P1-06 "done when")', () => {
     await enter(a, me, first.leagueId);
     expect((await a.nextOf('room.state')).payload.leagueId).toBe(first.leagueId);
     a.ws.close();
+  });
+
+  it('asked to move, the second room takes the seat; the first is told and closed (ADR 0097)', async () => {
+    const me = await member('Mover');
+    const first = await league(me, 'Old room');
+    const second = await league(await member('Mover host'), 'New room');
+    await api().call('POST', '/api/leagues/join', me, {
+      roomCode: second.roomCode,
+      password: 'room password',
+      franchiseId: 2,
+    });
+    const a = await openSocket(wsOf(one), me);
+    await enter(a, me, first.leagueId);
+    await a.nextOf('room.state');
+    const b = await openSocket(wsOf(two), me);
+    await enter(b, me, second.leagueId, undefined, true);
+    expect((await b.nextOf('room.state')).payload.leagueId).toBe(second.leagueId);
+    await a.nextOf('seat.moved');
+    await a.closed;
+    // The old connection's goodbye does not take the seat away from the new one.
+    const c = await openSocket(wsOf(one), me);
+    await enter(c, me, first.leagueId);
+    expect((await c.nextOf('error')).payload.code).toBe('ALREADY_LIVE_ELSEWHERE');
+    b.ws.close();
+    c.ws.close();
   });
 
   it('the same room in a newer tab takes the seat, across servers; the old tab is told and closed', async () => {

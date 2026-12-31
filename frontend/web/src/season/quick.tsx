@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Team } from '../auction/panel';
 import { api } from '../client';
+import { TimedMatch } from '../timed/timed';
 import { HandCard } from './hand';
 import { myQuick } from './quick-view';
 
@@ -26,6 +27,7 @@ export function QuickCard({
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['quick', leagueId], queryFn: () => api.quickMatches(leagueId) });
   const [opponent, setOpponent] = useState<number | null>(null);
+  const [trial, setTrial] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   if (!q.data || myFranchise === null) return null;
@@ -52,36 +54,56 @@ export function QuickCard({
     <Card>
       <div className="flex flex-col gap-3 text-sm" data-testid="quick">
         <div>
-          <h2 className="text-lg font-bold">Quick match</h2>
+          <h2 className="text-lg font-bold">
+            {!m && trial ? 'Bat and bowl with timing' : 'Quick match'}
+          </h2>
           <p className="text-ink-muted">
-            5 overs a side, just for fun. It does not count in the table or the records.
+            {!m && trial
+              ? 'A trial: 2 overs a side against the computer. Nothing counts and nothing is kept.'
+              : '5 overs a side, just for fun. It does not count in the table or the records.'}
           </p>
         </div>
         {problem ? <Alert tone="error">{problem}</Alert> : null}
-        {!m ? (
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex min-w-0 flex-1 flex-col gap-1 font-medium">
-              Play against
-              <select
-                className="min-h-11 w-full rounded-xl bg-night-900 px-3 ring-1 ring-night-500"
-                value={chosen ?? ''}
-                onChange={(e) => setOpponent(Number(e.target.value))}
+        {!m && trial ? (
+          <TimedMatch onClose={() => setTrial(false)} />
+        ) : !m ? (
+          <>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 font-medium">
+                Play against
+                <select
+                  className="min-h-11 w-full rounded-xl bg-night-900 px-3 ring-1 ring-night-500"
+                  value={chosen ?? ''}
+                  onChange={(e) => setOpponent(Number(e.target.value))}
+                >
+                  {others.map((t) => (
+                    <option key={t.franchiseId} value={t.franchiseId}>
+                      {t.name} ({owners.get(t.franchiseId) ?? 'computer'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                disabled={!live || chosen === null}
+                busy={busy}
+                onClick={() => run(() => api.startQuick(leagueId, chosen as number))}
               >
-                {others.map((t) => (
-                  <option key={t.franchiseId} value={t.franchiseId}>
-                    {t.name} ({owners.get(t.franchiseId) ?? 'computer'})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button
-              disabled={!live || chosen === null}
-              busy={busy}
-              onClick={() => run(() => api.startQuick(leagueId, chosen as number))}
-            >
-              {chosen !== null && owners.has(chosen) ? 'Ask to play' : 'Play now'}
-            </Button>
-          </div>
+                {chosen !== null && owners.has(chosen) ? 'Ask to play' : 'Play now'}
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-night-900 p-3 ring-1 ring-night-700">
+              <div className="min-w-0 flex-1 basis-56">
+                <h3 className="font-bold">New, on trial: bat and bowl with timing</h3>
+                <p className="text-ink-muted">
+                  2 overs a side against the computer. Hit the ball as it arrives; stop the meter to
+                  bowl.
+                </p>
+              </div>
+              <Button variant="secondary" onClick={() => setTrial(true)}>
+                Try it
+              </Button>
+            </div>
+          </>
         ) : m.status === 'INVITED' ? (
           <div className="flex flex-col gap-3">
             <p className="font-semibold">

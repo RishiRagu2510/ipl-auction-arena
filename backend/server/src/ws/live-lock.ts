@@ -2,7 +2,8 @@
 // account holds the league and the connection that has the live seat. Taking it is atomic:
 //   free, or held by this same connection  -> taken
 //   held for the same league by another    -> moved here (the newest tab takes the seat)
-//   held for another league                -> busy (refused, naming that league)
+//   held for another league                -> busy (refused, naming that league), or moved here when
+//                                             the person asks for it (docs/adr/0097)
 // The key expires unless the holding process refreshes it, so a crashed process frees it.
 import type { ValkeyClient } from '../valkey/client';
 
@@ -11,7 +12,7 @@ local cur = redis.call('GET', KEYS[1])
 if cur then
   local sep = string.find(cur, '|', 1, true)
   local league, conn = string.sub(cur, 1, sep - 1), string.sub(cur, sep + 1)
-  if conn ~= ARGV[2] and league ~= ARGV[1] then return {'busy', league} end
+  if conn ~= ARGV[2] and league ~= ARGV[1] and ARGV[4] ~= '1' then return {'busy', league} end
   redis.call('SET', KEYS[1], ARGV[1] .. '|' .. ARGV[2], 'PX', ARGV[3])
   if conn ~= ARGV[2] then return {'moved', conn} end
   return {'taken', ''}
@@ -43,7 +44,7 @@ export class LiveLock {
     return `${this.prefix}:live:${userId}`;
   }
 
-  async take(userId: string, leagueId: string, connId: string): Promise<TakeResult> {
+  async take(userId: string, leagueId: string, connId: string, move = false): Promise<TakeResult> {
     const [kind, other] = (await this.valkey.eval(
       TAKE,
       1,
@@ -51,6 +52,7 @@ export class LiveLock {
       leagueId,
       connId,
       this.ttlMs,
+      move ? '1' : '0',
     )) as [string, string];
     if (kind === 'busy') return { kind, leagueId: other };
     if (kind === 'moved') return { kind, fromConn: other };

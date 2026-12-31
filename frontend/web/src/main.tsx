@@ -44,7 +44,7 @@ const router = createBrowserRouter([
       // over needs no sign-in; the live modes are refused by the server unless signed in.
       {
         path: 'spike',
-        lazy: async () => ({ Component: (await import('@arena/game-3d')).default }),
+        lazy: async () => ({ Component: await (await import('@arena/game-3d')).loadTestPage() }),
       },
       {
         element: <RequirePlayer />,
