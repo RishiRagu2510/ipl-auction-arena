@@ -335,3 +335,27 @@ describe('playoffs', () => {
     ).toEqual({ final: [s1, s2] });
   });
 });
+
+describe('a shorter match in the table (docs/adr/0110)', () => {
+  const [a, b] = TEAM_IDS as [number, number];
+  const one = (overs: number | undefined, balls: number): MatchResult => ({
+    home: a,
+    away: b,
+    homeBatting: { runs: 60, balls, wickets: 3 },
+    awayBatting: { runs: 30, balls: 20, wickets: 10 },
+    winner: a,
+    ...(overs ? { overs } : {}),
+  });
+  it('all out counts as its own overs, not as 20', () => {
+    const [top, last] = standings([a, b], [one(5, 30)], 1);
+    expect([top?.ballsFor, top?.ballsAgainst]).toEqual([30, 30]);
+    expect([formatNrr(top as StandingRow), formatNrr(last as StandingRow)]).toEqual([
+      '6.000',
+      '-6.000',
+    ]);
+    expect(standings([a, b], [one(undefined, 120)], 1)[0]?.ballsAgainst).toBe(120);
+  });
+  it('nobody faces more balls than the match has', () => {
+    expect(() => standings([a, b], [one(5, 31)], 1)).toThrow('impossible innings');
+  });
+});

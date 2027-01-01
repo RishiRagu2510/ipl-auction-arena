@@ -1,11 +1,12 @@
-// The timing match (docs/adr/0086 and 0087), a trial: 2 overs a side against the computer, in 3D over the
-// whole screen. Batting, hit left or right as the ball arrives; bowling, choose a ball, drag
+// The match in 3D (docs/adr/0086, 0087), over the whole screen: 2 overs a side against the computer for fun, or a
+// match of the season (docs/adr/0110), 5 overs a side against the computer or a friend. Batting, hit left or right as the ball arrives; bowling, choose a ball, drag
 // the cursor to where it is to pitch, then stop the swing (or spin) dial and the speed dial.
-// It runs on this device only and is not stored, because nothing counts; the rules are in
-// @arena/cricket-physics and the picture in @arena/game-3d (loaded only here).
+// For fun it runs on this device only and nothing is kept; in the season every ball goes to the server, which
+// works it out itself. The rules are in @arena/cricket-physics and the picture in @arena/game-3d (loaded only here).
 import {
   BALLS,
   type BallKind,
+  type BowlHalf,
   ballPath,
   behind,
   canMove,
@@ -20,7 +21,6 @@ import {
   MUCH,
   named,
   pickOf,
-  playTimed,
   pressMs,
   type Side,
   SPOT,
@@ -31,7 +31,6 @@ import {
   type TimedBall,
   type TimedInput,
   type TimedShot,
-  type TimedState,
   timedCard,
   type Way,
 } from '@arena/cricket-physics';
@@ -39,8 +38,11 @@ import type { Stage, StageBall } from '@arena/game-3d';
 import { Alert, Button } from '@arena/ui';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { murmur, setSoundOn, soundOn, sounds } from '../auction/sound';
-import { boardOf } from './board';
+import { MatchBoard } from '../season/match-board';
+import { boardOf, matchBoard } from './board';
 import { FieldEditor, onMap, savedField } from './field-editor';
+import { type Now, nowOf, tidy } from './now';
+import { isWhat, type Man, PickPlayer, Shirt } from './pick-player';
 import { buildOf, type Meeting, type Person, surname } from './squads';
 import { Strip } from './strip';
 import { FLICK, isUp, type Swipe, strokeOf, swipeOf, type Touch, tapOf } from './swipe';
@@ -51,10 +53,8 @@ import {
   does,
   KIND_WORDS,
   muchWords,
-  ROLE_WORDS,
   resultWords,
   SHOT_WORDS,
-  STYLE_WORDS,
   SURFACE_WORDS,
   SWING_WORDS,
   score,
@@ -113,7 +113,35 @@ const TELL_MS = (b: TimedBall) =>
 /** At least this long after that; the picture itself says when it is over. */
 const STAY_MS = 1200;
 
-type Phase = 'START' | 'FLYING' | 'CHOOSE' | 'MOVE' | 'SPEED' | 'DONE';
+/** WAIT: between two owners, the other one has to do something first. */
+type Phase = 'START' | 'FLYING' | 'CHOOSE' | 'MOVE' | 'SPEED' | 'WAIT' | 'DONE';
+
+/** My part of a ball, for the server. */
+export interface Move extends TimedInput {
+  ball: number;
+}
+/** A match of the season: where the server has it, and how to tell the server what I did. */
+export interface Season {
+  seed: number;
+  overs: number;
+  /** Two owners play it. */
+  both: boolean;
+  /** Who is on the other side: an owner's name or a team's. */
+  rival: string;
+  played: readonly TimedInput[];
+  /** Between two owners: what has been sent for the ball being played, and what I am asked for. */
+  pending: TimedInput | null;
+  myTurn: 'TOSS' | 'BAT' | 'BOWL' | 'REVIEW' | null;
+  deadline: number | null;
+  /** I did not answer twice: the computer plays for me. */
+  away: boolean;
+  paused: boolean;
+  /** He was in the middle of it: no start button, on at once. */
+  resumed: boolean;
+  /** GONE: that ball has been played without me. */
+  send: (m: Move, asked: boolean) => Promise<'OK' | 'GONE'>;
+  back: () => void;
+}
 
 /** What a dial says where its needle is, 0 to 1. */
 const muchAt = (at: number) => Math.round((MUCH.from + at * (MUCH.to - MUCH.from)) / 10) * 10;
@@ -286,7 +314,8 @@ function Sheet({ meeting }: { meeting: Meeting }) {
   );
 }
 
-function Play({
+export function Play({
+  season,
   level,
   first,
   night,
@@ -295,16 +324,26 @@ function Play({
   onAgain,
   onClose,
 }: {
+  season?: Season;
   level: Level;
   first: Side;
   night: boolean;
   surface: Surface;
   meeting: Meeting | null;
-  onAgain: () => void;
+  /** For fun only. */
+  onAgain?: () => void;
   onClose: () => void;
 }) {
-  const [seed] = useState(() => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1);
-  const [inputs, setInputs] = useState<TimedInput[]>([]);
+  const [random] = useState(() => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1);
+  const [inputs, setInputs] = useState<TimedInput[]>(() => [...(season?.played ?? [])]);
+  const both = season?.both ?? false;
+  /** Balls on their way to the server, one after the other. */
+  const queue = useRef(Promise.resolve());
+  const [saving, setSaving] = useState(0);
+  /** The server has played on without me. */
+  const [lost, setLost] = useState(false);
+  /** Waits for a ball only the other owner can end, as he may ask for a review. */
+  const theirs = useRef<{ ball: number; tell: (x: TimedInput) => void } | null>(null);
   const [phase, setPhase] = useState<Phase>('START');
   const [last, setLast] = useState<TimedBall | null>(null);
   /** The shot a swipe was understood as. */
@@ -328,8 +367,19 @@ function Play({
   const [spot, setSpot] = useState({ x: 8, len: 600 });
   /** The finger on the cursor, and how far beside it. */
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
-  /** The bowler named for the next over. */
+  /** The bowler named for the next over, and the over he was asked about last. */
   const [chosen, setChosen] = useState<number | null>(null);
+  const [askedFor, setAskedFor] = useState('');
+  /** The scorecard so far, between the innings. */
+  const [sheet, setSheet] = useState(false);
+  /** The cards on the screen: who bowls, who opens, who comes in next. The match waits behind them. */
+  const [cards, setCards] = useState<'BOWL' | 'OPEN' | 'NEXT' | null>(null);
+  const choosing = useRef(false);
+  /** My two openers, for one innings; and who comes in after the next wicket. */
+  const [pair, setPair] = useState<{ for: string; ids: number[] } | null>(null);
+  const [then, setThen] = useState<number | null>(null);
+  /** The same for a ball already on its way. */
+  const comesIn = useRef<number | null>(null);
   /** His own field, if he has set one. */
   const [mineField, setMineField] = useState(savedField);
   const [editing, setEditing] = useState(false);
@@ -362,9 +412,30 @@ function Play({
   );
 
   const teams = meeting?.teams;
-  const play = (all: TimedInput[]) => playTimed(seed, first, all, level, teams, surface);
-  const s = play(inputs);
-  const batting = s.next?.batting ?? s.log.at(-1)?.batting ?? first;
+  const play = (all: TimedInput[]): Now =>
+    nowOf(
+      {
+        seed: season?.seed ?? random,
+        first,
+        level,
+        teams,
+        surface,
+        rules: season && { overs: season.overs, wickets: 10, both },
+      },
+      all,
+    );
+  const rival = season?.rival ?? 'The computer';
+  const plain = play(inputs);
+  /** This innings, and this over. */
+  const innsKey = `${plain.part}:${plain.next?.innings}`;
+  const overKey = `${innsKey}:${plain.next?.over}`;
+  // Against the computer I choose my openers; with a friend they are those of my batting order, as he is to know
+  // whom he bowls to.
+  const unbegun = !plain.log.some((b) => b.innings === plain.next?.innings);
+  const mayOpen = !both && Boolean(teams) && plain.next?.batting === 'YOU' && unbegun;
+  const openers = mayOpen && pair?.for === innsKey ? { openers: pair.ids } : {};
+  const s = 'openers' in openers ? play([...inputs, openers]) : plain;
+  const batting = s.next?.batting ?? s.last?.batting ?? first;
   const mine = batting === 'YOU';
   // The last ball of the first innings is watched to its end before the sides change.
   const viewed: Side = phase === 'FLYING' && last ? last.batting : batting;
@@ -376,6 +447,8 @@ function Play({
   const bowls = bowler === null ? undefined : teams?.YOU.bowl.find((p) => p.id === bowler);
   const left = leftArm(bowls);
   /** The batter on strike is left-handed: the rules see him from his own side, the picture as it is. */
+  const waiting = s.next?.waiting ?? [];
+  const following = then !== null && waiting.includes(then) ? then : (waiting[0] ?? null);
   const flip = teams?.[batting].bat.find((p) => p.id === s.next?.striker)?.lefty ?? false;
   const meant = { x: flip ? -spot.x : spot.x, len: spot.len };
   // A yorker is not a button: it is a fast ball put at his toes.
@@ -411,9 +484,10 @@ function Play({
   /** After a wicket: the shirt of the man who comes in; null: nobody does. */
   const comesAfter = (before: TimedInput[], all: TimedInput[], ball: TimedBall) => {
     if (!ball.out) return {};
-    const [was, is] = [play(before).next, play(all).next];
-    if (!is || is.innings !== ball.innings) return { comes: null };
-    const id = [is.striker, is.partner].find((x) => x !== was?.striker && x !== was?.partner);
+    const [a, b] = [play(before), play(all)];
+    const is = b.next;
+    if (!is || a.part !== b.part || is.innings !== ball.innings) return { comes: null };
+    const id = [is.striker, is.partner].find((x) => x !== ball.batter && x !== ball.partner);
     const code = (ball.batting === 'YOU' ? meeting?.you : meeting?.them)?.code ?? '';
     return { comes: shirt(id, code) };
   };
@@ -447,6 +521,13 @@ function Play({
       for (const t of timers.current) clearTimeout(t);
     };
   }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the ground is there
+  useEffect(() => {
+    if (ground !== 'READY' || !season?.resumed || !s.next) return;
+    if (!mine) setPhase('CHOOSE');
+    else if (both) setPhase('WAIT');
+  }, [ground]);
 
   useEffect(() => (soundOn() ? murmur() : undefined), []);
 
@@ -557,22 +638,23 @@ function Play({
         }
       }
       const after = play(all);
+      const same = after.part === play(all.slice(0, -1)).part;
       let gone = false;
       const next = () => {
         if (gone) return;
         // He is looking round: the game waits for him.
-        if (hand.current.size || looking.current) {
+        if (hand.current.size || looking.current || choosing.current) {
           later(performance.now() + 400, next);
           return;
         }
         gone = true;
         skip.current = null;
         if (!after.next) setPhase('DONE');
-        else if (after.next.innings !== ball.innings) setPhase('START');
-        else if (after.next.batting === 'YOU') face(all);
+        else if (!same || after.next.innings !== ball.innings) setPhase('START');
+        else if (after.next.batting === 'YOU' && !both) face(all);
         else {
           stage.current?.play(null);
-          setPhase('CHOOSE');
+          setPhase(after.next.batting === 'YOU' ? 'WAIT' : 'CHOOSE');
         }
       };
       later(Math.max(over, performance.now() + (calm ? 1700 : STAY_MS)), next);
@@ -591,13 +673,51 @@ function Play({
       later(Math.max(contactAt, (swungAt ?? 0) + 70), () => sounds.bat(ball.timing === 'PERFECT'));
   };
 
-  /** Shows what came of a ball, and says it when it is seen. */
-  const show = (before: TimedInput[], b: StageBall, input: TimedInput, ball: TimedBall) => {
+  /** Tells the server, in the season: my part of a ball. */
+  const report = (ball: number, x: TimedInput, how: 'BALL' | 'REVIEW') => {
+    if (!season) return;
+    const asked = x.review === true;
+    const mineOnly: TimedInput =
+      how === 'REVIEW'
+        ? {}
+        : both && x.bat !== undefined
+          ? { bat: x.bat, ...(x.next === undefined ? {} : { next: x.next }) }
+          : both
+            ? { bowl: x.bowl as BowlHalf }
+            : {
+                ...(x.bat === undefined ? {} : { bat: x.bat }),
+                ...(x.next === undefined ? {} : { next: x.next }),
+                ...(x.openers ? { openers: x.openers } : {}),
+                ...(x.bowl ? { bowl: x.bowl } : {}),
+              };
+    setSaving((n) => n + 1);
+    queue.current = queue.current
+      .then(() => season.send({ ball, ...mineOnly }, asked))
+      .then((r) => {
+        if (r === 'GONE' && !both && alive.current) setLost(true);
+      })
+      .finally(() => {
+        if (alive.current) setSaving((n) => n - 1);
+      });
+  };
+
+  /**
+   * Shows what came of a ball, and says it when it is seen. `tell`: what the server does not know yet, my ball or my
+   * answer to a decision; null: it knows all of it.
+   */
+  const show = (
+    before: TimedInput[],
+    b: StageBall,
+    input: TimedInput,
+    ball: TimedBall,
+    tell: 'BALL' | 'REVIEW' | null,
+  ) => {
     const all = [...before, input];
     if (ball.lbw) {
-      appeal(before, b, input, ball, ball.lbw);
+      appeal(before, b, input, ball, ball.lbw, tell);
       return;
     }
+    if (tell) report(before.length, input, tell);
     const over = stage.current?.play({ ...b, ball, ...comesAfter(before, all, ball) }) ?? 0;
     const known =
       ball.out === 'RUN_OUT' || ball.own || (ball.edge && ball.out)
@@ -614,18 +734,22 @@ function Play({
     input: TimedInput,
     ball: TimedBall,
     lbw: Lbw,
+    tell: 'BALL' | 'REVIEW' | null,
   ) => {
+    const asks = lbw.may === 'YOU' && tell !== null;
+    if (tell && !asks) report(before.length, input, tell);
     // First only what he has said.
     stage.current?.play({
       ...b,
       ball: { ...ball, out: lbw.given ? 'LBW' : null, lbw: { ...lbw, review: null } },
     });
     const said = stage.current?.knownAt() ?? b.contactAt + 2300;
-    const go = (asked: boolean) => {
+    const go = (answered: TimedInput) => {
       if (!alive.current) return;
       setAsking(null);
-      const all: TimedInput[] = [...before, asked ? { ...input, review: true } : input];
-      const final = play(all).log.at(-1) ?? ball;
+      if (asks && tell) report(before.length, answered, tell);
+      const all: TimedInput[] = [...before, answered];
+      const final = play(all).last ?? ball;
       const comes = comesAfter(before, all, final);
       const review = final.lbw?.review;
       if (!final.lbw || !review) {
@@ -640,42 +764,58 @@ function Play({
       settle(all, final, (stage.current?.knownAt() ?? at + 6600) + 350, over);
     };
     later(said + 500, () => {
-      if (lbw.may !== 'YOU') {
-        go(false);
+      if (!asks) {
+        // He was given not out, and the other owner may have it looked at: his answer comes from the server.
+        if (both && tell && lbw.may === 'COMPUTER' && input.bowl !== 'COMPUTER') {
+          const known = season?.played[before.length];
+          if (known) go(known);
+          else theirs.current = { ball: before.length, tell: go };
+        } else go(input);
         return;
       }
       let done = false;
       const answer = (asked: boolean) => {
         if (done) return;
         done = true;
-        go(asked);
+        go(asked ? { ...input, review: true } : input);
       };
       setAsking({ given: lbw.given, answer });
       later(performance.now() + REVIEW_MS, () => answer(false));
     });
   };
 
-  const finish = (before: TimedInput[], b: StageBall, input: TimedInput) => {
-    const ball = play([...before, input]).log.at(-1);
+  const finish = (before: TimedInput[], b: StageBall, sent: TimedInput) => {
+    const after = comesIn.current;
+    const input = tidy({ ...sent, ...(after === null ? {} : { next: after }) });
+    const ball = play([...before, input]).last;
     if (!ball) return;
     if (ball.shot) setSwung(ball.timing);
     hear(ball, b.contactAt, b.swing?.at ?? null);
-    show(before, b, input, ball);
+    show(before, b, input, ball, 'BALL');
   };
 
-  /** The computer bowls to the player. */
-  const face = (all: TimedInput[]) => {
+  /** The computer bowls to the player, or the other owner does: `sent`. */
+  const face = (all: TimedInput[], sent?: BowlHalf) => {
     if (!alive.current) return;
     if (document.hidden) {
       // Nobody is looking: wait for him.
-      later(performance.now() + 500, () => face(all));
+      later(performance.now() + 500, () => face(all, sent));
       return;
     }
-    const coming = play(all).next;
-    const d = coming?.delivery;
+    const before = play(all);
+    // My own openers, on the innings' first ball.
+    const begun = before.log.some((b) => b.innings === before.next?.innings);
+    const lead =
+      !both && !begun && pair?.for === `${before.part}:${before.next?.innings}`
+        ? { openers: pair.ids }
+        : {};
+    const coming = 'openers' in lead ? play([...all, lead]).next : before.next;
+    const known = sent === undefined ? null : play([...all, { bowl: sent, bat: null }]).last;
+    const d = known ? known.delivery : coming?.delivery;
     if (!coming || !d) return;
     const spinner = BALLS[d.kind].spin;
-    comeOut(coming.striker, coming.partner, coming.bowler);
+    comeOut(coming.striker, coming.partner, known ? known.bowler : coming.bowler);
+    const half = sent === undefined ? lead : { bowl: sent };
     setLast(null);
     setSwung(null);
     setPlayed(null);
@@ -683,6 +823,7 @@ function Play({
     air.current = [];
     setPhase('FLYING');
     const pick = pickOf(d);
+    if (known?.wide && !d.at) pick.lineCm = 110;
     const startAt = performance.now();
     const releaseAt = startAt + runUp(d.kind);
     const path = ballPath(pick);
@@ -700,6 +841,7 @@ function Play({
       spread: Math.random(),
       spin: spinner,
       left: d.left ?? false,
+      round: d.round ?? false,
       flip: d.flip ?? false,
     };
     stage.current?.play(b);
@@ -707,7 +849,7 @@ function Play({
     later(pressAt + TIMED.reachMs, () => {
       if (done) return;
       done = true;
-      finish(all, b, { bat: null });
+      finish(all, b, { ...half, bat: null });
     });
     answer.current = (way, how, at, aim) => {
       if (done || at < releaseAt) return false;
@@ -717,6 +859,7 @@ function Play({
         // Judged by when he set off; drawn from now, so that the bat is still in time for the ball.
         { ...b, swing: { at: Math.max(at, performance.now() - 8), way, shot: how, aim } },
         {
+          ...half,
           bat:
             how === 'LEAVE'
               ? null
@@ -734,7 +877,7 @@ function Play({
 
   /** The player's ball, once he has stopped the last dial. */
   const bowl = (kph: number) => {
-    const input: TimedInput = {
+    const input = tidy({
       bowl: {
         kind,
         length: lengthAt(spot.len),
@@ -745,13 +888,28 @@ function Play({
         ...(bowler === null ? {} : { bowler }),
         ...(mineField ? { field: mineField } : {}),
       },
-    };
-    const ball = play([...inputs, input]).log.at(-1);
+    });
+    if (both) {
+      // The other owner bats: seen once he has.
+      report(inputs.length, input, 'BALL');
+      setPhase('WAIT');
+      return;
+    }
+    watch(inputs, input, 'BALL');
+  };
+
+  /** A ball whose batter has done his part: shown from the run-up on. */
+  const watch = (before: TimedInput[], input: TimedInput, tell: 'BALL' | 'REVIEW' | null) => {
+    const ball = play([...before, input]).last;
     if (!ball) return;
+    answer.current = () => false;
+    setLast(null);
+    setSwung(null);
+    setPlayed(null);
     setPhase('FLYING');
     const pick = pickOf(ball.delivery);
     if (ball.wide && !ball.delivery.at) pick.lineCm = 110;
-    comeOut(ball.batter, s.next?.partner, ball.bowler);
+    comeOut(ball.batter, ball.partner, ball.bowler);
     const startAt = performance.now();
     const releaseAt = startAt + runUp(ball.delivery.kind);
     const path = ballPath(pick);
@@ -760,7 +918,7 @@ function Play({
     const pressAt = releaseAt + pressMs(path, ms);
     const off = { PERFECT: 0, GOOD: 30, EARLY: -150, LATE: 110, MISSED: 160 }[ball.timing];
     show(
-      inputs,
+      before,
       {
         startAt,
         releaseAt,
@@ -784,8 +942,44 @@ function Play({
       },
       input,
       ball,
+      tell,
     );
   };
+
+  // Between two owners: what the other one did, once I am ready for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it goes by what the server has and where I am
+  useEffect(() => {
+    if (!both || !season || ground !== 'READY') return;
+    const { played, pending, myTurn } = season;
+    const open = theirs.current;
+    const known = open && played[open.ball];
+    if (open && known) {
+      theirs.current = null;
+      open.tell(known);
+      return;
+    }
+    if (cards || !['WAIT', 'CHOOSE', 'MOVE', 'SPEED'].includes(phase)) return;
+    const n = inputs.length;
+    const next = played[n];
+    if (next) {
+      // Far behind (the page slept): straight to the last ball.
+      if (played.length - n > 2) setInputs(played.slice(0, -1));
+      else watch(inputs, next, null);
+      return;
+    }
+    if (phase !== 'WAIT' || played.length !== n || pending?.bowl === undefined) return;
+    if (mine && myTurn === 'BAT') face(inputs, pending.bowl);
+    else if (!mine && myTurn === 'REVIEW' && pending.bat !== undefined)
+      watch(
+        inputs,
+        {
+          bowl: pending.bowl,
+          bat: pending.bat,
+          ...(pending.next === undefined ? {} : { next: pending.next }),
+        },
+        'REVIEW',
+      );
+  }, [season?.played, season?.pending, season?.myTurn, phase, inputs, ground, cards]);
 
   /** Sets the first dial going: swing or spin, if this ball has any; then the speed. */
   const run = () => {
@@ -809,6 +1003,46 @@ function Play({
   const sideOn = (way: Way): Way =>
     facing.current?.flip ? (way === 'LEFT' ? 'RIGHT' : 'LEFT') : way;
   const umpiring = asking !== null || third !== null;
+  // A new over: he is asked who bowls it, once.
+  const asksBowler =
+    phase === 'CHOOSE' &&
+    ground === 'READY' &&
+    meeting !== null &&
+    !mine &&
+    s.next?.bowler === null &&
+    mayBowl.length > 1 &&
+    askedFor !== overKey &&
+    !editing &&
+    !above;
+  useEffect(() => {
+    choosing.current = cards !== null;
+  }, [cards]);
+  const figures = timedCard(s.log, s.next?.innings ?? 1);
+  const mostOvers = Math.ceil(s.rules.overs / 5);
+  const bowlMen: Man[] = (teams?.YOU.bowl ?? []).map((p) => {
+    const x = figures.bowl.get(p.id);
+    const overs = new Set(
+      s.log.flatMap((b) => (b.innings === s.next?.innings && b.bowler === p.id ? [b.over] : [])),
+    ).size;
+    return {
+      id: p.id,
+      figure: x ? `${x.wickets}/${x.runs}` : '0/0',
+      note: x ? `${overs} of ${mostOvers} overs` : 'Has not bowled',
+      ...(mayBowl.includes(p.id) || p.id === s.next?.bowler
+        ? {}
+        : { why: overs >= mostOvers ? 'All his overs bowled' : 'Bowled the last over' }),
+    };
+  });
+  const batMen = (ids: readonly number[]): Man[] =>
+    ids.map((id) => ({
+      id,
+      figure: `No. ${(teams?.YOU.bat.findIndex((p) => p.id === id) ?? 0) + 1}`,
+      note: 'in your order',
+    }));
+  const openPair =
+    s.next?.batting === 'YOU'
+      ? [s.next.striker, s.next.partner].filter((id) => id !== undefined)
+      : [];
   const live = phase === 'FLYING' && viewed === 'YOU' && !umpiring;
   /** The camera is his: whenever he has no ball to hit. */
   const free = !live || last !== null;
@@ -821,7 +1055,7 @@ function Play({
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     onKey.current = (e) => {
-      if (editing) return;
+      if (editing || cards || asksBowler || sheet) return;
       if (asking && ['r', 'n'].includes(e.key.toLowerCase())) {
         asking.answer(e.key.toLowerCase() === 'r');
         e.preventDefault();
@@ -901,9 +1135,10 @@ function Play({
           : null
     : null;
   // The same words on the big screens in the ground.
-  const team = now?.batting === 'YOU' ? 'You' : 'Computer';
+  const team = now?.batting === 'YOU' ? 'You' : season ? rival : 'Computer';
   const screenTitle = big ?? (now ? `${team} ${now.runs}/${now.wickets}` : 'ARENA');
-  const screenLine = big && now ? `${team} ${score(now)}` : (need ?? `${TIMED.overs} overs a side`);
+  const screenLine =
+    big && now ? `${team} ${score(now)}` : (need ?? `${s.rules.overs} overs a side`);
   useEffect(() => {
     if (ground === 'READY') stage.current?.screen(screenTitle, screenLine);
   }, [ground, screenTitle, screenLine]);
@@ -1012,7 +1247,19 @@ function Play({
           strokeDasharray="1 14"
         />
       </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+      <div
+        // Behind a full-screen card nothing can be reached.
+        inert={
+          phase === 'DONE' ||
+          sheet ||
+          editing ||
+          asksBowler ||
+          cards === 'BOWL' ||
+          cards === 'OPEN' ||
+          (cards === 'NEXT' && free)
+        }
+        className="pointer-events-none absolute inset-0 flex flex-col justify-between"
+      >
         <div className="flex justify-end p-3 sm:p-4">
           <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2">
             <Button className="bg-night-900/90" variant="secondary" onClick={onClose}>
@@ -1061,6 +1308,19 @@ function Play({
           ) : null}
           {third ? <Third {...third} step={step} /> : null}
           {asking ? <Ask {...asking} /> : null}
+          {lost && phase !== 'DONE' ? (
+            <div
+              role="alertdialog"
+              aria-label="Played on without you"
+              className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-2xl bg-night-950/95 p-5"
+            >
+              <p className="font-semibold">
+                This match went on without you: after 5 minutes without a ball the computer plays it
+                to its end. The result is on the matchday’s page.
+              </p>
+              <Button onClick={onClose}>Close</Button>
+            </div>
+          ) : null}
           {replay ? (
             <p className="self-end rounded-lg bg-bad px-3 py-1 font-black tracking-widest text-night-950">
               360° REPLAY
@@ -1120,19 +1380,63 @@ function Play({
             {phase === 'START' && ground === 'READY' ? (
               <div className="flex flex-col items-center gap-2 self-center rounded-2xl bg-night-950/85 p-4 text-center">
                 <p>
+                  {s.part ? (
+                    <span className="block text-lg font-black text-gold-300">
+                      It is a tie: Super Over!
+                    </span>
+                  ) : null}
                   {mine
                     ? 'Your turn to bat. Swipe where you want to hit the ball, as it reaches the gold line.'
-                    : 'Your turn to bowl: 2 overs. Drag the red cursor to where the ball is to pitch.'}
+                    : `Your turn to bowl: ${s.rules.overs} ${s.rules.overs === 1 ? 'over' : 'overs'}. Drag the red cursor to where the ball is to pitch.`}
                 </p>
-                {mine ? <Compass /> : null}
+                {mine && meeting && openPair.length === 2 ? (
+                  <div className="flex w-full max-w-sm flex-col gap-2" data-testid="openers">
+                    <p className="font-bold text-gold-300">Your openers</p>
+                    <ul className="grid grid-cols-2 gap-2">
+                      {openPair.map((id) => {
+                        const p = meeting.people.get(id);
+                        const lefty = teams?.YOU.bat.find((x) => x.id === id)?.lefty ?? false;
+                        return p ? (
+                          <li
+                            key={id}
+                            className="flex items-center gap-2 rounded-xl bg-night-800 p-2 text-left ring-1 ring-night-500"
+                          >
+                            <Shirt side={meeting.you} className="size-10 shrink-0" />
+                            <span className="min-w-0">
+                              <span className="block leading-tight font-black break-words">
+                                {surname(p.name)}
+                                {p.star ? ' ⭐' : ''}
+                              </span>
+                              <span className="block text-xs text-ink-muted">
+                                {isWhat(p, false, lefty)}
+                              </span>
+                            </span>
+                          </li>
+                        ) : null;
+                      })}
+                    </ul>
+                    {mayOpen ? (
+                      <Button variant="secondary" onClick={() => setCards('OPEN')}>
+                        Change the openers
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : mine ? (
+                  <Compass />
+                ) : null}
                 <p className="text-ink-muted">
                   Drag the picture to look around. “Whole ground” (G) shows all 11 fielders.
                 </p>
+                {meeting && (s.next?.innings === 2 || s.part) ? (
+                  <Button variant="ghost" onClick={() => setSheet(true)}>
+                    Scorecard so far
+                  </Button>
+                ) : null}
                 <Button
                   onClick={() => {
                     setLast(null);
-                    if (mine) face(inputs);
-                    else setPhase('CHOOSE');
+                    if (mine && !both) face(inputs);
+                    else setPhase(mine ? 'WAIT' : 'CHOOSE');
                   }}
                 >
                   {mine ? 'Start batting' : 'Start bowling'}
@@ -1169,25 +1473,31 @@ function Play({
               <>
                 <div className="flex gap-1.5 sm:gap-2">
                   {meeting && bowler !== null ? (
-                    <label className="flex min-w-0 items-center gap-2 flex-1 rounded-xl bg-night-950/85 px-3 font-medium">
-                      <span className="max-sm:sr-only">Bowler</span>
-                      <select
-                        className="min-h-11 w-full min-w-0 flex-1 bg-transparent font-semibold disabled:opacity-100"
-                        value={bowler}
-                        disabled={phase !== 'CHOOSE' || s.next?.bowler !== null}
-                        onChange={(e) => setChosen(Number(e.target.value))}
-                      >
-                        {(s.next?.bowler ? [s.next.bowler] : mayBowl).map((id) => {
-                          const p = meeting.people.get(id);
-                          return p ? (
-                            <option key={id} value={id} className="bg-night-900">
-                              {p.name} · {p.style ? STYLE_WORDS[p.style] : ROLE_WORDS[p.role]}
-                              {p.star ? ' ⭐' : ''}
-                            </option>
-                          ) : null;
-                        })}
-                      </select>
-                    </label>
+                    <button
+                      type="button"
+                      data-testid="bowler"
+                      disabled={phase !== 'CHOOSE' || s.next?.bowler !== null}
+                      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-night-950/85 px-2 text-left ring-1 ring-night-500"
+                      onClick={() => setCards('BOWL')}
+                    >
+                      <Shirt side={meeting.you} className="size-8 shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate leading-tight font-bold">
+                          <span className="sr-only">Bowler: </span>
+                          {surname(meeting.people.get(bowler)?.name ?? '')}
+                          {meeting.people.get(bowler)?.star ? ' ⭐' : ''}
+                        </span>
+                        <span className="block truncate text-xs text-ink-muted">
+                          {isWhat(meeting.people.get(bowler) as Person, true, false)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right text-sm font-black tabular-nums">
+                        {bowlMen.find((m) => m.id === bowler)?.figure}
+                        {s.next?.bowler === null ? (
+                          <span className="block text-xs font-semibold text-gold-300">Change</span>
+                        ) : null}
+                      </span>
+                    </button>
                   ) : null}
                   <fieldset
                     className="ml-auto grid shrink-0 grid-cols-2 gap-1"
@@ -1227,7 +1537,7 @@ function Play({
                   ))}
                 </fieldset>
                 <p
-                  className="rounded-xl bg-night-950/85 px-3 py-1.5 text-center"
+                  className="rounded-xl bg-night-950/85 px-3 py-1.5 text-center [@media(max-height:620px)]:sr-only"
                   aria-live="polite"
                   data-testid="timed-spot"
                 >
@@ -1324,19 +1634,19 @@ function Play({
                 </button>
               </>
             ) : null}
-            {phase === 'DONE' ? (
-              <div className="flex flex-col items-center gap-3 self-center rounded-2xl bg-night-950/90 p-5">
-                <p className="text-3xl font-black" data-testid="timed-result">
-                  {resultWords(s)}
-                </p>
-                {meeting ? <Scorecard meeting={meeting} state={s} /> : null}
-                <div className="flex gap-2">
-                  <Button onClick={onAgain}>Play again</Button>
-                  <Button variant="secondary" onClick={onClose}>
-                    Close
-                  </Button>
-                </div>
-              </div>
+            {both && season && phase !== 'DONE' && (phase !== 'START' || season.away) ? (
+              <Waiting
+                season={season}
+                words={
+                  theirs.current
+                    ? `${rival} may ask for a review…`
+                    : phase === 'WAIT'
+                      ? mine
+                        ? `${rival} chooses the ball…`
+                        : `${rival} is batting…`
+                      : null
+                }
+              />
             ) : null}
           </div>
           {phase === 'DONE' || ground !== 'READY' ? null : (
@@ -1344,6 +1654,126 @@ function Play({
           )}
         </div>
       </div>
+      {phase === 'DONE' || sheet ? (
+        <div className="absolute inset-0 z-10 overflow-y-auto bg-night-950/80 backdrop-blur-sm">
+          <div className="mx-auto flex min-h-full max-w-5xl flex-col items-center justify-center gap-4 p-3 sm:p-6">
+            {phase === 'DONE' ? (
+              <p
+                className="text-center text-3xl font-black drop-shadow-lg sm:text-4xl"
+                data-testid="timed-result"
+              >
+                {resultWords(s, rival)}
+              </p>
+            ) : null}
+            {meeting ? (
+              <div className="w-full">
+                <MatchBoard
+                  m={matchBoard(s.main, meeting, {
+                    title: `${s.main.rules.overs} overs a side`,
+                    result: phase === 'DONE' ? marginOf(s, meeting) : (need ?? 'Super Over next'),
+                  })}
+                />
+              </div>
+            ) : null}
+            {season && phase === 'DONE' ? (
+              <p className="text-ink-muted" role="status">
+                {saving ? 'Saving the result…' : 'Saved. It counts in the table.'}
+              </p>
+            ) : null}
+            <div className="flex gap-2">
+              {phase === 'DONE' ? (
+                <>
+                  {onAgain ? <Button onClick={onAgain}>Play again</Button> : null}
+                  <Button variant={onAgain ? 'secondary' : 'primary'} onClick={onClose}>
+                    Close
+                  </Button>
+                </>
+              ) : (
+                <Button onClick={() => setSheet(false)}>Back to the match</Button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {mine &&
+      meeting &&
+      following !== null &&
+      waiting.length > 1 &&
+      !above &&
+      !replay &&
+      !umpiring &&
+      (phase === 'FLYING' || phase === 'WAIT') ? (
+        <button
+          type="button"
+          data-testid="next-in"
+          className="absolute top-3 left-3 flex max-w-[45vw] items-center gap-2 rounded-2xl bg-night-950/85 p-2 pr-3 text-left ring-1 ring-night-500 sm:top-4 sm:left-4"
+          onClick={() => setCards('NEXT')}
+        >
+          <Shirt side={meeting.you} className="size-8 shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-xs text-gold-300">
+              {cards === 'NEXT' ? 'After this ball…' : 'Next in'}
+            </span>
+            <span className="block truncate leading-tight font-bold">
+              {surname(meeting.people.get(following)?.name ?? '')}
+            </span>
+          </span>
+        </button>
+      ) : null}
+      {meeting && (asksBowler || cards === 'BOWL') ? (
+        <PickPlayer
+          key={overKey}
+          title={`Who bowls over ${(s.next?.over ?? 0) + 1}?`}
+          words={`Of ${s.rules.overs}. Nobody bowls two running, or more than ${mostOvers}.`}
+          meeting={meeting}
+          men={bowlMen}
+          bowling
+          chosen={bowler === null ? [] : [bowler]}
+          done={`Go on with ${surname(meeting.people.get(bowler ?? 0)?.name ?? '')}`}
+          onPick={([id]) => {
+            setChosen(id ?? null);
+            setAskedFor(overKey);
+            setCards(null);
+          }}
+          onClose={() => {
+            setAskedFor(overKey);
+            setCards(null);
+          }}
+        />
+      ) : null}
+      {meeting && cards === 'OPEN' ? (
+        <PickPlayer
+          title="Who opens?"
+          words="Choose two. The first one faces the first ball."
+          meeting={meeting}
+          men={batMen((teams?.YOU.bat ?? []).map((p) => p.id))}
+          bowling={false}
+          chosen={openPair}
+          count={2}
+          done="These two open"
+          onPick={(ids) => {
+            setPair({ for: innsKey, ids });
+            setCards(null);
+          }}
+          onClose={() => setCards(null)}
+        />
+      ) : null}
+      {meeting && cards === 'NEXT' && free ? (
+        <PickPlayer
+          title="Who comes in next?"
+          words="He walks in when the next wicket falls."
+          meeting={meeting}
+          men={batMen(waiting)}
+          bowling={false}
+          chosen={following === null ? [] : [following]}
+          onPick={([id]) => {
+            setThen(id ?? null);
+            comesIn.current = id ?? null;
+            setCards(null);
+          }}
+          onClose={() => setCards(null)}
+        />
+      ) : null}
       {editing && field ? (
         <FieldEditor
           men={field}
@@ -1357,6 +1787,19 @@ function Play({
       ) : null}
     </dialog>
   );
+}
+
+/** "Mumbai Indians won by 25 runs". */
+function marginOf(s: Now, meeting: Meeting): string {
+  if (s.winner === null || s.winner === 'TIE') return 'A tie';
+  const team = s.winner === 'YOU' ? meeting.you.name : meeting.them.name;
+  if (s.coin) return `${team} won on the toss of a coin`;
+  if (s.part) return `${team} won in the Super Over`;
+  const [one, two] = s.main.innings;
+  const many = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return two && two.batting === s.winner
+    ? `${team} won by ${many(s.main.rules.wickets - two.wickets, 'wicket')}`
+    : `${team} won by ${many((one?.runs ?? 0) - (two?.runs ?? 0), 'run')}`;
 }
 
 /** What a swipe does, in a few lines. */
@@ -1482,6 +1925,40 @@ function Dial({
   );
 }
 
+/** Between two owners: what we wait for, how long it may take, and the way back for one who was away. */
+function Waiting({ season, words }: { season: Season; words: string | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const left =
+    season.deadline === null ? null : Math.max(0, Math.ceil((season.deadline - now) / 1000));
+  if (season.away)
+    return (
+      <div className="flex items-center justify-center gap-3 self-center rounded-xl bg-night-950/90 px-4 py-2">
+        <p>The computer is playing for you.</p>
+        <Button onClick={season.back}>I am back</Button>
+      </div>
+    );
+  const mine = words === null && season.myTurn === 'BOWL' && left !== null && left <= 20;
+  if (!words && !mine && !season.paused) return null;
+  return (
+    <p
+      role="status"
+      data-testid="timed-waiting"
+      className="self-center rounded-xl bg-night-950/90 px-4 py-2 text-center font-semibold"
+    >
+      {season.paused ? 'The matches are paused.' : (words ?? 'Bowl now, or the computer does.')}
+      {left !== null && !season.paused ? (
+        <span aria-hidden="true" className="ml-2 text-gold-300 tabular-nums">
+          {left} s
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
 /** The decision went against him: ask the third umpire, or not. */
 function Ask({ given, answer }: { given: boolean; answer: (asked: boolean) => void }) {
   return (
@@ -1550,44 +2027,3 @@ function Third({ lbw, by, step }: { lbw: Lbw; by: Side; step: number }) {
 }
 
 /** Both innings, man by man. */
-function Scorecard({ meeting, state }: { meeting: Meeting; state: TimedState }) {
-  const name = (id: number) => surname(meeting.people.get(id)?.name ?? '');
-  return (
-    <div className="grid max-h-[45vh] w-full gap-4 overflow-y-auto text-sm sm:grid-cols-2">
-      {state.innings.map((i, k) => {
-        const card = timedCard(state.log, (k + 1) as 1 | 2);
-        const [bat, field] =
-          i.batting === 'YOU' ? [meeting.you, meeting.them] : [meeting.them, meeting.you];
-        return (
-          <div key={i.batting} className="min-w-52">
-            <p className="font-bold">
-              {bat.name} <span className="tabular-nums">{score(i)}</span>
-            </p>
-            <ul>
-              {[...card.bat].map(([id, x]) => (
-                <li key={id} className="flex justify-between gap-4">
-                  <span>{name(id)}</span>
-                  <span className="tabular-nums">
-                    {x.runs}
-                    {x.out ? '' : '*'} ({x.balls})
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-1 text-ink-muted">{field.name}</p>
-            <ul>
-              {[...card.bowl].map(([id, x]) => (
-                <li key={id} className="flex justify-between gap-4 text-ink-muted">
-                  <span>{name(id)}</span>
-                  <span className="tabular-nums">
-                    {x.wickets}/{x.runs}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-    </div>
-  );
-}

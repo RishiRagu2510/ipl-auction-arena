@@ -41,6 +41,7 @@ const tableResult = (m: MatchSummary): TableResult =>
         homeBatting: m.homeScore,
         awayBatting: m.awayScore,
         winner: m.winner,
+        ...(m.overs === undefined ? {} : { overs: m.overs }),
       };
 
 /** Table A and Table B from the league-stage results so far, in table order. */

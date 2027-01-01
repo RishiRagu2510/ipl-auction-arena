@@ -1,6 +1,7 @@
 // @arena/cricket-physics: the live 3D delivery (README "A live 3D match between two owners";
 // ROADMAP P6-01). Pure and deterministic: no randomness without a seed, no clocks.
 
+export { isLefty, styleOf } from './bowling-types';
 export type { ClockSample } from './clock';
 export { clockOffset } from './clock';
 export type { Pick } from './delivery';
@@ -35,6 +36,8 @@ export type { Ball, BallResult, Shot } from './outcome';
 export { resolveBall, SHOTS } from './outcome';
 export type {
   BallKind,
+  BatHalf,
+  BowlHalf,
   BowlStyle,
   Delivery,
   Lbw,
@@ -45,7 +48,10 @@ export type {
   TimedBall,
   TimedInnings,
   TimedInput,
+  TimedMatchInput,
+  TimedMatchState,
   TimedPlayer,
+  TimedRules,
   TimedShot,
   TimedState,
   TimedTeam,
@@ -72,6 +78,7 @@ export {
   meterOf,
   pickOf,
   playTimed,
+  playTimedMatch,
   SPOT,
   STAR,
   STRAIGHT,

@@ -15,6 +15,7 @@ import {
   placedAt,
   placeName,
   playTimed,
+  playTimedMatch,
   SURFACES,
   type Surface,
   speedsOf,
@@ -428,5 +429,117 @@ describe('over and around the wicket', () => {
       return w;
     };
     expect(wickets(true)).toBeGreaterThan(wickets(false));
+  });
+});
+
+describe('longer matches, and two people (docs/adr/0110)', () => {
+  const eleven = (from: number): TimedTeams['YOU'] => {
+    const bat = Array.from({ length: 11 }, (_, i) => man(from + i, i < 6 ? 'BAT' : 'PACE'));
+    return { bat, bowl: bat.slice(6) };
+  };
+  const sides = { YOU: eleven(100), COMPUTER: eleven(200) };
+  const ball = (n: number): TimedInput => ({
+    bowl:
+      n % 9 === 4
+        ? 'COMPUTER'
+        : {
+            kind: n % 2 ? 'OUTSWING' : 'FAST',
+            length: 'GOOD',
+            at: { x: 10, len: 560 + (n % 3) * 60 },
+            bowler: 106 + (n % 5),
+            ...(n === 3 ? { field: FIELD_PLANS.ATTACK } : {}),
+          },
+    bat:
+      n % 7 === 5
+        ? 'COMPUTER'
+        : { shot: 'BIG', way: 'RIGHT', deltaMs: ((n * 31) % 200) - 100, aim: (n * 17) % 90 },
+    ...(n % 2 ? { review: true } : {}),
+  });
+  it('looks the same from both ends: each owner is YOU on his own screen', () => {
+    const swap = (x: unknown): unknown =>
+      JSON.parse(
+        JSON.stringify(x).replaceAll(/"(YOU|COMPUTER)"/g, (_, w) =>
+          w === 'YOU' ? '"COMPUTER"' : '"YOU"',
+        ),
+      );
+    for (let seed = 1; seed < 60; seed++) {
+      const inputs = Array.from({ length: 90 }, (_, n) => ball(n + seed));
+      const one = { seed, inputs, rules: { overs: 5, wickets: 10, both: true } };
+      const a = playTimedMatch({ ...one, batsFirst: 'YOU', teams: sides });
+      const b = playTimedMatch({
+        ...one,
+        batsFirst: 'COMPUTER',
+        teams: { YOU: sides.COMPUTER, COMPUTER: sides.YOU },
+      });
+      expect(a.winner).not.toBeNull();
+      // Words in capitals in the state are sides (the bats and balls sent are not in it).
+      expect(swap(b.parts.map((p) => [p.innings, p.log, p.result]))).toEqual(
+        a.parts.map((p) => JSON.parse(JSON.stringify([p.innings, p.log, p.result]))),
+      );
+    }
+  });
+  it('nobody bowls more than a fifth of the overs, nor two running', () => {
+    const inputs = Array.from({ length: 90 }, (_, n) => ball(n));
+    const { parts } = playTimedMatch({
+      seed: 4,
+      batsFirst: 'YOU',
+      inputs,
+      teams: sides,
+      rules: { overs: 5, wickets: 10, both: true },
+    });
+    for (const no of [1, 2]) {
+      const log = (parts[0]?.log ?? []).filter((b) => b.innings === no);
+      const by = new Map(log.map((b) => [b.over, b.bowler]));
+      expect(new Set(by.values()).size).toBe(by.size);
+    }
+  });
+});
+
+describe('who opens, and who comes in next (docs/adr/0111)', () => {
+  const bat = Array.from({ length: 11 }, (_, i) => man(101 + i, i < 6 ? 'BAT' : 'PACE'));
+  const sides = { YOU: { bat, bowl: bat.slice(6) }, COMPUTER: { bat, bowl: bat.slice(6) } };
+  const rules = { overs: 5, wickets: 10 };
+  const play = (inputs: TimedInput[], seed = 9) =>
+    playTimed(seed, 'YOU', inputs, 'NORMAL', sides, 'NORMAL', rules);
+  it('the openers named, with the first ball only; without a word the first two', () => {
+    expect(play([]).next).toMatchObject({ striker: 101, partner: 102 });
+    // Known before he has done anything: for the picture.
+    const chosen = play([{ openers: [105, 103] }]);
+    expect(chosen.next).toMatchObject({ striker: 105, partner: 103 });
+    expect(chosen.next?.waiting?.slice(0, 3)).toEqual([101, 102, 104]);
+    expect(play([{ openers: [105, 103], bat: null }]).log[0]).toMatchObject({
+      batter: 105,
+      partner: 103,
+    });
+    for (const openers of [[105, 105], [105, 999], [105]])
+      expect(play([{ openers }]).next).toMatchObject({ striker: 101, partner: 102 });
+    const late = play([{ bat: null }, { openers: [105, 103], bat: null }]);
+    expect(late.log[1]?.batter).toBeLessThan(105);
+  });
+  it('the one named comes in at the next wicket, nobody bats twice, and the rest keep their order', () => {
+    let wickets = 0;
+    for (let seed = 1; seed < 60; seed++) {
+      const inputs: TimedInput[] = [];
+      for (let n = 0; n < 40; n++) {
+        const s = play(inputs, seed);
+        if (s.next?.innings !== 1) break;
+        const waiting = s.next.waiting ?? [];
+        const next = waiting.at(-1);
+        inputs.push({ bat: null, ...(next === undefined ? {} : { next }) });
+        const now = play(inputs, seed);
+        if (now.next?.innings !== 1 || !now.log.at(-1)?.out || next === undefined) continue;
+        wickets++;
+        expect([now.next.striker, now.next.partner]).toContain(next);
+        expect(now.next.waiting).toEqual(waiting.slice(0, -1));
+      }
+      const card = timedCard(play(inputs, seed).log, 1);
+      expect([...card.bat.values()].filter((b) => b.out).length).toBeLessThanOrEqual(10);
+    }
+    expect(wickets).toBeGreaterThan(50);
+  });
+  it('somebody who is in or out already cannot come in', () => {
+    const plain: TimedInput[] = Array.from({ length: 25 }, () => ({ bat: null }));
+    const same = plain.map((x) => ({ ...x, next: 101 }));
+    expect(play(same).log).toEqual(play(plain).log);
   });
 });

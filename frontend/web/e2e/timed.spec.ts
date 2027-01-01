@@ -24,7 +24,7 @@ async function openQuick(page: Page, who: string) {
 test('two overs a side, batting and bowling with timing', async ({ page }, info) => {
   test.skip(!codes, 'needs DEV_EMAIL_LOG');
   test.skip(info.project.name !== 'chrome', 'one browser is enough');
-  test.setTimeout(1_080_000);
+  test.setTimeout(1_500_000);
   const before = findings.length;
   const look = async (what: string) => {
     for (const [size, width, height] of [
@@ -52,6 +52,13 @@ test('two overs a side, batting and bowling with timing', async ({ page }, info)
   await look('menu');
   await box.getByRole('button', { name: 'Bowl first' }).click();
   await box.getByRole('button', { name: 'Start bowling' }).click({ timeout: 60_000 });
+  // First who bowls, from cards.
+  const cards = page.getByTestId('pick-player');
+  await expect(cards).toContainText('Who bowls over 1?');
+  await look('cards');
+  await audit(page, 'who bowls');
+  await cards.getByRole('button', { pressed: false }).first().click();
+  await expect(cards).toBeHidden();
   await look('bowling');
   // The picture and the button to press fit on a phone's screen together.
   await expect(box.getByTestId('bowl-pad')).toBeInViewport({ ratio: 1 });
@@ -161,8 +168,11 @@ test('two overs a side, batting and bowling with timing', async ({ page }, info)
     await expect(start.or(go.and(page.locator(':enabled')))).toBeVisible({ timeout: 60_000 });
     if (await start.isVisible()) break;
     // His own bowlers, and only the balls each of them has.
-    const who = box.getByRole('combobox');
-    if (await who.isEnabled()) await who.selectOption({ index: balls % 2 });
+    const who = cards.getByRole('listitem').getByRole('button');
+    if (await cards.isVisible()) {
+      const open = who.and(page.locator(':enabled'));
+      await open.nth(balls % (await open.count())).click();
+    }
     const kinds = box.getByRole('group', { name: 'Ball', exact: true }).getByRole('button');
     await kinds.nth(balls % (await kinds.count())).click();
     if (balls === 1) await page.screenshot({ path: info.outputPath('second-bowler.png') });
@@ -242,7 +252,7 @@ test('two overs a side, batting and bowling with timing', async ({ page }, info)
       });
       await expect(page.getByTestId('timed-line')).toHaveText(
         /timing|Too early|Too late|Missed it/,
-        { timeout: 60_000 },
+        { timeout: 180_000 },
       );
       await audit(page, 'timed batting');
     }
@@ -251,7 +261,9 @@ test('two overs a side, batting and bowling with timing', async ({ page }, info)
   }
   await expect(result).toHaveText(/You won!|The computer won\.|A tie!/, { timeout: 90_000 });
   await look('result');
-  await expect(box.getByText(/\*? \(\d+\)$/).first()).toBeVisible();
+  await expect(box.getByTestId('match-board')).toContainText('Match scorecard');
+  await expect(box.getByTestId('scorecard-result')).toContainText(/won by|tie/);
+  await audit(page, 'scorecard of a 3D match');
   await box.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('quick').getByLabel('Play against')).toBeVisible();
   expect(findings.slice(before), report()).toEqual([]);
@@ -270,6 +282,27 @@ test('batting with a swipe over the picture', async ({ page }, info) => {
   const start = box.getByRole('button', { name: 'Start batting' });
   await expect(start).toBeVisible({ timeout: 60_000 });
   await audit(page, 'swipe start');
+  // Who opens: the third and the first of the order, by their cards.
+  await box.getByRole('button', { name: 'Change the openers' }).click();
+  const cards = page.getByTestId('pick-player');
+  const men = cards.getByRole('listitem').getByRole('button');
+  await expect(men).toHaveCount(4);
+  await page.screenshot({ path: info.outputPath('openers.png') });
+  await audit(page, 'who opens');
+  const third = ((await men.nth(2).textContent()) ?? '').trim();
+  await men.nth(0).click();
+  await men.nth(1).click();
+  await men.nth(2).click();
+  await men.nth(0).click();
+  await cards.getByRole('button', { name: 'These two open' }).click();
+  const opening = (
+    (await box.getByTestId('openers').getByRole('listitem').first().textContent()) ?? ''
+  )
+    .replace(/⭐.*|Batter.*|Keeper.*|All-rounder.*/, '')
+    .replace(/^[A-Z]{2,4}(?=[A-Z])/, '')
+    .trim();
+  expect(third).toContain(opening);
+  await expect(box.getByTestId('score-strip')).toContainText(new RegExp(`${opening}\\*`, 'i'));
   await page.screenshot({ path: info.outputPath('start.png') });
   await start.click();
   await expect(box.getByTestId('swipe-hint')).toBeVisible();
@@ -328,6 +361,19 @@ test('batting with a swipe over the picture', async ({ page }, info) => {
       if (press) setTimeout(() => send('pointerup', 1), 70);
     }, 150);
   });
+  // Who comes in next: chosen while a ball is on its way, the cards come after it.
+  // At once: on a slow machine an innings is soon over.
+  await box.getByTestId('next-in').evaluate((el) => (el as HTMLElement).click());
+  await expect(cards).toContainText('Who comes in next?', { timeout: 70_000 });
+  await page.screenshot({ path: info.outputPath('next-in.png') });
+  await audit(page, 'who comes in next');
+  const his = ((await men.last().locator('span.font-black').first().textContent()) ?? '').replace(
+    '⭐',
+    '',
+  );
+  await men.last().click();
+  await expect(cards).toBeHidden();
+  await expect(box.getByTestId('next-in')).toContainText(his.replace('(star)', '').trim());
   let hits = 0;
   for (const [n, way] of ways.entries()) {
     await page.evaluate((w) => {

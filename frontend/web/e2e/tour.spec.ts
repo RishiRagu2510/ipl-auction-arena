@@ -100,7 +100,7 @@ for (const size of [
     await step('Save it', '16-save');
     await next.click();
     await step('Play it yourself', '17-ready');
-    await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 40_000 });
+    await page.getByRole('button', { name: 'Play hand cricket' }).click({ timeout: 40_000 });
     await page.getByRole('button', { name: 'Heads' }).click({ timeout: 40_000 });
     const bat = page.getByRole('button', { name: 'Bat first' });
     await expect(bat.or(page.getByTestId('hand-picks'))).toBeVisible();

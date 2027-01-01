@@ -1,12 +1,22 @@
 // The two auction squads as the timing match needs them (docs/adr/0098). Pure; tested in test/timed.test.ts.
-import type { FranchisesResponse, SquadsResponse } from '@arena/contracts';
-import type { BowlStyle, TimedPlayer, TimedTeam, TimedTeams } from '@arena/cricket-physics';
+import type { FranchisesResponse, SquadsResponse, TimedView } from '@arena/contracts';
+import {
+  type BowlStyle,
+  isLefty,
+  styleOf,
+  type TimedPlayer,
+  type TimedTeam,
+  type TimedTeams,
+} from '@arena/cricket-physics';
 import { starsOf } from '@arena/rules';
-import { isLefty, styleOf } from './bowling-types';
 
 type Squad = SquadsResponse['franchises'][number]['players'];
 type Franchise = FranchisesResponse['franchises'][number];
-export type Person = Squad[number] & { star: boolean; style?: BowlStyle | undefined };
+export type Person = Pick<Squad[number], 'playerId' | 'name' | 'role'> & {
+  star: boolean;
+  style?: BowlStyle | undefined;
+};
+type Priced = Person & { price: number };
 
 export interface Colours {
   shirt: string;
@@ -25,7 +35,7 @@ export interface Meeting {
   them: TimedSide;
 }
 
-const dearest = (a: Person, b: Person) => b.price - a.price || a.playerId - b.playerId;
+const dearest = (a: Priced, b: Priced) => b.price - a.price || a.playerId - b.playerId;
 const lean = (p: Person): TimedPlayer => ({
   id: p.playerId,
   role: p.role,
@@ -35,7 +45,7 @@ const lean = (p: Person): TimedPlayer => ({
 });
 
 /** The dearest bat first: batters and keepers, then all-rounders. The dearest five who bowl may bowl. */
-export function sideOf(squad: readonly Person[]): TimedTeam | null {
+export function sideOf(squad: readonly Priced[]): TimedTeam | null {
   const bats = (p: Person) => (p.role === 'BAT' || p.role === 'WK' ? 0 : p.role === 'AR' ? 1 : 2);
   const bat = [...squad].sort((a, b) => bats(a) - bats(b) || dearest(a, b)).slice(0, 4);
   const bowl = squad
@@ -71,6 +81,37 @@ export function kitOf(f: Franchise | undefined, against?: string): Colours | nul
       ? [second, f.primaryColour]
       : ['#F1F3F7', f.primaryColour];
   return { shirt, trim: apart(shirt, trim) < 60 ? '#F1F3F7' : trim, trousers: darker(shirt) };
+}
+
+/** The two sides of a season's match as the server sends them, mine first (docs/adr/0110). */
+export function meetingOf(
+  v: Pick<TimedView, 'sides'>,
+  franchises: readonly Franchise[],
+  you: number,
+): Meeting | null {
+  const [mine, theirs] = [
+    v.sides.find((s) => s.franchiseId === you),
+    v.sides.find((s) => s.franchiseId !== you),
+  ];
+  if (!mine || !theirs) return null;
+  const people = new Map<number, Person>();
+  const team = (s: TimedView['sides'][number]): TimedTeam => {
+    for (const p of s.bat) people.set(p.id, { ...p, playerId: p.id });
+    return { bat: s.bat as TimedPlayer[], bowl: s.bowl as TimedPlayer[] };
+  };
+  const [a, b] = [mine, theirs].map((s) => franchises.find((f) => f.franchiseId === s.franchiseId));
+  const colours = kitOf(a);
+  const side = (f: Franchise | undefined, kit: Colours | null, other: string): TimedSide => ({
+    name: f?.name ?? other,
+    code: f?.shortCode ?? '',
+    colours: kit,
+  });
+  return {
+    teams: { YOU: team(mine), COMPUTER: team(theirs) },
+    people,
+    you: side(a, colours, 'You'),
+    them: side(b, kitOf(b, colours?.shirt), 'Computer'),
+  };
 }
 
 export function meet(

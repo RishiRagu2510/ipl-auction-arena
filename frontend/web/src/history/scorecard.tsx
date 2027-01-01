@@ -18,6 +18,7 @@ import {
   scoreText,
   strikeRate,
 } from '../season/lineup';
+import { type BoardMatch, type BoardSide, MatchBoard } from '../season/match-board';
 import { ScoreRows } from '../season/score-box';
 import { scorecardShare } from '../season/share';
 import { ShareLink } from '../season/share-link';
@@ -75,50 +76,53 @@ export function ScorecardView({
   const label = (inn: Innings) =>
     `${team(inn.franchiseId)?.shortCode ?? name(inn.franchiseId)} ${scoreText(inn).runs}`;
   const tabs: { id: Part; label: string }[] = [
-    { id: 'SUMMARY', label: 'Summary' },
+    { id: 'SUMMARY', label: 'Scorecard' },
     ...(first ? [{ id: 'FIRST' as const, label: label(first) }] : []),
     ...(second ? [{ id: 'SECOND' as const, label: label(second) }] : []),
     { id: 'BALLS', label: 'Ball by ball' },
   ];
+  const title = `${name(c.home)} v ${name(c.away)}`;
   const inn = part === 'FIRST' ? first : part === 'SECOND' ? second : undefined;
   return (
     <Card>
       {back}
       <div className="flex flex-col gap-4 text-sm" data-testid="scorecard">
-        <div className="flex flex-col gap-3 rounded-2xl bg-night-800/70 p-4 ring-1 ring-night-700">
-          <p className="text-xs text-ink-muted">
-            {c.stage === 'LEAGUE' ? `Table ${c.table}` : STAGE_WORDS[c.stage]} · Match {c.matchNo} ·
-            Matchday {c.matchday}
-          </p>
-          <h2 className="sr-only">
-            {name(c.home)} v {name(c.away)}
-          </h2>
-          <ScoreRows m={c.summary} />
-          <p
-            className="border-t border-night-700/70 pt-3 text-base font-bold text-gold-300"
-            data-testid="scorecard-result"
-          >
-            {c.summary.winner === null
-              ? 'No result'
-              : `${name(c.summary.winner)} won ${margin(c.summary)}`}
-          </p>
-          {c.playerOfMatch ? (
-            <p className="flex items-start gap-2" data-testid="scorecard-best">
-              <Star size={16} className="mt-0.5 shrink-0 text-gold-400" aria-hidden="true" />
-              <span>
-                <span className="text-ink-muted">Player of the match: </span>
-                <span className="font-semibold">
-                  <PlayerLink playerId={c.playerOfMatch.playerId}>
-                    {c.playerOfMatch.name}
-                  </PlayerLink>
-                </span>{' '}
-                <span className="text-ink-muted">
-                  ({name(c.playerOfMatch.franchiseId)}), {playerOfMatchLine(c.playerOfMatch)}
-                </span>
-              </span>
+        {part === 'SUMMARY' ? (
+          <h2 className="sr-only">{title}</h2>
+        ) : (
+          <div className="flex flex-col gap-3 rounded-2xl bg-night-800/70 p-4 ring-1 ring-night-700">
+            <p className="text-xs text-ink-muted">
+              {c.stage === 'LEAGUE' ? `Table ${c.table}` : STAGE_WORDS[c.stage]} · Match {c.matchNo}{' '}
+              · Matchday {c.matchday}
             </p>
-          ) : null}
-        </div>
+            <h2 className="sr-only">{title}</h2>
+            <ScoreRows m={c.summary} />
+            <p
+              className="border-t border-night-700/70 pt-3 text-base font-bold text-gold-300"
+              data-testid="scorecard-result"
+            >
+              {c.summary.winner === null
+                ? 'No result'
+                : `${name(c.summary.winner)} won ${margin(c.summary)}`}
+            </p>
+            {c.playerOfMatch ? (
+              <p className="flex items-start gap-2" data-testid="scorecard-best">
+                <Star size={16} className="mt-0.5 shrink-0 text-gold-400" aria-hidden="true" />
+                <span>
+                  <span className="text-ink-muted">Player of the match: </span>
+                  <span className="font-semibold">
+                    <PlayerLink playerId={c.playerOfMatch.playerId}>
+                      {c.playerOfMatch.name}
+                    </PlayerLink>
+                  </span>{' '}
+                  <span className="text-ink-muted">
+                    ({name(c.playerOfMatch.franchiseId)}), {playerOfMatchLine(c.playerOfMatch)}
+                  </span>
+                </span>
+              </p>
+            ) : null}
+          </div>
+        )}
         <TabBar tabs={tabs} active={part} onOpen={setPart} label="Scorecard" prefix="card-" />
         <div
           role="tabpanel"
@@ -126,7 +130,17 @@ export function ScorecardView({
           aria-labelledby={`tab-card-${part}`}
           className="flex flex-col gap-4"
         >
-          {part === 'SUMMARY' ? <Summary c={c} seasonId={seasonId} name={name} /> : null}
+          {part === 'SUMMARY' ? (
+            <>
+              {first && second ? (
+                <MatchBoard
+                  m={boardOf(c, [first, second], team)}
+                  nameOf={(id, n) => <PlayerLink playerId={id}>{n}</PlayerLink>}
+                />
+              ) : null}
+              <Summary c={c} seasonId={seasonId} name={name} />
+            </>
+          ) : null}
           {inn ? <InningsCard inn={inn} name={name} /> : null}
           {part === 'BALLS' ? (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -139,6 +153,62 @@ export function ScorecardView({
       </div>
     </Card>
   );
+}
+
+/** The match for the one-page scorecard (docs/adr/0111). */
+function boardOf(
+  c: Scorecard,
+  two: readonly [Innings, Innings],
+  team: (
+    id: number,
+  ) => { name: string; shortCode: string; primaryColour: string | null } | undefined,
+): BoardMatch {
+  const side = (inn: Innings, bowled: Innings): BoardSide => {
+    const t = team(inn.franchiseId);
+    const chief = c.captains.find((x) => x.franchiseId === inn.franchiseId);
+    const mark = (id: number) =>
+      [chief?.captain?.playerId === id ? 'c' : '', chief?.keeper?.playerId === id ? 'wk' : '']
+        .filter(Boolean)
+        .join(', ');
+    const ex = inn.extras;
+    return {
+      name: t?.name ?? `Franchise ${inn.franchiseId}`,
+      code: t?.shortCode ?? '',
+      colour: t?.primaryColour ?? '#26346a',
+      runs: inn.runs,
+      wickets: inn.wickets,
+      balls: inn.balls,
+      extras: ex.wides + ex.noballs + ex.byes + ex.legbyes,
+      batting: inn.batting.map((b) => ({
+        ...b,
+        id: b.playerId,
+        ...(mark(b.playerId) ? { mark: mark(b.playerId) } : {}),
+      })),
+      didNotBat: inn.didNotBat.map((p) => p.name),
+      bowling: bowled.bowling.map((b) => ({ ...b, id: b.playerId })),
+    };
+  };
+  const [a, b] = two;
+  const won = c.summary.winner;
+  return {
+    title: `${c.stage === 'LEAGUE' ? `Table ${c.table}` : STAGE_WORDS[c.stage]} · Match ${c.matchNo} · Matchday ${c.matchday}`,
+    sides: [side(a, b), side(b, a)],
+    overs: c.summary.overs ?? 20,
+    result: won === null ? 'No result' : `${team(won)?.name ?? ''} won ${margin(c.summary)}`,
+    ...(c.playerOfMatch
+      ? {
+          best: (
+            <>
+              Player of the match:{' '}
+              <span className="font-bold">
+                <PlayerLink playerId={c.playerOfMatch.playerId}>{c.playerOfMatch.name}</PlayerLink>
+              </span>
+              , {playerOfMatchLine(c.playerOfMatch)}
+            </>
+          ),
+        }
+      : {}),
+  };
 }
 
 const Box = ({ title, children }: { title: string; children: ReactNode }) => (

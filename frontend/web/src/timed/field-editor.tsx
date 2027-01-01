@@ -109,7 +109,7 @@ export function FieldEditor({
       <svg
         ref={map}
         viewBox="-66 -66 132 132"
-        className="aspect-square w-[min(92vw,56vh)] touch-none select-none"
+        className="aspect-square w-[min(92vw,56vh)] cursor-grab touch-none select-none"
         role="group"
         aria-label="The ground from above. Drag a man, or move him with the arrow keys."
         onPointerDown={(e) => {
@@ -126,7 +126,10 @@ export function FieldEditor({
           e.currentTarget.setPointerCapture(e.pointerId);
           finger.current = { id: e.pointerId, no: near.no };
           setHeld(near.no);
+          map.current?.querySelectorAll<SVGElement>('[role=button]')[near.no]?.focus();
         }}
+        // Or the press would take the keys away from him again.
+        onMouseDown={(e) => e.preventDefault()}
         onPointerMove={(e) => {
           const p = finger.current?.id === e.pointerId ? point(e) : null;
           if (p && finger.current) move(finger.current.no, fromMap(p[0], p[1], flip));
@@ -166,7 +169,8 @@ export function FieldEditor({
                 role="button"
                 tabIndex={0}
                 aria-label={`${placeName(m.aim, m.far)}, ${m.far} metres`}
-                className={`cursor-grab stroke-night-950 focus-visible:outline-3 focus-visible:outline-gold-300 ${
+                // The nearest man is found above: of two close together the chosen one is not in the other's way.
+                className={`${on ? '' : 'pointer-events-none'} stroke-night-950 focus-visible:outline-3 focus-visible:outline-gold-300 ${
                   on ? 'fill-gold-400' : isDeep({ name: '', ...m }) ? 'fill-sky-200' : 'fill-white'
                 }`}
                 strokeWidth="1"

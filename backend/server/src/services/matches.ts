@@ -21,7 +21,10 @@ import type {
   LiveView,
   MatchesView,
   MatchSummary,
+  TimedMoveRequest,
+  TimedView,
 } from '@arena/contracts';
+import { isLefty, SURFACES, styleOf, type TimedInput } from '@arena/cricket-physics';
 import {
   type Award,
   addMatchStats,
@@ -88,6 +91,7 @@ import {
   recentLines,
   resultSummaries,
   resumeHands,
+  resumeTimed,
   type Stage,
   type StoredLineup,
   saveHand,
@@ -95,11 +99,15 @@ import {
   saveLive,
   savePlayerLines,
   saveResult,
+  saveTimed,
   setSeeds,
   setStage,
   stageOf,
   startStage,
   tacticalFranchises,
+  threeDFranchises,
+  timedMatch,
+  timedMatches,
   tournamentOf,
 } from '@arena/tournament';
 import type { PgBoss } from 'pg-boss';
@@ -124,6 +132,20 @@ import {
 import { Memo, tournamentFor } from './memo';
 import { leagueRatingOf } from './ratings';
 import { hashSeed, leagueTables } from './table';
+import {
+  back,
+  begin,
+  choose,
+  finish,
+  isLate as isTimedLate,
+  late,
+  move,
+  resultOf,
+  TIMED_IDLE_MS,
+  TIMED_TURN_MS,
+  type Row as TimedMatchRow,
+  viewOf,
+} from './timed-moves';
 import { ensureSeasonFixtures } from './tournament';
 
 /** README "Live sessions": lineups 3 minutes, ready check 45 seconds. */
@@ -165,6 +187,10 @@ type Event =
   | {
       type: 'hand.update';
       payload: { matchNo: number; status: 'TOSS_CALL' | 'TOSS_CHOICE' | 'PLAYING' | 'DONE' };
+    }
+  | {
+      type: 'timed.update';
+      payload: { matchNo: number; status: 'TOSS' | 'PLAYING' | 'DONE'; balls: number };
     }
   | {
       type: 'live.window';
@@ -322,6 +348,7 @@ async function publishOne(d: Pick<MatchesDeps, 'events'>, leagueId: string, e: E
   if (e.type === 'matches.step') await d.events.publish(leagueId, e.type, e.payload);
   else if (e.type === 'season.phase') await d.events.publish(leagueId, e.type, e.payload);
   else if (e.type === 'live.window') await d.events.publish(leagueId, e.type, e.payload);
+  else if (e.type === 'timed.update') await d.events.publish(leagueId, e.type, e.payload);
   else if (e.type === 'matches.progress') await d.events.publish(leagueId, e.type, e.payload);
   else await d.events.publish(leagueId, e.type, e.payload);
 }
@@ -477,7 +504,10 @@ export async function pauseMatches(
       };
     }
     await setStage(tx, s.tournamentId, next);
-    if (!pause) await resumeHands(tx, s.tournamentId, now + HAND_BALL_MS);
+    if (!pause) {
+      await resumeHands(tx, s.tournamentId, now + HAND_BALL_MS);
+      await resumeTimed(tx, s.tournamentId, now, TIMED_TURN_MS);
+    }
     await scheduleStep(d, tx, seasonId, next);
     return { leagueId: s.info.leagueId, event: stepEvent(s, next) };
   });
@@ -524,7 +554,7 @@ export async function pressReady(
   d: MatchesDeps,
   seasonId: string,
   userId: string,
-  mode: 'TACTICAL' | 'QUICK' = 'QUICK',
+  mode: 'TACTICAL' | 'QUICK' | 'THREED' = 'QUICK',
 ): Promise<void> {
   const out = await d.db.transaction(async (tx) => {
     const s = await lockStage(tx, seasonId);
@@ -607,8 +637,12 @@ export async function advance(d: MatchesDeps, seasonId: string, force = false): 
           rates,
         );
         const live = today.filter(isLive);
+        const threeD = await threeDFranchises(tx, s.tournamentId, stage.matchday);
         for (const f of live) {
           const m = await startLive(d, tx, s, stage, f, teams, rates, tactical, now);
+          // In 3D if everybody who plays it chose that; two owners who chose differently play hand cricket.
+          if (m.status === 'LIVE' && m.tactical.every((x) => threeD.has(x)))
+            await startTimed(tx, s, stage, f, m.tactical, teams, now);
           events.push(liveEvent(m));
         }
         if (live.length) {
@@ -623,10 +657,23 @@ export async function advance(d: MatchesDeps, seasonId: string, force = false): 
         const hands = new Map(
           (await handMatches(tx, s.tournamentId)).map((h) => [h.matchNo, h] as const),
         );
+        const timed = new Map(
+          (await timedMatches<TimedInput>(tx, s.tournamentId)).map((x) => [x.matchNo, x] as const),
+        );
         let open = 0;
         for (const m of await liveMatches(tx, s.tournamentId)) {
           const f = today.find((x) => x.matchNo === m.matchNo);
           if (!f || m.status !== 'LIVE' || !m.window) continue;
+          // Played in 3D: its own result counts. Left alone, the computer plays on from where it stands.
+          const in3d = timed.get(m.matchNo);
+          if (in3d) {
+            if (in3d.status !== 'DONE' && !force && in3d.touchedAt > now - TIMED_IDLE_MS) {
+              open++;
+              continue;
+            }
+            events.push(liveEvent(await settleTimed(tx, s, f, m, in3d, ready, now)));
+            continue;
+          }
           // Played as hand cricket: its own result counts, and the simulator keeps out while the
           // owners are playing it (even past the matchday's limit).
           const h = hands.get(m.matchNo);
@@ -903,6 +950,166 @@ async function settleHand(
   const next: LiveMatch = { ...m, status: 'DONE', window: null, confirmed: [] };
   await saveLive(tx, s.tournamentId, next);
   return next;
+}
+
+/** A match in 3D begins: both elevens as they are now, and a pitch of its own (docs/adr/0110). */
+async function startTimed(
+  tx: Db,
+  s: Locked,
+  stage: Stage,
+  f: MatchFixture,
+  humans: number[],
+  teams: Map<number, Player[]>,
+  now: number,
+): Promise<void> {
+  const lineups = await matchdayLineups(tx, s.tournamentId, f.matchday);
+  const stars = new Set(
+    (await matchStars(tx, s.info.leagueId, [f.home, f.away], stage.ratingsVersion)).map(
+      (x) => x.playerId,
+    ),
+  );
+  const sides = [f.home, f.away].map((franchiseId) => {
+    const squad = teams.get(franchiseId) ?? [];
+    const l = lineups.get(franchiseId);
+    if (!l) throw new Error(`match ${f.matchNo}: no lineup for franchise ${franchiseId}`);
+    const man = (id: number) => {
+      const p = squad.find((x) => x.playerId === id);
+      if (!p) throw new Error(`player ${id} is not in franchise ${franchiseId}'s squad`);
+      const style = styleOf(p.name, p.role);
+      return {
+        id,
+        name: p.name,
+        role: p.role,
+        star: stars.has(id),
+        ...(style ? { style } : {}),
+        ...(isLefty(p.name) ? { lefty: true as const } : {}),
+      };
+    };
+    return {
+      franchiseId,
+      bat: l.battingOrder.map(man),
+      bowl: lineupBowlers(squad, asLineup(l))
+        .filter((id) => l.battingOrder.includes(id))
+        .map(man),
+    };
+  });
+  const surface = SURFACES[hashSeed(`${s.info.seasonId}:pitch:${f.matchNo}`) % SURFACES.length];
+  await saveTimed(
+    tx,
+    s.tournamentId,
+    begin(
+      { matchNo: f.matchNo, humans, sides, surface: surface ?? 'NORMAL' },
+      f,
+      matchSeed(s.info.seasonId, f.matchNo),
+      now,
+    ),
+  );
+}
+
+/** A 3D match that is over, or that nobody plays any more: its result is stored like any other. */
+async function settleTimed(
+  tx: Db,
+  s: Locked,
+  f: MatchFixture,
+  m: LiveMatch,
+  x: TimedMatchRow,
+  ready: Set<number>,
+  now: number,
+): Promise<LiveMatch> {
+  const lineups = await matchdayLineups(tx, s.tournamentId, f.matchday);
+  const [hl, al] = [lineups.get(f.home), lineups.get(f.away)];
+  if (!hl || !al) throw new Error(`match ${f.matchNo}: no lineups`);
+  const seed = matchSeed(s.info.seasonId, f.matchNo);
+  const over = finish(x, f, seed, now);
+  if (over !== x) await saveTimed(tx, s.tournamentId, over);
+  await storeResult(tx, s, f, resultOf(over, f, seed), hl, al, new Set([...ready, ...x.humans]));
+  const next: LiveMatch = { ...m, status: 'DONE', window: null, confirmed: [] };
+  await saveLive(tx, s.tournamentId, next);
+  return next;
+}
+
+/** One change to a 3D match at a time. */
+async function changeTimed(
+  d: MatchesDeps,
+  info: SeasonInfo,
+  tournamentId: string,
+  matchNo: number,
+  change: (m: TimedMatchRow, f: MatchFixture, seed: number) => TimedMatchRow | null,
+): Promise<void> {
+  const next = await d.db.transaction(async (tx) => {
+    const m = await timedMatch<TimedInput>(tx, tournamentId, matchNo, true);
+    const f = (await allFixtures(tx, tournamentId)).find((x) => x.matchNo === matchNo);
+    if (!m || !f) throw new HttpError('HAND_CLOSED');
+    const to = change(m, f, matchSeed(info.seasonId, matchNo));
+    if (to) await saveTimed(tx, tournamentId, to);
+    return to;
+  });
+  if (!next) return;
+  await publish(d, info.leagueId, [
+    {
+      type: 'timed.update',
+      payload: { matchNo, status: next.status, balls: next.balls.length },
+    },
+  ]);
+  if (next.status === 'DONE') await advance(d, info.seasonId); // stores the result, ends the matchday
+}
+
+/** Members: a 3D match as it stands, and what I may do now if I play it. */
+export async function timedView(
+  d: MatchesDeps,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+): Promise<TimedView> {
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  const stage = await stageOf(d.db, tournamentId);
+  const f = (await allFixtures(d.db, tournamentId)).find((x) => x.matchNo === matchNo);
+  let m = await timedMatch<TimedInput>(d.db, tournamentId, matchNo);
+  if (!stage || !f || !m) throw new HttpError('NOT_FOUND');
+  if (stage.status === 'RUNNING' && isTimedLate(m, Date.now())) {
+    await changeTimed(d, info, tournamentId, matchNo, (x, fx, seed) =>
+      // Somebody else's request may have been first.
+      isTimedLate(x, Date.now()) ? late(x, fx, seed, Date.now()) : null,
+    );
+    m = (await timedMatch<TimedInput>(d.db, tournamentId, matchNo)) ?? m;
+  }
+  return viewOf(m, f, matchSeed(seasonId, matchNo), franchise, stage.status === 'PAUSED');
+}
+
+export async function timedToss(
+  d: MatchesDeps,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+  choseTo: 'BAT' | 'BOWL',
+): Promise<void> {
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeTimed(d, info, tournamentId, matchNo, (m) =>
+    choose(m, franchise, choseTo, Date.now()),
+  );
+}
+
+export async function timedMove(
+  d: MatchesDeps,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+  body: TimedMoveRequest,
+): Promise<void> {
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeTimed(d, info, tournamentId, matchNo, (m, f, seed) =>
+    move(m, f, seed, franchise, body, Date.now()),
+  );
+}
+
+export async function timedBack(
+  d: MatchesDeps,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+): Promise<void> {
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeTimed(d, info, tournamentId, matchNo, (m) => back(m, franchise, Date.now()));
 }
 
 /** An owner's calls for the current window of a tactical match (P4-05). */
@@ -1345,6 +1552,7 @@ export function summaryOf(
     byRuns: r.kind === 'WIN' ? (r.byRuns ?? null) : null,
     byWickets: r.kind === 'WIN' ? (r.byWickets ?? null) : null,
     superOver: r.kind === 'TIE',
+    ...(m.overs === undefined ? {} : { overs: m.overs }),
     homeLineup,
     awayLineup,
     homeCovered,
@@ -1396,10 +1604,12 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
     };
   const today = stage.step ? fixturesOn(fixtures, stage.matchday) : [];
   const playing = playingHumans(today, humans);
-  const [lineups, ready, tactical, allSquads, live] = await Promise.all([
+  const [lineups, ready, tactical, threeD, timed, allSquads, live] = await Promise.all([
     matchdayLineups(db, tournamentId, stage.matchday),
     readyFranchises(db, tournamentId, stage.matchday),
     tacticalFranchises(db, tournamentId, stage.matchday),
+    threeDFranchises(db, tournamentId, stage.matchday),
+    timedMatches(db, tournamentId),
     viewSquads.get(`${info.leagueId}:${seasonId}:${stage.ratingsVersion}`, () =>
       squads(db, info.leagueId, stage.ratingsVersion),
     ),
@@ -1449,13 +1659,25 @@ export async function matchesView(db: Db, seasonId: string, userId: string): Pro
       lineup,
       lineupSource: source,
       isReady: ready.has(franchise),
-      mode: ready.has(franchise) ? (tactical.has(franchise) ? 'TACTICAL' : 'QUICK') : null,
+      mode: !ready.has(franchise)
+        ? null
+        : threeD.has(franchise)
+          ? 'THREED'
+          : tactical.has(franchise)
+            ? 'TACTICAL'
+            : 'QUICK',
     },
     live: live
       .filter((m) => m.status === 'LIVE')
       .map((m) => {
         const f = fixtures.find((x) => x.matchNo === m.matchNo) as MatchFixture;
-        return { matchNo: m.matchNo, home: f.home, away: f.away };
+        const in3d = timed.some((x) => x.matchNo === m.matchNo);
+        return {
+          matchNo: m.matchNo,
+          home: f.home,
+          away: f.away,
+          ...(in3d ? { game: 'THREED' as const } : {}),
+        };
       }),
   };
 }

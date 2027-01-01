@@ -33,7 +33,7 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
     points: [
       'Ten teams play in two tables of five. The top 2 of each table reach the playoffs.',
       'Before each match, pick 11 players in batting order (at most 4 from overseas) and up to 5 substitutes. You have 3 minutes; if you miss it, your last team or the computer’s choice plays.',
-      'Then press Play over by over to play it yourself, or Simulate quickly to see the result at once.',
+      'Then choose how to play it: Play in 3D (5 overs a side, you bat and bowl yourself), Play hand cricket (20 overs a side, a number for every ball), or Simulate quickly to see the result at once. All three count. Two owners play each other in 3D only if both choose it; otherwise it is hand cricket.',
     ],
   },
   {

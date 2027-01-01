@@ -77,6 +77,9 @@ import {
   SessionsResponse,
   SessionView,
   SquadsResponse,
+  TimedMoveRequest,
+  TimedTossRequest,
+  TimedView,
   TradeAnswerRequest,
   TradeAnswerResponse,
   TradeOffer,
@@ -219,6 +222,20 @@ export function createApi(o: ApiOptions = {}) {
       ),
     handTeam: (seasonId: string, matchNo: number, b: z.infer<typeof HandTeamRequest>) =>
       call('POST', `/seasons/${seasonId}/hand/${matchNo}/team`, null, HandTeamRequest.parse(b)),
+    // A tournament match in 3D (docs/adr/0110)
+    timed: (seasonId: string, matchNo: number) =>
+      call('GET', `/seasons/${seasonId}/timed/${matchNo}`, TimedView),
+    timedToss: (seasonId: string, matchNo: number, choseTo: 'BAT' | 'BOWL') =>
+      call(
+        'POST',
+        `/seasons/${seasonId}/timed/${matchNo}/toss`,
+        null,
+        TimedTossRequest.parse({ choseTo }),
+      ),
+    timedMove: (seasonId: string, matchNo: number, b: z.infer<typeof TimedMoveRequest>) =>
+      call('POST', `/seasons/${seasonId}/timed/${matchNo}/move`, null, TimedMoveRequest.parse(b)),
+    timedBack: (seasonId: string, matchNo: number) =>
+      call('POST', `/seasons/${seasonId}/timed/${matchNo}/back`, null),
     /** "Something went wrong" (docs/adr/0073). */
     reportProblem: (b: z.infer<typeof ProblemRequest>) =>
       call('POST', '/me/problems', null, ProblemRequest.parse(b)),
@@ -285,7 +302,7 @@ export function createApi(o: ApiOptions = {}) {
       call('POST', `/seasons/${seasonId}/matches/${pause ? 'pause' : 'resume'}`, null),
     submitLineup: (seasonId: string, lineup: z.infer<typeof Lineup>) =>
       call('PUT', `/seasons/${seasonId}/lineup`, LineupResponse, Lineup.parse(lineup)),
-    ready: (seasonId: string, mode: 'TACTICAL' | 'QUICK') =>
+    ready: (seasonId: string, mode: 'TACTICAL' | 'QUICK' | 'THREED') =>
       call('POST', `/seasons/${seasonId}/ready`, null, ReadyRequest.parse({ mode })),
     live: (seasonId: string, matchNo: number) =>
       call('GET', `/seasons/${seasonId}/live/${matchNo}`, LiveView),

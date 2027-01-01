@@ -155,7 +155,7 @@ export function resultLine(m: MatchSummary, name: (id: number) => string): strin
   const second = first === m.home ? m.away : m.home;
   if (m.winner === null) return `${score(first)} v ${score(second)}: no result`;
   const loser = m.winner === m.home ? m.away : m.home;
-  return `${score(m.winner)} beat ${score(loser)} ${margin(m)}`;
+  return `${score(m.winner)} beat ${score(loser)} ${margin(m)}${m.overs ? ` (${m.overs} overs a side)` : ''}`;
 }
 
 /** "by 17 runs", "by 1 wicket", "in the Super Over". */

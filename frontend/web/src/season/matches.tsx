@@ -14,6 +14,7 @@ import { resultLine, STAGE_WORDS } from './lineup';
 import { LineupEditor } from './lineup-editor';
 import { OpponentPreview, useScouting } from './scouting';
 import { TeamBadge } from './team-badge';
+import { TimedCard } from './timed-card';
 
 const clock = (ms: number) => {
   const s = Math.ceil(Math.max(0, ms) / 1000);
@@ -25,11 +26,14 @@ export function MatchesCard({
   seasonNo,
   isCreator,
   live,
+  onOpen3d,
 }: {
   seasonId: string;
   seasonNo: number;
   isCreator: boolean;
   live: boolean;
+  /** Opens my match in 3D: the room shows it. */
+  onOpen3d: (matchNo: number) => void;
 }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['matches', seasonId], queryFn: () => api.matches(seasonId) });
@@ -67,9 +71,11 @@ export function MatchesCard({
     setReviewMatchNo(null);
     void qc.invalidateQueries({ queryKey: ['matches', seasonId] });
   };
+  const in3d = v?.live.some((m) => m.matchNo === activePlayingMatch && m.game === 'THREED');
   useEffect(() => {
-    if (activePlayingMatch !== null) setReviewMatchNo(activePlayingMatch);
-  }, [activePlayingMatch]);
+    // A match in 3D tells its result itself.
+    if (activePlayingMatch !== null) setReviewMatchNo(in3d ? null : activePlayingMatch);
+  }, [activePlayingMatch, in3d]);
   if (!v)
     return (
       <Card>
@@ -144,7 +150,7 @@ export function MatchesCard({
                     : v.step === 'LINEUPS'
                       ? `Lineups close in ${clock((v.deadline ?? now) - now)}`
                       : v.step === 'PLAYING'
-                        ? 'Matches being played over by over'
+                        ? 'Matches being played'
                         : `Ready check: ${clock((v.deadline ?? now) - now)}`}
                   {v.playing
                     ? ` · ${v.step === 'LINEUPS' ? v.submitted : v.ready} of ${v.playing} ${v.playing === 1 ? 'owner' : 'owners'} ${v.step === 'LINEUPS' ? 'submitted' : 'ready'}`
@@ -205,29 +211,46 @@ export function MatchesCard({
                   />
                 ) : v.step === 'PLAYING' ? (
                   <p className="text-ink-muted">
-                    {me.mode === 'TACTICAL'
-                      ? 'Your match is below: pick a number for every ball.'
-                      : 'Your match has been played; the matchday ends when every match is over.'}
+                    {in3d
+                      ? 'Your match is below, in 3D.'
+                      : me.mode === 'THREED'
+                        ? 'Your opponent chose hand cricket, so you play that: pick a number for every ball.'
+                        : me.mode === 'TACTICAL'
+                          ? 'Your match is below: pick a number for every ball.'
+                          : 'Your match has been played; the matchday ends when every match is over.'}
                   </p>
                 ) : me.isReady ? (
                   <p className="text-good">
                     You are ready
-                    {me.mode === 'TACTICAL' ? ' to play over by over' : ' (quick simulation)'}. The
-                    matches start when the check ends.
+                    {me.mode === 'THREED'
+                      ? ' to play in 3D'
+                      : me.mode === 'TACTICAL'
+                        ? ' to play hand cricket'
+                        : ' (quick simulation)'}
+                    . The matches start when the check ends.
                   </p>
                 ) : (
                   <div className="flex flex-col gap-2">
                     <p className="text-ink-muted">
-                      Play your match over by over (your calls before each over), or let it be
-                      simulated quickly. If you choose neither, the AI covers your side.
+                      How do you want to play this match? In 3D you bat and bowl yourself, 5 overs a
+                      side. In hand cricket you pick a number for every ball, 20 overs a side. Or
+                      let it be simulated. All three count the same. Against another owner it is in
+                      3D only if you both choose 3D. If you choose nothing, the AI covers your side.
                     </p>
                     <div data-guide="play" className="flex flex-wrap gap-2 self-start">
                       <Button
                         disabled={!live}
                         busy={busy}
+                        onClick={() => run(() => api.ready(seasonId, 'THREED'))}
+                      >
+                        Play in 3D
+                      </Button>
+                      <Button
+                        disabled={!live}
+                        busy={busy}
                         onClick={() => run(() => api.ready(seasonId, 'TACTICAL'))}
                       >
-                        Play over by over
+                        Play hand cricket
                       </Button>
                       <Button
                         variant="secondary"
@@ -259,16 +282,27 @@ export function MatchesCard({
           </div>
         ) : v.step === 'PLAYING' && v.live.length ? (
           <div className="mt-3 flex flex-col gap-3">
-            {v.live.map((m) => (
-              <HandMatchCard
-                key={m.matchNo}
-                seasonId={seasonId}
-                matchNo={m.matchNo}
-                name={name}
-                live={live}
-                onNext={nextMatch}
-              />
-            ))}
+            {v.live.map((m) =>
+              m.game === 'THREED' ? (
+                <TimedCard
+                  key={m.matchNo}
+                  seasonId={seasonId}
+                  matchNo={m.matchNo}
+                  name={name}
+                  live={live}
+                  onOpen={() => onOpen3d(m.matchNo)}
+                />
+              ) : (
+                <HandMatchCard
+                  key={m.matchNo}
+                  seasonId={seasonId}
+                  matchNo={m.matchNo}
+                  name={name}
+                  live={live}
+                  onNext={nextMatch}
+                />
+              ),
+            )}
           </div>
         ) : null}
       </div>

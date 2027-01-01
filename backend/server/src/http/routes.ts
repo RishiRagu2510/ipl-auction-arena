@@ -72,6 +72,9 @@ import {
   SessionsResponse,
   SessionView,
   SquadsResponse,
+  TimedMoveRequest,
+  TimedTossRequest,
+  TimedView,
   TradeAnswerRequest,
   TradeAnswerResponse,
   TradeOffer,
@@ -151,6 +154,10 @@ import {
   submitLineup,
   submitPick,
   submitToss,
+  timedBack,
+  timedMove,
+  timedToss,
+  timedView,
 } from '../services/matches';
 import { predictionsView, submitPrediction } from '../services/predictions';
 import { reportProblem } from '../services/problems';
@@ -1387,6 +1394,72 @@ export function apiRoutes(
         await player(auth, db, req),
         req.body,
       );
+      return reply.status(204).send(null);
+    },
+  );
+
+  // A tournament match in 3D (docs/adr/0110)
+  app.get(
+    '/seasons/:id/timed/:matchNo',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: 'Members: a match in 3D as it stands, and what I may do now if I play it',
+        params: LiveParams,
+        response: { 200: TimedView, ...errors },
+      },
+    },
+    async (req) =>
+      timedView(matches, req.params.id, req.params.matchNo, await player(auth, db, req)),
+  );
+  app.post(
+    '/seasons/:id/timed/:matchNo/toss',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: '3D match: I won the toss, bat or bowl',
+        params: LiveParams,
+        body: TimedTossRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { id, matchNo } = req.params;
+      await timedToss(matches, id, matchNo, await player(auth, db, req), req.body.choseTo);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/seasons/:id/timed/:matchNo/move',
+    {
+      schema: {
+        tags: ['matches'],
+        summary:
+          '3D match: my part of a ball (what I bowl, how I swing, whether I ask for a review)',
+        params: LiveParams,
+        body: TimedMoveRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { id, matchNo } = req.params;
+      await timedMove(matches, id, matchNo, await player(auth, db, req), req.body);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/seasons/:id/timed/:matchNo/back',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: '3D match: I am back, the computer need not play for me',
+        params: LiveParams,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { id, matchNo } = req.params;
+      await timedBack(matches, id, matchNo, await player(auth, db, req));
       return reply.status(204).send(null);
     },
   );

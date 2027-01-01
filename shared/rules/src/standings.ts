@@ -12,7 +12,15 @@ export interface Innings {
 
 export type MatchResult =
   | { home: number; away: number; noResult: true }
-  | { home: number; away: number; homeBatting: Innings; awayBatting: Innings; winner: number };
+  | {
+      home: number;
+      away: number;
+      homeBatting: Innings;
+      awayBatting: Innings;
+      winner: number;
+      /** Overs a side, if not 20. */
+      overs?: number;
+    };
 
 export interface StandingRow {
   franchiseId: number;
@@ -21,7 +29,7 @@ export interface StandingRow {
   lost: number;
   noResult: number;
   points: number;
-  /** Net run rate inputs: an all-out side counts as facing the full 20 overs. */
+  /** Net run rate inputs: an all-out side counts as facing all of its overs. */
   runsFor: number;
   ballsFor: number;
   runsAgainst: number;
@@ -38,18 +46,19 @@ const ALL_OUT = 10;
 
 const isWhole = (n: number, max: number) => Number.isInteger(n) && n >= 0 && n <= max;
 
-function checkInnings(i: Innings): void {
+function checkInnings(i: Innings, full: number): void {
   if (
     !Number.isInteger(i.runs) ||
     i.runs < 0 ||
-    !isWhole(i.balls, FULL_INNINGS_BALLS) ||
+    !isWhole(i.balls, full) ||
     !isWhole(i.wickets, ALL_OUT)
   ) {
     throw new RangeError(`impossible innings ${JSON.stringify(i)}`);
   }
 }
 
-const nrrBalls = (i: Innings) => (i.wickets === ALL_OUT ? FULL_INNINGS_BALLS : i.balls);
+/** All out counts as the whole innings: 20 overs, or those of a shorter match (docs/adr/0110). */
+const nrrBalls = (i: Innings, full: number) => (i.wickets === ALL_OUT ? full : i.balls);
 
 const emptyRow = (franchiseId: number): StandingRow => ({
   franchiseId,
@@ -145,8 +154,9 @@ export function standings(
       }
       continue;
     }
-    checkInnings(m.homeBatting);
-    checkInnings(m.awayBatting);
+    const full = m.overs === undefined ? FULL_INNINGS_BALLS : m.overs * 6;
+    checkInnings(m.homeBatting, full);
+    checkInnings(m.awayBatting, full);
     if (m.winner !== m.home && m.winner !== m.away)
       throw new RangeError(`winner ${m.winner} did not play`);
     const diff = m.homeBatting.runs - m.awayBatting.runs;
@@ -158,9 +168,9 @@ export function standings(
       [away, m.awayBatting, m.homeBatting],
     ] as const) {
       us.runsFor += ours.runs;
-      us.ballsFor += nrrBalls(ours);
+      us.ballsFor += nrrBalls(ours, full);
       us.runsAgainst += theirs.runs;
-      us.ballsAgainst += nrrBalls(theirs);
+      us.ballsAgainst += nrrBalls(theirs, full);
       us.wicketsTaken += theirs.wickets;
       us.fairBallsBowled += theirs.balls;
       if (us.franchiseId === m.winner) {

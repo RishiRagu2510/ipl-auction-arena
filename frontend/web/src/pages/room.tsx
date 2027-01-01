@@ -31,6 +31,7 @@ import { TableCard } from '../season/table';
 import { Section, SectionTabs } from '../season/tabs';
 import { TradesCard } from '../season/trades';
 import { Loading, Title } from '../shell';
+import { SeasonTimed } from '../timed/season-timed';
 
 const STATUS_WORDS: Record<RoomStatus['kind'], string> = {
   connecting: 'Connecting…',
@@ -73,6 +74,8 @@ export function RoomPage() {
   const { view, opensAt, leave } = useAfterAuction(leagueId, current);
   const [feed, setFeed] = useState<{ id: number; text: string }[]>([]);
   const [announce, setAnnounce] = useState('');
+  /** My match in 3D, over the page; it stays when the matchday goes on. */
+  const [threeD, setThreeD] = useState<{ seasonId: string; matchNo: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [sound, setSound] = useState(soundOn);
   // Outside the auction the room is in tabs (docs/adr/0076), with a dot where something is new.
@@ -259,6 +262,12 @@ export function RoomPage() {
             void qc.invalidateQueries({ queryKey: ['table'] });
             void qc.invalidateQueries({ queryKey: ['squads', leagueId] });
             void qc.invalidateQueries({ queryKey: ['league', leagueId] });
+            break;
+          case 'timed.update':
+            void qc.invalidateQueries({
+              predicate: (q) => q.queryKey[0] === 'timed' && q.queryKey[2] === e.payload.matchNo,
+            });
+            if (e.payload.status === 'DONE') void qc.invalidateQueries({ queryKey: ['matches'] });
             break;
           case 'trades.opened':
           case 'hand.update':
@@ -594,6 +603,7 @@ export function RoomPage() {
                   seasonNo={view.seasonNo}
                   isCreator={Boolean(l?.isCreator)}
                   live={live}
+                  onOpen3d={(matchNo) => l.seasonId && setThreeD({ seasonId: l.seasonId, matchNo })}
                 />
               ) : null}
               {view.phase === 'TRADES' && l?.seasonId ? (
@@ -798,6 +808,13 @@ export function RoomPage() {
           Back to the lobby
         </Link>
       </div>
+      {threeD ? (
+        <SeasonTimed
+          {...threeD}
+          ownerOf={(id) => l?.franchises.find((f) => f.franchiseId === id)?.owner?.displayName}
+          onClose={() => setThreeD(null)}
+        />
+      ) : null}
       {view?.lot && !view.lot.rtm ? (
         <MobileBidBar
           playerName={view.lot.player.name}

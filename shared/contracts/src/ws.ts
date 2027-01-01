@@ -161,6 +161,15 @@ export const ServerEvent = z.discriminatedUnion('type', [
       status: z.enum(['TOSS_CALL', 'TOSS_CHOICE', 'PLAYING', 'DONE']),
     }),
   ),
+  // A match in 3D moved on (docs/adr/0110).
+  event(
+    'timed.update',
+    z.strictObject({
+      matchNo: z.int().min(1).max(44),
+      status: z.enum(['TOSS', 'PLAYING', 'DONE']),
+      balls: z.int().min(0),
+    }),
+  ),
   event('trades.opened', z.strictObject({ seasonNo: SeasonNo, deadline: EpochMs })),
   // An offer was made or ended; only the two franchises' owners see its players (GET trades).
   event('trade.offered', z.strictObject({ tradeId: Uuid, from: FranchiseId, to: FranchiseId })),

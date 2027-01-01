@@ -68,12 +68,13 @@ export function scorecardProblems(m: MatchResult): string[] {
   if (m.result.kind === 'NO_RESULT') return [];
   const p: string[] = [];
   const [one, two] = m.innings;
+  const full = (m.overs ?? 20) * 6;
   p.push(
     ...inningsProblems(
       'first innings',
       one,
       m.events.filter((e) => e.innings === 1),
-      120,
+      full,
       10,
     ),
   );
@@ -82,13 +83,13 @@ export function scorecardProblems(m: MatchResult): string[] {
       'second innings',
       two,
       m.events.filter((e) => e.innings === 2),
-      120,
+      full,
       10,
     ),
   );
-  if (!(one.legalBalls === 120 || one.wickets === 10)) p.push('first innings ended early');
+  if (!(one.legalBalls === full || one.wickets === 10)) p.push('first innings ended early');
   const target = one.runs + 1;
-  if (!(two.legalBalls === 120 || two.wickets === 10 || two.runs >= target))
+  if (!(two.legalBalls === full || two.wickets === 10 || two.runs >= target))
     p.push('second innings ended early');
   if (two.runs > target + 6) p.push('the chase went on after the target');
   const r = m.result;

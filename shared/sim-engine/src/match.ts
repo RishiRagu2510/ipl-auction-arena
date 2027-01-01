@@ -134,6 +134,8 @@ export interface MatchResult {
   impact: ImpactSwap[];
   superOvers: SuperOverResult[];
   result: Result;
+  /** Overs a side, if not 20: a match in 3D (docs/adr/0110). */
+  overs?: number;
 }
 
 /** An owner's batting intent for an over (P4-05; docs/adr/0045). NORMAL: the game situation only. */

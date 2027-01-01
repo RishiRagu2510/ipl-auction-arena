@@ -176,30 +176,51 @@ export interface Delivery {
   /** Wide of the middle: to be hit to that side. None: straight, either side will do. */
   line?: Way;
 }
-/** `review`: after an LBW decision against him the player had it looked at. */
-export type TimedInput = {
-  review?: true;
-} /** Batting: null, no shot. aim: where to, whole degrees (field.ts); left out, somewhere on that side. deltaMs: how late the press was (negative: early). */ & (
-  | { bat: { shot: TimedShot; way: Way; deltaMs: number; aim?: number } | null }
-  /** bowler: with teams, on the first ball of an over; left out, the first who may. */
+/** What a batter does with a ball. null: no shot; COMPUTER: the computer plays it for him. */
+export type BatHalf =
+  /** aim: where to, whole degrees (field.ts); left out, somewhere on that side. deltaMs: how late the press was (negative: early). */
+  { shot: TimedShot; way: Way; deltaMs: number; aim?: number } | null | 'COMPUTER';
+/** What a bowler sends. COMPUTER: the computer bowls it for him. */
+export type BowlHalf =
   | {
-      bowl: {
-        kind: BallKind;
-        length: Length;
-        /** How far off the spot, -100 to 100; left out, by how much he tries (greenOf) and by chance. */
-        meter?: number;
-        /** From around the wicket. */
-        round?: true;
-        bowler?: number;
-        at?: Delivery['at'];
-        /** Within speedsOf and MUCH; left out, the usual. */
-        kph?: number;
-        much?: number;
-        /** His own field: nine men; one that is not allowed is not set. */
-        field?: readonly { aim: number; far: number }[];
-      };
+      kind: BallKind;
+      length: Length;
+      /** How far off the spot, -100 to 100; left out, by how much he tries (greenOf) and by chance. */
+      meter?: number;
+      /** From around the wicket. */
+      round?: true;
+      /** With teams, on the first ball of an over; left out, the first who may. */
+      bowler?: number;
+      at?: Delivery['at'];
+      /** Within speedsOf and MUCH; left out, the usual. */
+      kph?: number;
+      much?: number;
+      /** His own field: nine men; one that is not allowed is not set. */
+      field?: readonly { aim: number; far: number }[];
     }
-);
+  | 'COMPUTER';
+/**
+ * One ball. Against the computer the player's half of it; between two people both halves. `review`: after an LBW
+ * decision against him the one who may had it looked at.
+ */
+export interface TimedInput {
+  review?: true;
+  /** With the innings' first ball: the two who open. Left out, or not two of the side: the first two in the order. */
+  openers?: readonly number[];
+  /** Who comes in if this ball is a wicket; left out, the next in the order. */
+  next?: number;
+  bat?: BatHalf;
+  bowl?: BowlHalf;
+}
+/** How long a match is. */
+export interface TimedRules {
+  overs: number;
+  wickets: number;
+  /** Both sides are people: every ball has both halves. */
+  both?: boolean;
+}
+/** Nobody bowls more than a fifth of the overs, as in T20. */
+const mostOvers = (r: TimedRules) => Math.ceil(r.overs / 5);
 
 /** An appeal for LBW, step by step as the third umpire looks at it. */
 export interface Lbw {
@@ -238,6 +259,7 @@ export interface TimedBall {
   meter?: 'GREEN' | 'YELLOW' | 'RED';
   /** With teams: who faced it and who bowled it. */
   batter?: number;
+  partner?: number;
   bowler?: number;
 }
 export interface TimedInnings {
@@ -267,8 +289,13 @@ export interface TimedState {
     /** Null: the player has to name one, from `mayBowl`. */
     bowler?: number | null;
     mayBowl?: readonly number[];
+    /** The batters still to come, in order. */
+    waiting?: readonly number[];
   } | null;
   result: Side | 'TIE' | null;
+  /** How many of the inputs it took. */
+  used: number;
+  rules: TimedRules;
 }
 
 /** Where a ball can be put: from a yorker to a bouncer, and as wide as the crease. */
@@ -668,9 +695,10 @@ function bowled(
 /** Who is out there: the strike changes on an odd run and at the end of an over. */
 function onField(
   before: readonly TimedBall[],
-  bat: TimedTeam,
+  bat: readonly TimedPlayer[],
   field: TimedTeam,
   over: number,
+  most: number,
 ): {
   striker: TimedPlayer;
   partner: TimedPlayer;
@@ -685,28 +713,48 @@ function onField(
     const crossed = !b.wide && b.runs % 2 === (b.out === 'RUN_OUT' ? 0 : 1);
     if (crossed !== (!b.wide && fair % 6 === 0)) [striker, partner] = [partner, striker];
   }
-  const who = (i: number) => bat.bat[Math.min(i, bat.bat.length - 1)] as TimedPlayer;
+  const who = (i: number) => bat[Math.min(i, bat.length - 1)] as TimedPlayer;
   const bowledBy = (n: number) => before.find((b) => b.over === n)?.bowler;
+  const has = (id: number) =>
+    new Set(before.flatMap((b) => (b.bowler === id ? [b.over] : []))).size;
   return {
     striker: who(striker),
     partner: who(partner),
     bowler: field.bowl.find((p) => p.id === bowledBy(over)),
     // Nobody bowls two overs running.
-    mayBowl: field.bowl.filter((p) => over === 0 || p.id !== bowledBy(over - 1)),
+    mayBowl: field.bowl.filter(
+      (p) => over === 0 || (p.id !== bowledBy(over - 1) && has(p.id) < most),
+    ),
   };
+}
+
+/** The order with these in front of place `at`, those before it where they are. */
+function sooner(
+  order: readonly TimedPlayer[],
+  ids: readonly number[],
+  at: number,
+): readonly TimedPlayer[] {
+  const men = ids.flatMap((id) => order.slice(at).filter((p) => p.id === id));
+  if (men.length !== ids.length || new Set(ids).size !== ids.length) return order;
+  return [...order.slice(0, at), ...men, ...order.slice(at).filter((p) => !men.includes(p))];
 }
 
 /** Runs and balls of each batter, wickets and runs of each bowler, in the order they came. */
 export function timedCard(log: readonly TimedBall[], innings: 1 | 2) {
-  const bat = new Map<number, { runs: number; balls: number; out: boolean }>();
+  const bat = new Map<
+    number,
+    { runs: number; balls: number; out: boolean; fours: number; sixes: number }
+  >();
   const bowl = new Map<number, { runs: number; balls: number; wickets: number }>();
   for (const b of log) {
     if (b.innings !== innings || b.batter === undefined || b.bowler === undefined) continue;
-    const x = bat.get(b.batter) ?? { runs: 0, balls: 0, out: false };
+    const x = bat.get(b.batter) ?? { runs: 0, balls: 0, out: false, fours: 0, sixes: 0 };
     const y = bowl.get(b.bowler) ?? { runs: 0, balls: 0, wickets: 0 };
     if (!b.wide) {
       x.runs += b.runs;
       x.balls++;
+      if (b.runs === 4) x.fours++;
+      if (b.runs === 6) x.sixes++;
       y.balls++;
     }
     x.out ||= b.out !== null;
@@ -806,6 +854,7 @@ function after(
   roll: (salt: number) => number,
   reviews: Record<Side, number>,
   asked: boolean,
+  human: (side: Side) => boolean,
 ) {
   const { delivery: d, shot } = ball;
   if (shot === null || ball.timing === 'MISSED') {
@@ -820,7 +869,8 @@ function after(
     const may = reviews[against] > 0 ? against : null;
     // The computer asks when it was wronged, mostly, and now and then when it was not.
     const wronged = right === (given ? 'NOT_OUT' : 'OUT');
-    const asks = may === 'YOU' ? asked : may !== null && roll(18) < (wronged ? 70 : 12);
+    const asks =
+      may !== null && human(may) ? asked : may !== null && roll(18) < (wronged ? 70 : 12);
     const out = asks && right !== 'CALL' ? right === 'OUT' : given;
     ball.lbw = {
       ...seen,
@@ -853,60 +903,67 @@ export function playTimed(
   level: Level = 'NORMAL',
   teams?: TimedTeams,
   surface: Surface = 'NORMAL',
+  rules: TimedRules = TIMED,
 ): TimedState {
   const other = (s: Side): Side => (s === 'YOU' ? 'COMPUTER' : 'YOU');
   const innings: TimedInnings[] = [{ batting: batsFirst, runs: 0, wickets: 0, balls: 0 }];
   const log: TimedBall[] = [];
-  const most = TIMED.overs * 6;
+  const most = rules.overs * 6;
   let used = 0;
+  /** The first ball of this innings, in `inputs`. */
+  let from = 0;
+  /** Of the side batting now, as its owner has changed it. */
+  let order = teams?.[batsFirst].bat ?? [];
   for (;;) {
     const now = innings.at(-1) as TimedInnings;
     const target = innings.length === 2 ? (innings[0] as TimedInnings).runs + 1 : null;
-    const over = now.balls >= most || now.wickets >= TIMED.wickets;
+    const over = now.balls >= most || now.wickets >= rules.wickets;
     if (over || (target !== null && now.runs >= target)) {
       if (target === null) {
         innings.push({ batting: other(now.batting), runs: 0, wickets: 0, balls: 0 });
+        from = used;
+        order = teams?.[other(now.batting)].bat ?? [];
         continue;
       }
       const result =
         now.runs >= target ? now.batting : now.runs === target - 1 ? 'TIE' : other(now.batting);
-      return { innings, log, target, next: null, result };
+      return { innings, log, target, next: null, result, used, rules };
     }
     const no = innings.length as 1 | 2;
     const mine = log.filter((b) => b.innings === no);
     const batting = now.batting;
     const overNo = Math.floor(now.balls / 6);
-    const people = teams ? onField(mine, teams[batting], teams[other(batting)], overNo) : null;
     const input = inputs[used];
-    // The computer's captain moves a man; the player sets his own field, and it stays as he left it.
-    const set =
-      batting === 'YOU'
-        ? undefined
-        : inputs
-            .slice(0, used + 1)
-            .flatMap((x) => ('bowl' in x && x.bowl.field ? [x.bowl.field] : []))
-            .at(-1);
-    const field =
-      batting === 'YOU'
-        ? fieldFor(
-            mine.flatMap((b) => (b.aim === undefined || b.timing === 'MISSED' ? [] : [b.aim])),
-          )
-        : set && !fieldProblem(set)
-          ? named(set)
-          : FIELDERS;
+    if (!mine.length && input?.openers?.length === 2) order = sooner(order, input.openers, 0);
+    const people = teams
+      ? onField(mine, order, teams[other(batting)], overNo, mostOvers(rules))
+      : null;
+    // Against the computer its half of a ball is its own; the player's is what he sent.
+    const sends = !rules.both && batting === 'YOU' ? 'COMPUTER' : input?.bowl;
+    const plays = !rules.both && batting === 'COMPUTER' ? 'COMPUTER' : input?.bat;
+    // The computer's captain moves a man; a player sets his own field, and it stays as he left it.
+    const captain = !rules.both && batting === 'YOU';
+    const set = captain
+      ? undefined
+      : inputs
+          .slice(from, used + 1)
+          .flatMap((x) => (typeof x.bowl === 'object' && x.bowl.field ? [x.bowl.field] : []))
+          .at(-1);
+    const field = captain
+      ? fieldFor(mine.flatMap((b) => (b.aim === undefined || b.timing === 'MISSED' ? [] : [b.aim])))
+      : set && !fieldProblem(set)
+        ? named(set)
+        : FIELDERS;
     const spent = (side: Side) =>
       mine.filter((b) => b.lbw?.review?.by === side && !b.lbw.review.kept).length;
     const reviews = {
       YOU: TIMED.reviews - spent('YOU'),
       COMPUTER: TIMED.reviews - spent('COMPUTER'),
     };
-    if (people && !people.bowler)
-      people.bowler =
-        batting === 'YOU'
-          ? people.mayBowl[0]
-          : input && 'bowl' in input
-            ? (people.mayBowl.find((p) => p.id === input.bowl.bowler) ?? people.mayBowl[0])
-            : undefined;
+    if (people && !people.bowler && sends !== undefined) {
+      const named = sends === 'COMPUTER' ? undefined : sends.bowler;
+      people.bowler = people.mayBowl.find((p) => p.id === named) ?? people.mayBowl[0];
+    }
     const kinds = kindsOf(people?.bowler);
     const arm = {
       ...(leftArm(people?.bowler) ? { left: true } : {}),
@@ -915,9 +972,8 @@ export function playTimed(
     };
     // The computer has the yorker too.
     const all = kinds === FAST_BALLS ? [...kinds, 'YORKER' as const] : kinds;
-    const theirs = batting === 'YOU' ? computerBall(seed, log.length, mine, all) : null;
-    const fits = input !== undefined && (theirs ? 'bat' in input : 'bowl' in input);
-    if (!fits)
+    const theirs = sends === 'COMPUTER' ? computerBall(seed, log.length, mine, all) : null;
+    if (input === undefined || sends === undefined || plays === undefined)
       return {
         innings,
         log,
@@ -935,10 +991,13 @@ export function playTimed(
                 partner: people.partner.id,
                 bowler: people.bowler?.id ?? null,
                 mayBowl: people.mayBowl.map((p) => p.id),
+                waiting: order.slice(now.wickets + 2).map((p) => p.id),
               }
             : {}),
         },
         result: null,
+        used,
+        rules,
       };
     used++;
     const roll = (salt: number) => pct(seed, log.length, salt);
@@ -959,43 +1018,52 @@ export function playTimed(
       ...(people?.bowler
         ? {
             batter: people.striker.id,
+            partner: people.partner.id,
             bowler: people.bowler.id,
           }
         : {}),
     };
+    const {
+      delivery,
+      wide,
+      meter,
+    }: { delivery: Delivery; wide: boolean; meter?: 'GREEN' | 'YELLOW' | 'RED' } =
+      sends === 'COMPUTER'
+        ? { delivery: { ...(theirs as Delivery), ...arm }, wide: false }
+        : bowled(
+            {
+              ...sends,
+              ...arm,
+              ...(kinds.includes(sends.kind) ? {} : { kind: kinds[0] as BallKind }),
+            },
+            roll(4),
+            roll(8) < 34 ? undefined : roll(8) < 67 ? 'LEFT' : 'RIGHT',
+            roll(11),
+            roll(21),
+          );
+    const sent = { ...at, delivery, wide, ...(meter ? { meter } : {}) };
     let ball: TimedBall;
-    if ('bat' in input) {
-      const delivery = { ...(theirs as Delivery), ...arm };
-      const shot = input.bat?.shot ?? null;
-      const way = input.bat?.way ?? null;
-      const aim = input.bat?.aim === undefined ? null : within(input.bat.aim, -180, 180);
-      const timing = input.bat
-        ? timingOf(input.bat.deltaMs, star.ms + helps(delivery) * SURFACE.ms)
+    if (wide) ball = { ...sent, shot: null, way: null, timing: 'MISSED', runs: 1, out: null };
+    else if (plays !== 'COMPUTER') {
+      const shot = plays?.shot ?? null;
+      const way = plays?.way ?? null;
+      const aim = plays?.aim === undefined ? null : within(plays.aim, -180, 180);
+      const timing = plays
+        ? timingOf(plays.deltaMs, star.ms + helps(delivery) * SURFACE.ms)
         : 'MISSED';
       ball = {
-        ...at,
-        delivery,
+        ...sent,
         shot,
         way,
         timing,
-        wide: false,
         ...(aim === null || shot === 'BLOCK' ? {} : { aim }),
         ...resolve(delivery, shot, way, timing, roll(3), aim === null ? null : { aim, field }),
       };
     } else {
-      const { delivery, wide, meter } = bowled(
-        kinds.includes(input.bowl.kind)
-          ? { ...input.bowl, ...arm }
-          : { ...input.bowl, ...arm, kind: kinds[0] as BallKind },
-        roll(4),
-        roll(8) < 34 ? undefined : roll(8) < 67 ? 'LEFT' : 'RIGHT',
-        roll(11),
-        roll(21),
-      );
       const timing = computerTiming(
         delivery,
         mine,
-        meter === 'GREEN',
+        meter === undefined || meter === 'GREEN',
         roll(5),
         level,
         star.points + helps(delivery) * SURFACE.points,
@@ -1012,43 +1080,93 @@ export function playTimed(
       const swept = roll(10) > 74 && BALLS[delivery.kind].spin && canSweep(delivery);
       const shot = cheeky ? 'BEHIND' : swept && !delivery.loose ? 'SWEEP' : plain;
       const aim = computerAim(shot, way, field, [roll(12), roll(13), roll(14)]);
-      ball = wide
-        ? {
-            ...at,
-            delivery,
-            shot: null,
-            way: null,
-            timing: 'MISSED',
-            runs: 1,
-            wide,
-            out: null,
-            meter,
-          }
-        : {
-            ...at,
-            delivery,
-            shot,
-            way,
-            timing,
-            wide,
-            meter,
-            aim,
-            ...edgeOf(
-              delivery,
-              shot,
-              timing,
-              roll(15),
-              field,
-              resolve(delivery, shot, way, timing, roll(7), { aim, field }),
-            ),
-          };
+      ball = {
+        ...sent,
+        shot,
+        way,
+        timing,
+        aim,
+        ...edgeOf(
+          delivery,
+          shot,
+          timing,
+          roll(15),
+          field,
+          resolve(delivery, shot, way, timing, roll(7), { aim, field }),
+        ),
+      };
     }
-    if (!ball.wide) after(ball, roll, reviews, input.review === true);
+    if (!ball.wide)
+      after(
+        ball,
+        roll,
+        reviews,
+        input.review === true,
+        (side) => (side === batting ? plays : sends) !== 'COMPUTER',
+      );
     log.push(ball);
     now.runs += ball.runs;
     if (!ball.wide) now.balls++;
-    if (ball.out) now.wickets++;
+    if (ball.out) {
+      now.wickets++;
+      if (input.next !== undefined) order = sooner(order, [input.next], now.wickets + 1);
+    }
   }
+}
+
+/** A match that must have a winner: after a tie up to 3 Super Overs, then a coin (README "Super Over"). */
+export interface TimedMatchInput {
+  seed: number;
+  batsFirst: Side;
+  inputs: readonly TimedInput[];
+  level?: Level;
+  teams: TimedTeams;
+  surface?: Surface;
+  rules: TimedRules;
+}
+export interface TimedMatchState {
+  /** The match itself, then each Super Over. */
+  parts: TimedState[];
+  /** The part being played, or the last one. */
+  now: TimedState;
+  /** The ball played last, whichever part it was in. */
+  last: TimedBall | null;
+  winner: Side | null;
+  coin: boolean;
+}
+const SUPER_OVERS = 3;
+export function playTimedMatch(m: TimedMatchInput): TimedMatchState {
+  const level = m.level ?? 'NORMAL';
+  const main = playTimed(m.seed, m.batsFirst, m.inputs, level, m.teams, m.surface, m.rules);
+  const parts = [main];
+  let used = main.used;
+  // Who batted second bats first in the Super Over, and so on in turn.
+  let first: Side = m.batsFirst === 'YOU' ? 'COMPUTER' : 'YOU';
+  while (parts.at(-1)?.result === 'TIE' && parts.length <= SUPER_OVERS) {
+    const s = playTimed(
+      (m.seed + 7919 * parts.length) >>> 0,
+      first,
+      m.inputs.slice(used),
+      level,
+      m.teams,
+      m.surface,
+      { ...m.rules, overs: 1, wickets: 2 },
+    );
+    parts.push(s);
+    used += s.used;
+    first = first === 'YOU' ? 'COMPUTER' : 'YOU';
+  }
+  const now = parts.at(-1) as TimedState;
+  const coin = now.result === 'TIE';
+  // The coin lands for a side by who batted first, so that both see it fall the same way.
+  const other: Side = m.batsFirst === 'YOU' ? 'COMPUTER' : 'YOU';
+  return {
+    parts,
+    now,
+    last: parts.flatMap((p) => p.log).at(-1) ?? null,
+    winner: now.result === 'TIE' ? (pct(m.seed, 0, 99) < 50 ? m.batsFirst : other) : now.result,
+    coin,
+  };
 }
 
 /** What there is of it on each pitch, in 100. */

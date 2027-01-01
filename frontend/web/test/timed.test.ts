@@ -1,10 +1,17 @@
 // The timing match in words (docs/adr/0086).
 import { readFileSync } from 'node:fs';
 import type { FranchisesResponse, Role, SquadsResponse } from '@arena/contracts';
-import { type BowlStyle, kindsOf, playTimed, type TimedBall } from '@arena/cricket-physics';
+import {
+  type BowlStyle,
+  isLefty,
+  kindsOf,
+  playTimed,
+  styleOf,
+  type TimedBall,
+  type TimedInput,
+} from '@arena/cricket-physics';
 import { describe, expect, it } from 'vitest';
-import { boardOf } from '../src/timed/board';
-import { isLefty, styleOf } from '../src/timed/bowling-types';
+import { boardOf, matchBoard } from '../src/timed/board';
 import { fromMap, onMap, planOf, savedField } from '../src/timed/field-editor';
 import { buildOf, kitOf, meet, surname } from '../src/timed/squads';
 import { FLICK, isUp, strokeOf, swipeOf, type Touch, tapOf } from '../src/timed/swipe';
@@ -366,6 +373,40 @@ describe('two squads meet (docs/adr/0098)', () => {
     const man = meet(all, [], 1, 2)?.teams.YOU.bowl.find((p) => p.id === 168);
     expect(man?.style).toBe('PACE');
     expect(kindsOf(man)).toContain('OUTSWING');
+  });
+  it('the scorecard adds up, and says how each was out', () => {
+    const m = meet(squads(25, 25), [], 1, 2);
+    if (!m) throw new Error('no meeting');
+    for (let seed = 1; seed < 40; seed++) {
+      const inputs: TimedInput[] = [];
+      let state = playTimed(seed, 'YOU', inputs, 'EASY', m.teams);
+      while (state.next) {
+        inputs.push(
+          state.next.batting === 'YOU'
+            ? {
+                bat: {
+                  shot: 'BIG',
+                  way: 'RIGHT',
+                  deltaMs: ((seed * 37 + inputs.length * 53) % 260) - 130,
+                },
+              }
+            : { bowl: { kind: 'SPIN', length: 'GOOD' } },
+        );
+        state = playTimed(seed, 'YOU', inputs, 'EASY', m.teams);
+      }
+      const card = matchBoard(state, m, { title: '', result: '' });
+      for (const [no, side] of card.sides.entries()) {
+        const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+        expect(sum(side.batting.map((b) => b.runs)) + (side.extras ?? 0)).toBe(side.runs);
+        expect(side.batting.filter((b) => b.out).length).toBe(side.wickets);
+        expect(side.batting.length + (side.didNotBat?.length ?? 0)).toBe(4);
+        const other = card.sides[1 - no];
+        expect(sum(side.bowling.map((b) => b.runs))).toBe(other?.runs);
+        expect(sum(side.bowling.map((b) => b.balls))).toBe(other?.balls);
+        for (const b of side.batting)
+          if (b.out) expect(b.out).toMatch(/^(run out|(c |lbw )?b \S+|c & b \S+)/);
+      }
+    }
   });
   it('is nothing while a squad is too small', () => {
     expect(meet(squads(25, 0), [], 1, 2)).toBeNull();

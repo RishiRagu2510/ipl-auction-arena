@@ -13,7 +13,9 @@ import type {
   MatchSummary,
   Scorecard,
   SeasonTable,
+  TimedView,
 } from '@arena/contracts';
+import { TimedView as TimedViewSchema } from '@arena/contracts';
 import {
   formatNrr,
   mostSixes,
@@ -796,8 +798,114 @@ describe('hand cricket', () => {
     expect(now.matchday).toBeGreaterThan(v.matchday);
   }, 90_000);
 
+  /** What an owner sends when it is his turn in a 3D match. */
+  const sends = (v: TimedView, n: number) => ({
+    ball: v.played.length,
+    ...(v.myTurn === 'BOWL'
+      ? {
+          bowl: {
+            kind: 'SPIN',
+            length: 'GOOD',
+            at: { x: 5, len: 540 + (n % 3) * 60 },
+            kph: 84,
+            much: 100,
+          },
+        }
+      : {}),
+    ...(v.myTurn === 'BAT'
+      ? { bat: { shot: 'BIG', way: 'RIGHT', deltaMs: ((n * 41) % 200) - 100, aim: (n * 13) % 90 } }
+      : {}),
+    review: n % 2 === 0,
+  });
+
+  it('a match in 3D counts: 5 overs a side, in the results, the table and the records', async () => {
+    const { seasonId, creator } = await leagueStage('Three D', false);
+    await call('POST', `/api/seasons/${seasonId}/matches/start`, creator);
+    const v = await until(
+      seasonId,
+      creator,
+      (x) => x.step === 'READY' && Boolean(x.me?.fixture),
+      60_000,
+    );
+    const matchNo = v.me?.fixture?.matchNo as number;
+    await call('POST', `/api/seasons/${seasonId}/ready`, creator, { mode: 'THREED' });
+    const now = await view(seasonId, creator);
+    expect(now.me?.mode).toBe('THREED');
+    expect(now.live).toMatchObject([{ matchNo, game: 'THREED' }]);
+    const path = `/api/seasons/${seasonId}/timed/${matchNo}`;
+    const see = async () => {
+      const r = await call('GET', path, creator);
+      expect(r.status).toBe(200);
+      return TimedViewSchema.parse(r.body);
+    };
+    let t = await see();
+    expect(t.sides.every((x) => x.bat.length === 11 && x.bowl.length >= 5)).toBe(true);
+    for (let n = 0; t.status !== 'DONE'; n++) {
+      if (n > 300) throw new Error('never over');
+      const r =
+        t.myTurn === 'TOSS'
+          ? await call('POST', `${path}/toss`, creator, { choseTo: 'BAT' })
+          : await call('POST', `${path}/move`, creator, sends(t, n));
+      expect(r.status).toBe(204);
+      // The same ball again: refused, and nothing is played twice.
+      if (n === 4)
+        expect((await call('POST', `${path}/move`, creator, sends(t, n))).body).toMatchObject({
+          error: { code: 'HAND_CLOSED' },
+        });
+      t = await see();
+    }
+    const after = await until(seasonId, creator, (x) => x.matchday > v.matchday, 5_000);
+    const r = after.results.find((x) => x.matchNo === matchNo) as MatchSummary;
+    expect([r.overs, r.winner]).toEqual([5, t.winner]);
+    expect([r.homeCovered, r.awayCovered]).toEqual([false, false]);
+    for (const other of after.results.filter((x) => x.matchNo !== matchNo))
+      expect(other.overs).toBeUndefined();
+    const card = (await cards(seasonId)).find((c) => c.match_no === matchNo)?.card as MatchResult;
+    expect(scorecardProblems(card)).toEqual([]);
+    const sheet = await call('GET', `/api/seasons/${seasonId}/scorecard/${matchNo}`, creator);
+    expect(sheet.status).toBe(200);
+    const table = (await call('GET', `/api/seasons/${seasonId}/table`, creator)).body as {
+      tables: { A: { franchiseId: number; played: number }[]; B: { franchiseId: number }[] };
+    };
+    expect([...table.tables.A, ...table.tables.B]).toHaveLength(10);
+  }, 120_000);
+
+  it('a 3D match left alone is finished by the computer, from where it stands', async () => {
+    const { seasonId, creator } = await leagueStage('Left 3D', false);
+    await call('POST', `/api/seasons/${seasonId}/matches/start`, creator);
+    const v = await until(
+      seasonId,
+      creator,
+      (x) => x.step === 'READY' && Boolean(x.me?.fixture),
+      60_000,
+    );
+    const matchNo = v.me?.fixture?.matchNo as number;
+    await call('POST', `/api/seasons/${seasonId}/ready`, creator, { mode: 'THREED' });
+    const d = { db: app.db, events: app.roomEvents, boss: app.boss };
+    await app.db.query(
+      `UPDATE tournament.stage SET deadline = now() - interval '1 second'
+        WHERE tournament_id = (SELECT id FROM tournament.tournaments WHERE season_id = $1)`,
+      [seasonId],
+    );
+    await advance(d, seasonId);
+    expect((await view(seasonId, creator)).matchday).toBe(v.matchday);
+    await app.db.query(
+      `UPDATE tournament.timed SET touched_at = now() - interval '6 minutes'
+        WHERE tournament_id = (SELECT id FROM tournament.tournaments WHERE season_id = $1)`,
+      [seasonId],
+    );
+    await advance(d, seasonId);
+    const now = await view(seasonId, creator);
+    expect(now.matchday).toBeGreaterThan(v.matchday);
+    expect(now.results.find((x) => x.matchNo === matchNo)?.overs).toBe(5);
+  }, 90_000);
+
   /** A match between two owners, both in it: the creator (6) and a friend with his first opponent. */
-  async function twoOwners(label: string, friendMode: 'TACTICAL' | 'QUICK' = 'TACTICAL') {
+  async function twoOwners(
+    label: string,
+    friendMode: 'TACTICAL' | 'QUICK' | 'THREED' = 'TACTICAL',
+    myMode: 'TACTICAL' | 'THREED' = 'TACTICAL',
+  ) {
     const { leagueId, seasonId, creator } = await leagueStage(label, false);
     await call('POST', `/api/seasons/${seasonId}/matches/start`, creator);
     const v = await until(
@@ -820,7 +928,7 @@ describe('hand cricket', () => {
     expect(joined.status).toBe(200);
     for (const [who, mode] of [
       [friend, friendMode],
-      [creator, 'TACTICAL'],
+      [creator, myMode],
     ] as const)
       expect((await call('POST', `/api/seasons/${seasonId}/ready`, who, { mode })).status).toBe(
         204,
@@ -835,6 +943,39 @@ describe('hand cricket', () => {
       );
     return { seasonId, matchNo, rival, creator, friend, path, see, expire, matchday: v.matchday };
   }
+
+  it('two owners play each other in 3D when both choose it, each his own half of every ball', async () => {
+    const m = await twoOwners('Both 3D', 'THREED', 'THREED');
+    const path = `/api/seasons/${m.seasonId}/timed/${m.matchNo}`;
+    const see = async (who: string) => TimedViewSchema.parse((await call('GET', path, who)).body);
+    let v = await see(m.creator);
+    expect(v.humans).toHaveLength(2);
+    for (let n = 0; v.status !== 'DONE'; n++) {
+      if (n > 500) throw new Error('never over');
+      const [a, b] = [await see(m.creator), await see(m.friend)];
+      expect([a.myTurn, b.myTurn].filter(Boolean)).toHaveLength(1);
+      const [who, his] = a.myTurn ? [m.creator, a] : [m.friend, b];
+      const r =
+        his.myTurn === 'TOSS'
+          ? await call('POST', `${path}/toss`, who, { choseTo: 'BOWL' })
+          : await call('POST', `${path}/move`, who, sends(his, n));
+      expect(r.status).toBe(204);
+      v = await see(m.creator);
+    }
+    const after = await until(m.seasonId, m.creator, (x) => x.matchday > m.matchday, 5_000);
+    expect(after.results.find((x) => x.matchNo === m.matchNo)).toMatchObject({
+      overs: 5,
+      winner: v.winner,
+    });
+  }, 120_000);
+
+  it('two owners who chose differently play hand cricket', async () => {
+    const m = await twoOwners('Mixed', 'THREED', 'TACTICAL');
+    expect((await view(m.seasonId, m.creator)).live[0]?.game).toBeUndefined();
+    expect((await m.see(m.friend)).status).toBe('TOSS_CALL');
+    const r = await call('GET', `/api/seasons/${m.seasonId}/timed/${m.matchNo}`, m.creator);
+    expect(r.status).toBe(404);
+  }, 90_000);
 
   it('two owners: picks at the same moment both count, picks stay hidden, and only fair picks are taken', async () => {
     const m = await twoOwners('Pair');

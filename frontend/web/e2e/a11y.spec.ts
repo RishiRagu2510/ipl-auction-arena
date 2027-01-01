@@ -240,7 +240,7 @@ test('a whole season: auction, matches, the end of the season, history, retentio
   await page.getByRole('button', { name: 'Start the matches' }).click();
   await expect(page.getByTestId('lineup')).toBeVisible({ timeout: 90_000 });
   await audit(page, 'matches: lineup');
-  await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'Play hand cricket' }).click({ timeout: 90_000 });
   const match = page.locator('[data-testid^="hand-"]').first();
   await expect(match).toBeVisible({ timeout: 90_000 });
   await audit(page, 'matches: the toss');

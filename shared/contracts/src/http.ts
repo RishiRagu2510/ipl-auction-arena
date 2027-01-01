@@ -709,6 +709,8 @@ export const MatchSummary = z.strictObject({
   superOver: z.boolean(),
   /** Hand cricket: still tied after 3 Super Overs, won on a coin toss. */
   coinToss: z.boolean().optional(),
+  /** Overs a side, if not 20: a match in 3D (docs/adr/0110). */
+  overs: z.int().min(1).max(20).optional(),
   homeLineup: LineupSource,
   awayLineup: LineupSource,
   /** The owner was not ready, so the AI covered the side. */
@@ -757,19 +759,25 @@ export const MatchesView = z.strictObject({
       lineupSource: LineupSource.nullable(),
       isReady: z.boolean(),
       /** How I chose to play at the ready check (P4-05). */
-      mode: z.enum(['TACTICAL', 'QUICK']).nullable(),
+      mode: z.enum(['TACTICAL', 'QUICK', 'THREED']).nullable(),
     })
     .nullable(),
   results: z.array(MatchSummary),
   /** Matches being played over by over now (P4-05). */
   live: z.array(
-    z.strictObject({ matchNo: z.int().min(1).max(44), home: FranchiseId, away: FranchiseId }),
+    z.strictObject({
+      matchNo: z.int().min(1).max(44),
+      home: FranchiseId,
+      away: FranchiseId,
+      /** Played in 3D; left out for hand cricket. */
+      game: z.literal('THREED').optional(),
+    }),
   ),
 });
 export const LineupResponse = z.strictObject({ lineup: Lineup });
 
 // The tactical match center (P4-05; docs/adr/0045).
-export const ReadyRequest = z.strictObject({ mode: z.enum(['TACTICAL', 'QUICK']) });
+export const ReadyRequest = z.strictObject({ mode: z.enum(['TACTICAL', 'QUICK', 'THREED']) });
 export const BattingIntent = z.enum(['DEFEND', 'NORMAL', 'ATTACK']);
 export const CallRequest = z.strictObject({
   /** The window being answered, so a late click is refused rather than applied to the next over. */
@@ -951,6 +959,125 @@ export const HandView = z.strictObject({
   overs: z.int().min(1).max(20).optional(),
 });
 export type HandView = z.infer<typeof HandView>;
+
+// A tournament match in 3D (docs/adr/0110). The words are those of @arena/cricket-physics.
+const Cm = z.int().min(-2000).max(2000);
+export const TimedBowl = z.strictObject({
+  kind: z.enum([
+    'FAST',
+    'MEDIUM',
+    'SLOWER',
+    'YORKER',
+    'INSWING',
+    'OUTSWING',
+    'SPIN',
+    'FLIGHTED',
+    'QUICKER',
+    'OFF_BREAK',
+    'CARROM',
+    'ARM_BALL',
+    'LEG_BREAK',
+    'GOOGLY',
+    'FLIPPER',
+    'LEFT_SPIN',
+    'WRIST_SPIN',
+    'WRIST_GOOGLY',
+  ]),
+  length: z.enum(['SHORT', 'GOOD', 'FULL']),
+  at: z.strictObject({ x: Cm, len: Cm }),
+  kph: z.int().min(0).max(300),
+  much: z.int().min(0).max(1000),
+  round: z.literal(true).optional(),
+  bowler: PlayerId.optional(),
+  field: z
+    .array(z.strictObject({ aim: z.int().min(-180).max(180), far: z.int().min(0).max(1000) }))
+    .max(9)
+    .optional(),
+});
+export const TimedBat = z.strictObject({
+  shot: z.enum(['BIG', 'GROUND', 'BLOCK', 'SWEEP', 'BEHIND', 'ACROSS']),
+  way: z.enum(['LEFT', 'RIGHT']),
+  /** How late the swing was, ms; negative: early. */
+  deltaMs: z.int().min(-20_000).max(20_000),
+  aim: z.int().min(-180).max(180).optional(),
+});
+const Computer = z.literal('COMPUTER');
+/** One ball as it was played: what the bowler sent, what the batter did, and whether somebody asked for a review. */
+export const TimedPlayed = z.strictObject({
+  bowl: z.union([TimedBowl, Computer]).optional(),
+  bat: z.union([TimedBat, Computer]).nullable().optional(),
+  review: z.literal(true).optional(),
+  /** The two who open the innings, and who comes in if this ball is a wicket (docs/adr/0111). */
+  openers: z.array(PlayerId).length(2).optional(),
+  next: PlayerId.optional(),
+});
+/** My part of ball number `ball`. bat null: no shot. review: my answer to an LBW decision, asked for or not. */
+export const TimedMoveRequest = z.strictObject({
+  ball: z.int().min(0).max(1000),
+  bowl: TimedBowl.optional(),
+  bat: TimedBat.nullable().optional(),
+  review: z.boolean().optional(),
+  /** With my bat: my openers (against the computer, on the first ball), and who comes in after a wicket. */
+  openers: z.array(PlayerId).length(2).optional(),
+  next: PlayerId.optional(),
+});
+export type TimedMoveRequest = z.infer<typeof TimedMoveRequest>;
+export const TimedTossRequest = z.strictObject({ choseTo: z.enum(['BAT', 'BOWL']) });
+const TimedMan = z.strictObject({
+  id: PlayerId,
+  name: z.string(),
+  role: Role,
+  star: z.boolean(),
+  style: z
+    .enum(['PACE', 'LEFT_PACE', 'OFF', 'LEG', 'LEFT_ORTHODOX', 'LEFT_WRIST', 'SPIN'])
+    .optional(),
+  lefty: z.boolean().optional(),
+});
+export const TimedView = z.strictObject({
+  matchNo: z.int().min(1).max(44),
+  stage: z.enum(['LEAGUE', 'Q1', 'ELIM', 'Q2', 'FINAL']),
+  home: FranchiseId,
+  away: FranchiseId,
+  status: z.enum(['TOSS', 'PLAYING', 'DONE']),
+  paused: z.boolean(),
+  /** Only between two owners: when the one we wait for is late. */
+  deadline: EpochMs.nullable(),
+  myFranchise: FranchiseId,
+  /** The owners who play it: one (against the computer) or two. */
+  humans: z.array(FranchiseId).min(1).max(2),
+  myTurn: z.enum(['TOSS', 'BAT', 'BOWL', 'REVIEW']).nullable(),
+  toss: z.strictObject({ winner: FranchiseId, choseTo: z.enum(['BAT', 'BOWL']).nullable() }),
+  surface: z.enum(['NORMAL', 'FLAT', 'GREEN', 'DRY']),
+  seed: z.int().min(0),
+  overs: z.int().min(1).max(20),
+  sides: z
+    .array(
+      z.strictObject({
+        franchiseId: FranchiseId,
+        bat: z.array(TimedMan).length(11),
+        bowl: z.array(TimedMan).min(2).max(11),
+      }),
+    )
+    .length(2),
+  /** Every ball so far. */
+  played: z.array(TimedPlayed),
+  /** Between two owners: what has been sent for the ball being played. */
+  pending: TimedPlayed.nullable(),
+  /** Owners the computer plays for now, as they stopped answering. */
+  computerFor: z.array(FranchiseId),
+  innings: z.array(
+    z.strictObject({
+      franchiseId: FranchiseId,
+      runs: z.int().min(0),
+      wickets: z.int().min(0).max(10),
+      balls: z.int().min(0),
+    }),
+  ),
+  /** 0: the match itself; 1 to 3: that Super Over. */
+  superOver: z.int().min(0).max(3),
+  winner: FranchiseId.nullable(),
+});
+export type TimedView = z.infer<typeof TimedView>;
 
 /**
  * Quick matches (docs/adr/0072): 5 overs a side with the squads as they are, outside the season:

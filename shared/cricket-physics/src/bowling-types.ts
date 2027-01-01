@@ -1,7 +1,7 @@
 // How each bowler of the auction bowls, and who bats left-handed (docs/adr/0099, 0109): from
 // data/input/bowling_types.csv, where each has its source, and data/input/players.csv. By name, not by number: the
 // auction list was numbered anew, and a room keeps the numbers it was made with. Checked by test/timed.test.ts.
-import type { BowlStyle } from '@arena/cricket-physics';
+import type { BowlStyle } from './timed';
 
 const NAMES: Record<BowlStyle, readonly string[]> = {
   PACE: [

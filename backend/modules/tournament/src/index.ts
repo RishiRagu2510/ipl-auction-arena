@@ -62,3 +62,11 @@ export {
   tacticalFranchises,
   tournamentOf,
 } from './stage';
+export type { TimedMan, TimedRow, TimedSide } from './timed';
+export {
+  resumeTimed,
+  saveTimed,
+  threeDFranchises,
+  timedMatch,
+  timedMatches,
+} from './timed';

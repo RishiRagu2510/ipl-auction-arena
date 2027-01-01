@@ -67,7 +67,7 @@ test('the lineup, a live match and the table', async ({ page }, info) => {
   await both('lineup');
   await audit(page, 'lineup: a full XI');
 
-  await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'Play hand cricket' }).click({ timeout: 90_000 });
   const picks = page.getByTestId('hand-picks').locator('button:enabled');
   const press = (b: string) => page.getByRole('button', { name: b, exact: true });
   for (let i = 0; i < 200; i++) {

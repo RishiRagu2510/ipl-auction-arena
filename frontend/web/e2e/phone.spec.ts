@@ -123,7 +123,7 @@ test('every screen fits a phone', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Start the matches' }).click();
   await expect(page.getByTestId('lineup')).toBeVisible({ timeout: 90_000 });
   await look('lineup');
-  await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Play hand cricket' }).click({ timeout: 60_000 });
   await expect(page.locator('[data-testid^="hand-"]').first()).toBeVisible();
   await look('season match');
   await page.getByRole('button', { name: 'Simulate the rest…' }).click();

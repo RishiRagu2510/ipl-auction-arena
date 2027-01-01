@@ -37,7 +37,7 @@ test('hand cricket: play a match, then Next match opens the next matchday', asyn
   await page.getByRole('button', { name: 'Start the season' }).click({ timeout: 40_000 });
   await page.getByRole('button', { name: 'Yes, start the season' }).click();
   await page.getByRole('button', { name: 'Start the matches' }).click();
-  await page.getByRole('button', { name: 'Play over by over' }).click({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Play hand cricket' }).click({ timeout: 120_000 });
   const step = page.getByTestId('matches-step');
   await expect(step).toContainText('being played');
   const day = Number(/Matchday (\d+)/.exec((await step.textContent()) ?? '')?.[1]);

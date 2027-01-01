@@ -37,7 +37,7 @@ test('hand cricket between two owners', async ({ page, browser }, info) => {
   await friend.goto(`${league}/room`);
   const both = [page, friend];
   for (const p of both)
-    await p.getByRole('button', { name: 'Play over by over' }).click({ timeout: 90_000 });
+    await p.getByRole('button', { name: 'Play hand cricket' }).click({ timeout: 90_000 });
   const picks = (p: Page) => p.getByTestId('hand-picks').locator('button:enabled');
   const score = (p: Page) => p.getByTestId('hand-score');
   const tidy = async (p: Page) => {

@@ -277,7 +277,7 @@ export async function markReady(
   tournamentId: string,
   matchday: number,
   franchiseId: number,
-  mode: 'QUICK' | 'TACTICAL' = 'QUICK',
+  mode: 'QUICK' | 'TACTICAL' | 'THREED' = 'QUICK',
 ): Promise<void> {
   await db.query(
     `INSERT INTO tournament.ready (tournament_id, matchday, franchise_id, mode) VALUES ($1, $2, $3, $4)
@@ -286,14 +286,14 @@ export async function markReady(
   );
 }
 
-/** Owners who chose to play over by over on this matchday (P4-05). */
+/** Owners who chose to play their match themselves on this matchday (P4-05), as hand cricket or in 3D. */
 export async function tacticalFranchises(
   db: SqlClient,
   tournamentId: string,
   matchday: number,
 ): Promise<Set<number>> {
   const { rows } = await db.query<{ franchise_id: number }>(
-    `SELECT franchise_id FROM tournament.ready WHERE tournament_id = $1 AND matchday = $2 AND mode = 'TACTICAL'`,
+    `SELECT franchise_id FROM tournament.ready WHERE tournament_id = $1 AND matchday = $2 AND mode <> 'QUICK'`,
     [tournamentId, matchday],
   );
   return new Set(rows.map((r) => r.franchise_id));

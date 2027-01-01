@@ -43,10 +43,7 @@ export function PlayerLink({ playerId, children }: { playerId: number; children:
   next.set('player', String(playerId));
   return (
     // At least 24 px tall to tap (WCAG 2.5.8, P7-03).
-    <Link
-      to={{ search: `?${next}` }}
-      className="inline-block min-h-6 py-0.5 hover:text-gold-300 hover:underline"
-    >
+    <Link to={{ search: `?${next}` }} className="inline-block min-h-6 py-0.5 hover:underline">
       {children}
     </Link>
   );

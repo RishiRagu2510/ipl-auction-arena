@@ -10,6 +10,7 @@ import {
   kphOf,
   type Length,
   lengthAt,
+  type Side,
   type Surface,
   type TimedBall,
   type TimedInnings,
@@ -218,12 +219,18 @@ export const score = (i: TimedInnings) =>
 export function chase(s: TimedState): string | null {
   const now = s.innings[1];
   if (s.target === null || !now || s.result) return null;
-  const [need, left] = [s.target - now.runs, 12 - now.balls];
+  const [need, left] = [s.target - now.runs, s.rules.overs * 6 - now.balls];
   return `${now.batting === 'YOU' ? 'You need' : 'They need'} ${need} from ${left} ${left === 1 ? 'ball' : 'balls'}`;
 }
 
-export function resultWords(s: TimedState): string {
-  return s.result === 'TIE' ? 'A tie!' : s.result === 'YOU' ? 'You won!' : 'The computer won.';
+export function resultWords(
+  s: { winner: Side | 'TIE' | null; part: number; coin: boolean },
+  rival = 'The computer',
+): string {
+  const how = s.coin ? ' On the toss of a coin.' : s.part ? ' In the Super Over.' : '';
+  return s.winner === 'TIE'
+    ? 'A tie!'
+    : `${s.winner === 'YOU' ? 'You won!' : `${rival} won.`}${how}`;
 }
 /** A ball in the row under the score. */
 export const ballMark = (b: TimedBall) =>
