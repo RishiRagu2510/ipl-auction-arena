@@ -75,6 +75,14 @@ describe('the timing match in words', () => {
     expect(score({ batting: 'YOU', runs: 14, wickets: 1, balls: 7 })).toBe('14/1 (1.1)');
     expect(chase(playTimed(1, 'YOU', []))).toBeNull();
   });
+  it('a no-ball and a free hit, in words and in the row of the over (docs/adr/0112)', () => {
+    const no = ball({ runs: 2, noball: true });
+    expect(ballLine(no)).toMatch(/^No-ball, his foot was over the line: 1 run more\. 2 runs/);
+    expect(ballMark(no)).toBe('2nb');
+    expect(ballMark(ball({ runs: 0, noball: true }))).toBe('nb');
+    const free = ball({ runs: 0, free: true, saved: 'CAUGHT' });
+    expect(ballLine(free)).toMatch(/^Free hit\. Caught, but not out\./);
+  });
   it('the needle runs to the far end and back', () => {
     expect([0, 250, 500, 1000, 1500, 2000].map((ms) => dialAt(ms, 1000))).toEqual([
       0, 0.25, 0.5, 1, 0.5, 0,

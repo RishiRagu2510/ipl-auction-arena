@@ -37,7 +37,10 @@ export interface Setting {
 
 export function nowOf(x: Setting, inputs: readonly TimedInput[]): Now {
   if (!x.rules || !x.teams) {
-    const s = playTimed(x.seed, x.first, inputs, x.level, x.teams, x.surface, TIMED);
+    const s = playTimed(x.seed, x.first, inputs, x.level, x.teams, x.surface, {
+      ...TIMED,
+      noBalls: true,
+    });
     return {
       ...s,
       part: 0,

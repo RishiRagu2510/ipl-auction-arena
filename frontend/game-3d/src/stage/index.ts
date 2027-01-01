@@ -77,6 +77,8 @@ import {
   JOY,
   keeperMove,
   leftHanded,
+  OVERSTEP,
+  PLANTED,
   palm,
   RELEASE,
   type Read,
@@ -99,6 +101,7 @@ import {
 import { LookAround, REPLAY_MS, type Replay, replayAt } from './orbit';
 import { fromPavilion, PLAYERS, pavilionAt, toGround } from './pavilion';
 import { buildStadium, CENTRE_Z, ROPE } from './stadium';
+import { captainMove, coinAt, type Face, makeCoin, TOSS, TOSS_AT, tossUmpireMove } from './toss';
 import { TRACK, Tracking } from './tracking';
 
 /** One ball, in performance.now() times. */
@@ -126,6 +129,10 @@ export interface StageBall {
   review?: number;
   /** After a wicket: who comes in; null: nobody, the innings is over. Left out: not known yet. */
   comes?: Named | null;
+  /** When the new man begins to come down the steps, if he was chosen only later than the wicket. */
+  walk?: number;
+  /** The bowler's front foot is over the line. */
+  noball?: boolean;
   /** To a left-handed batter: path, way and aim are told from him (positive: his off side). */
   flip?: boolean;
 }
@@ -139,11 +146,23 @@ export interface Spot {
 export type Named = readonly [string, string, number?, number?];
 /** Shirt, its trim, and trousers. */
 export type Colours = Pick<Kit, 'shirt' | 'trim' | 'trousers'>;
+/** `winner` and the captains: 0 the player's (on the left), 1 the other one. */
+export interface TossScene {
+  /** Who calls; the other one throws. */
+  caller: 0 | 1;
+  captains: readonly [Named, Named];
+  coin: { face: Face; winner: 0 | 1; at: number } | null;
+}
 export interface Stage {
   /** Who bats decides the camera and the colours; null: a slow look around the ground. */
   view(v: 'BAT' | 'BOWL' | null): void;
   /** Shows a ball. With its result: when the last of it has been shown, a performance.now() time. */
   play(b: StageBall | null): number;
+  /**
+   * The toss, before the match; null: it is over. Without `coin` they wait for the call. Returns when everybody
+   * can see what it is: a performance.now() time.
+   */
+  toss(t: TossScene | null): number;
   /** When it is known whether the batter is out: a performance.now() time; null: he is not. */
   knownAt(): number | null;
   /** Bowling, all as the picture shows it: the cursor on the pitch, and the way the ball would go; null: not choosing. */
@@ -388,7 +407,15 @@ export function createStage(
   scene.add(near.group, far.group);
   const strip = band();
   const tracking = new Tracking();
-  scene.add(strip, tracking.group);
+  /** The crease, in the replay of a no-ball. */
+  const line = new Mesh(
+    new PlaneGeometry(2.64, 0.05).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: '#ff3b30', toneMapped: false }),
+  );
+  line.position.set(0, 0.024, 0);
+  line.visible = false;
+  const coin = makeCoin();
+  scene.add(strip, tracking.group, line, coin);
 
   // Choosing where to pitch it: the cursor, the lengths marked on the pitch, and the ball's way.
   const flat = (shape: Shape, color: string, opacity: number, order = 3) => {
@@ -1005,7 +1032,7 @@ export function createStage(
             (q[0] - p[0]) * u +
             ((b.left ? -1 : 1) * (hand.x + (b.round ? ROUND_X : 0)) - first[0]) * fade,
           p[1] + (q[1] - p[1]) * u + (hand.y - first[1]) * fade,
-          p[2] + (q[2] - p[2]) * u + (hand.z - first[2]) * fade,
+          p[2] + (q[2] - p[2]) * u + (hand.z + (b.noball ? OVERSTEP : 0) - first[2]) * fade,
         );
         return true;
       }
@@ -1173,6 +1200,9 @@ export function createStage(
   const replayOf = (b: StageBall): Replay | null => {
     const r = b.ball;
     if (!r || options.still) return null;
+    // A no-ball: his foot, once the ball is dead.
+    if (b.noball)
+      return { begins: plain(b), moment: b.releaseAt - PLANTED * 1000 + 30, pivot: 'foot' };
     if (r.out === 'BOWLED')
       return { begins: b.contactAt + 800, moment: b.contactAt + 205, pivot: 'stumps' };
     if (r.runs === 6)
@@ -1193,13 +1223,19 @@ export function createStage(
   };
   /** After a wicket: when the picture goes to the pavilion. */
   const changeAt = (b: StageBall): number | null =>
-    b.ball?.out && b.comes !== undefined && !options.still ? shown(b) : null;
+    b.ball?.out && b.comes !== undefined && !options.still
+      ? b.walk === undefined
+        ? shown(b)
+        : Math.max(shown(b), b.walk - CHANGE.next * 1000)
+      : null;
   const shown = (b: StageBall): number => {
+    const show = replayOf(b);
+    return show ? show.begins + REPLAY_MS + (b.ball?.out === 'BOWLED' ? 1950 : 150) : plain(b);
+  };
+  /** The same without a replay. */
+  const plain = (b: StageBall): number => {
     const r = b.ball;
     if (!r) return b.contactAt;
-    const show = replayOf(b);
-    const rest = r.out === 'BOWLED' ? 1950 : 150;
-    if (show) return show.begins + REPLAY_MS + rest;
     const hit = !!r.shot && r.timing !== 'MISSED';
     if (r.wide) return (takes(b)?.at ?? 0) * 1000 + 1950;
     if (r.lbw) return settledAt(b) + (r.out ? 3300 : 1700);
@@ -1270,7 +1306,8 @@ export function createStage(
     const running = after >= 0 && runs ? after : null;
     /** Told after the hit went for six: the batter's own moment. */
     const show = b ? replayOf(b) : null;
-    const hero = hit && r?.runs === 6 && !show ? after - flight(r) - 1.3 : -1;
+    const hero =
+      hit && r?.runs === 6 && (!show || show.pivot === 'foot') ? after - flight(r) - 1.3 : -1;
     // The wicket sinks in on both sides: when they come together, the view's clock and the real one agree.
     const joyAt =
       known === null || replay || (show && r?.out !== 'BOWLED')
@@ -1337,6 +1374,9 @@ export function createStage(
               lefty,
               rounds,
             );
+    if (b?.noball && since !== null && joy === null)
+      for (let i = 2; i < bowl.frame.length; i += 3)
+        bowl.frame[i] = (bowl.frame[i] ?? 0) + OVERSTEP;
     if (joy !== null && !joined) team.bowlerMelt.cut();
     const bowling = team.bowlerMelt.step(bowl.state, bowl.frame, clock, bowl.fade);
     team.bowler.pose(bowling, since !== null && since > 0.15 ? at : new Vector3(0, 1, 18));
@@ -1346,7 +1386,12 @@ export function createStage(
     // The umpire tells everybody.
     let signal: Signal | null = null;
     let told = 0;
-    if (b && r) {
+    /** No-ball: he calls it at once, and shows it again when the ball is dead. */
+    const calls = b?.noball && since !== null && since > 0 && since < 2;
+    if (calls && b) {
+      signal = 'NO_BALL';
+      told = b.releaseAt / 1000 + 0.1;
+    } else if (b && r) {
       if (r.runs >= 4 && hit) {
         signal = r.runs === 6 ? 'SIX' : 'FOUR';
         told = struckAt(b) / 1000 + flight(r) - 0.1;
@@ -1361,6 +1406,9 @@ export function createStage(
       } else if (known !== null) {
         signal = 'OUT';
         told = known / 1000 + 0.5;
+      } else if (b.noball) {
+        signal = 'NO_BALL';
+        told = plain(b) / 1000 - 1.3;
       }
     }
     // Out of the bowler's way.
@@ -1399,7 +1447,7 @@ export function createStage(
         on = 'keeper';
       else if (r.out === 'CAUGHT' && job && clock > job.arrive - 0.85) on = 'catch';
       else if (runs && after > 1.1) on = 'run';
-      else if (signal && signal !== 'OUT' && clock > told + 0.1) on = 'signal';
+      else if (signal && signal !== 'OUT' && !calls && clock > told + 0.1) on = 'signal';
       else if ((r.shot === 'BEHIND' || r.edge) && hit && after > 0.1) on = 'late';
     }
     if (on !== cam) {
@@ -1564,6 +1612,7 @@ export function createStage(
     far.set(other2 && broken !== null && t > broken ? (t - broken) / 1000 : null);
 
     const batting = v === 'BAT';
+    line.visible = replay && show?.pivot === 'foot';
     strip.visible = batting && third === null && inside === null;
     (strip.material as MeshBasicMaterial).opacity =
       b && !b.swing && since !== null && since > 0 ? 1 : 0.55;
@@ -1722,6 +1771,14 @@ export function createStage(
         fov = tall ? 62 : 46;
         quick = 3;
       }
+    } else if (on === 'replay' && show?.pivot === 'foot') {
+      // Along the crease, low down, from his own side.
+      const s = Math.sign(bowling[0] ?? 0) || -1;
+      const x = bowling[0] ?? 0;
+      wantEye.set(x + s * 2.5, 0.42, 0.35 + 0.25 * Math.sin(round * Math.PI));
+      wantLook.set(x, 0.3, 0);
+      fov = (camera.aspect < 1 ? 58 : 38) - 9 * round;
+      quick = 40;
     } else if (on === 'replay') {
       // All the way round.
       const pivot = show?.pivot ?? 'batter';
@@ -1732,6 +1789,7 @@ export function createStage(
         keeper: [2.9, 1.15],
         bowler: [3, 1.3],
         crease: [3.6, 1.1],
+        foot: [3, 1],
       }[pivot] as [number, number];
       if (pivot === 'batter') wantLook.set(bat.frame[0] ?? 0, 1.05, bat.frame[2] ?? 0);
       else if (pivot === 'stumps') wantLook.set(-0.1, 0.65, STUMPS_Z - 0.2);
@@ -1835,6 +1893,112 @@ export function createStage(
     renderer.render(scene, camera);
   };
 
+  /** Before the match: the toss, as a picture of its own. */
+  let tossing: TossScene | null = null;
+  const tossFrame = (t: number, dt: number) => {
+    const { caller, coin: thrown } = tossing as TossScene;
+    const clock = t / 1000;
+    // Less motion: it lies there.
+    const s = thrown ? (options.still ? 99 : Math.max(0, (t - thrown.at) / 1000)) : null;
+    const begun = thrown !== null && (options.still || t >= thrown.at) ? s : null;
+    const won = thrown && (thrown.winner ? 1 : -1);
+    const captains = [theirs.bowler, mine.bowler] as const;
+    const from = caller === 0 ? 1 : -1;
+    const c = begun === null || !thrown ? null : coinAt(begun, thrown.face);
+    for (const [i, man] of captains.entries()) {
+      const side = i ? 1 : -1;
+      const f = captainMove(clock, side, i !== caller, begun);
+      if (i !== caller) {
+        const hand = palm(f, 'R');
+        if (c)
+          coin.position.set(
+            hand.x * (1 - c.way),
+            c.y + 0.012,
+            hand.z + (TOSS_AT.coin - hand.z) * c.way,
+          );
+        else coin.position.copy(hand).setY(hand.y + 0.05);
+      }
+      man.pose(f, begun === null ? new Vector3(-side * 1.4, 1.6, 7) : coin.position);
+    }
+    umpire.pose(
+      tossUmpireMove(clock, won, begun),
+      begun !== null && begun > TOSS.shows
+        ? new Vector3((won ?? 1) * 1.6, 1.6, 8)
+        : begun === null
+          ? new Vector3(from * -1, 1.6, 8)
+          : coin.position,
+    );
+    coin.visible = true;
+    coin.rotation.x = c?.turn ?? 0.25;
+    // Never smaller than the eye can follow.
+    const flies = begun !== null && begun < TOSS.lands;
+    coin.scale.setScalar(
+      Math.max(1, camera.position.distanceTo(coin.position) * (flies ? 0.42 : 0.3)),
+    );
+    blob.visible = flies;
+    blob.position.set(coin.position.x, 0.026, coin.position.z);
+
+    const tall = camera.aspect < 1;
+    let quick = 3;
+    let fov = tall ? 58 : 38;
+    wantEye.set(0.35, 1.6, tall ? 12 : 11.6);
+    wantLook.set(0, tall ? 0.95 : 1.05, 6.8);
+    if (begun !== null && !options.still) {
+      if (begun < TOSS.lands - 0.25) {
+        wantLook.y = Math.max(1.05, coin.position.y * 0.72);
+        fov += 6;
+        quick = 6;
+      } else if (begun < TOSS.shows) {
+        wantEye.set(0.08, 0.85, TOSS_AT.coin + 0.6);
+        wantLook.set(0, 0, TOSS_AT.coin - 0.05);
+        fov = tall ? 34 : 24;
+        quick = 7;
+      }
+    }
+    const f = started ? 1 - Math.exp(-dt * quick) : 1;
+    eye.lerp(wantEye, f);
+    look.lerp(wantLook, f);
+    zoom += (fov - zoom) * f;
+    started = 1;
+    beat.uTime.value = options.still ? 0 : clock;
+    camera.position.copy(eye);
+    camera.fov = zoom;
+    camera.updateProjectionMatrix();
+    camera.lookAt(look);
+    renderer.render(scene, camera);
+  };
+  /** Only the two captains of both casts, or everybody again. */
+  const onlyCaptains = (on: boolean) => {
+    for (const team of [mine, theirs]) {
+      team.g.visible = on;
+      for (const x of [team.batter, team.partner]) x.group.visible = !on;
+      for (const man of team.men) man.body.group.visible = man.under.visible = !on;
+      team.bowlerMelt.cut();
+    }
+    for (const bench of benches.values()) bench.g.visible = false;
+    for (const x of [
+      strip,
+      target,
+      trail,
+      swish,
+      paper,
+      ball,
+      blob,
+      ringIn,
+      ringOut,
+      puff,
+      line,
+      coin,
+    ])
+      x.visible = false;
+    for (const s of names.values()) s.visible = false;
+    tracking.hide();
+    umpire.group.position.x = 0;
+    umpire.group.visible = true;
+    umpireMelt.cut();
+    started = 0;
+  };
+
   const size = () => {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
@@ -1901,7 +2065,8 @@ export function createStage(
       umpireMelt.cut();
       options.onReplay?.(replaying);
     }
-    if (back) frame(back.time, dt, real, true, back.round);
+    if (tossing) tossFrame(real, dt);
+    else if (back) frame(back.time, dt, real, true, back.round);
     else frame(real, dt);
     id = requestAnimationFrame(loop);
   });
@@ -1956,6 +2121,20 @@ export function createStage(
       contact.set(p[0], p[1], p[2]);
       land(b);
       return over(b);
+    },
+    toss(next) {
+      if (!next !== !tossing) onlyCaptains(next !== null);
+      if (next && !tossing)
+        for (const [man, [name, big, tall = 1, broad = 1]] of [
+          [theirs.bowler, next.captains[0]],
+          [mine.bowler, next.captains[1]],
+        ] as const) {
+          man.print(name, big);
+          man.build(tall, broad);
+        }
+      tossing = next;
+      if (!next?.coin) return 0;
+      return options.still ? performance.now() + 300 : next.coin.at + TOSS.told * 1000;
     },
     knownAt: () => (now ? (now.ball?.lbw ? settledAt(now) : outAt(now)) : null),
     aim(spot, spin = false, left = false, other = false, round = false) {

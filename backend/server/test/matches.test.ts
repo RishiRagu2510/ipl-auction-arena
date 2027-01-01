@@ -815,6 +815,9 @@ describe('hand cricket', () => {
     ...(v.myTurn === 'BAT'
       ? { bat: { shot: 'BIG', way: 'RIGHT', deltaMs: ((n * 41) % 200) - 100, aim: (n * 13) % 90 } }
       : {}),
+    ...(v.myTurn === 'NEXT'
+      ? { comes: v.sides.find((x) => x.franchiseId === v.myFranchise)?.bat.at(-1)?.id }
+      : {}),
     review: n % 2 === 0,
   });
 
@@ -840,11 +843,27 @@ describe('hand cricket', () => {
     };
     let t = await see();
     expect(t.sides.every((x) => x.bat.length === 11 && x.bowl.length >= 5)).toBe(true);
+    // The substitutes of the matchday's list, for the Impact Player; and nobody knows the coin yet.
+    expect(t.sides.some((x) => (x.subs?.length ?? 0) > 0)).toBe(true);
+    expect([t.myTurn, t.toss.coin, t.seed]).toEqual(['CALL', null, 0]);
+    // Paused, and on again.
+    const stop = (paused: boolean) => call('POST', `${path}/pause`, creator, { paused });
+    expect((await stop(true)).status).toBe(204);
+    t = await see();
+    expect(t.pause?.by).toBe(t.myFranchise);
+    expect((await stop(false)).status).toBe(204);
+    t = await see();
+    expect(t.pause).toBeNull();
     for (let n = 0; t.status !== 'DONE'; n++) {
       if (n > 300) throw new Error('never over');
       const r =
-        t.myTurn === 'TOSS'
-          ? await call('POST', `${path}/toss`, creator, { choseTo: 'BAT' })
+        t.myTurn === 'CALL' || t.myTurn === 'TOSS'
+          ? await call(
+              'POST',
+              `${path}/toss`,
+              creator,
+              t.myTurn === 'CALL' ? { call: 'HEADS' } : { choseTo: 'BAT' },
+            )
           : await call('POST', `${path}/move`, creator, sends(t, n));
       expect(r.status).toBe(204);
       // The same ball again: refused, and nothing is played twice.
@@ -956,8 +975,13 @@ describe('hand cricket', () => {
       expect([a.myTurn, b.myTurn].filter(Boolean)).toHaveLength(1);
       const [who, his] = a.myTurn ? [m.creator, a] : [m.friend, b];
       const r =
-        his.myTurn === 'TOSS'
-          ? await call('POST', `${path}/toss`, who, { choseTo: 'BOWL' })
+        his.myTurn === 'CALL' || his.myTurn === 'TOSS'
+          ? await call(
+              'POST',
+              `${path}/toss`,
+              who,
+              his.myTurn === 'CALL' ? { call: 'TAILS' } : { choseTo: 'BOWL' },
+            )
           : await call('POST', `${path}/move`, who, sends(his, n));
       expect(r.status).toBe(204);
       v = await see(m.creator);

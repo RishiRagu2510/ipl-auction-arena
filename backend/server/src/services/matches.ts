@@ -22,6 +22,7 @@ import type {
   MatchesView,
   MatchSummary,
   TimedMoveRequest,
+  TimedTossRequest,
   TimedView,
 } from '@arena/contracts';
 import { isLefty, SURFACES, styleOf, type TimedInput } from '@arena/cricket-physics';
@@ -135,15 +136,18 @@ import { hashSeed, leagueTables } from './table';
 import {
   back,
   begin,
-  choose,
   finish,
+  goesOn,
   isLate as isTimedLate,
   late,
   move,
+  pause,
+  pauseOver,
   resultOf,
   TIMED_IDLE_MS,
   TIMED_TURN_MS,
   type Row as TimedMatchRow,
+  toss,
   viewOf,
 } from './timed-moves';
 import { ensureSeasonFixtures } from './tournament';
@@ -667,7 +671,11 @@ export async function advance(d: MatchesDeps, seasonId: string, force = false): 
           // Played in 3D: its own result counts. Left alone, the computer plays on from where it stands.
           const in3d = timed.get(m.matchNo);
           if (in3d) {
-            if (in3d.status !== 'DONE' && !force && in3d.touchedAt > now - TIMED_IDLE_MS) {
+            if (
+              in3d.status !== 'DONE' &&
+              !force &&
+              Math.max(in3d.touchedAt, in3d.pausedUntil ?? 0) > now - TIMED_IDLE_MS
+            ) {
               open++;
               continue;
             }
@@ -983,6 +991,7 @@ async function startTimed(
         star: stars.has(id),
         ...(style ? { style } : {}),
         ...(isLefty(p.name) ? { lefty: true as const } : {}),
+        ...(p.isOverseas ? { overseas: true as const } : {}),
       };
     };
     return {
@@ -991,18 +1000,15 @@ async function startTimed(
       bowl: lineupBowlers(squad, asLineup(l))
         .filter((id) => l.battingOrder.includes(id))
         .map(man),
+      subs: l.substitutes.map(man),
+      captain: l.captainId,
     };
   });
   const surface = SURFACES[hashSeed(`${s.info.seasonId}:pitch:${f.matchNo}`) % SURFACES.length];
   await saveTimed(
     tx,
     s.tournamentId,
-    begin(
-      { matchNo: f.matchNo, humans, sides, surface: surface ?? 'NORMAL' },
-      f,
-      matchSeed(s.info.seasonId, f.matchNo),
-      now,
-    ),
+    begin({ matchNo: f.matchNo, humans, sides, surface: surface ?? 'NORMAL' }, f, now),
   );
 }
 
@@ -1066,10 +1072,14 @@ export async function timedView(
   const f = (await allFixtures(d.db, tournamentId)).find((x) => x.matchNo === matchNo);
   let m = await timedMatch<TimedInput>(d.db, tournamentId, matchNo);
   if (!stage || !f || !m) throw new HttpError('NOT_FOUND');
-  if (stage.status === 'RUNNING' && isTimedLate(m, Date.now())) {
+  if (stage.status === 'RUNNING' && (isTimedLate(m, Date.now()) || pauseOver(m, Date.now()))) {
     await changeTimed(d, info, tournamentId, matchNo, (x, fx, seed) =>
       // Somebody else's request may have been first.
-      isTimedLate(x, Date.now()) ? late(x, fx, seed, Date.now()) : null,
+      pauseOver(x, Date.now())
+        ? goesOn(x, Date.now())
+        : isTimedLate(x, Date.now())
+          ? late(x, fx, seed, Date.now())
+          : null,
     );
     m = (await timedMatch<TimedInput>(d.db, tournamentId, matchNo)) ?? m;
   }
@@ -1081,12 +1091,27 @@ export async function timedToss(
   seasonId: string,
   matchNo: number,
   userId: string,
-  choseTo: 'BAT' | 'BOWL',
+  body: TimedTossRequest,
 ): Promise<void> {
   const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
-  await changeTimed(d, info, tournamentId, matchNo, (m) =>
-    choose(m, franchise, choseTo, Date.now()),
+  await changeTimed(d, info, tournamentId, matchNo, (m, f, seed) =>
+    toss(m, f, seed, franchise, body, Date.now()),
   );
+}
+
+/** An owner stops a 3D match for a while, or lets it go on (docs/adr/0112). */
+export async function timedPause(
+  d: MatchesDeps,
+  seasonId: string,
+  matchNo: number,
+  userId: string,
+  paused: boolean,
+): Promise<void> {
+  const { info, franchise, tournamentId } = await handMove(d.db, seasonId, userId);
+  await changeTimed(d, info, tournamentId, matchNo, (m) => {
+    const to = pause(m, franchise, paused, Date.now());
+    return to === m ? null : to;
+  });
 }
 
 export async function timedMove(

@@ -54,6 +54,7 @@ export type {
   TimedRules,
   TimedShot,
   TimedState,
+  TimedSwap,
   TimedTeam,
   TimedTeams,
   Timing,

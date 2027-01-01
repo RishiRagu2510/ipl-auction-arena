@@ -1,11 +1,11 @@
 franchise_id,team_name,short_code,primary_colour,secondary_colour
-1,Chennai Super Kings,CSK,#E9530D,#2B5DA8
-2,Delhi Capitals,DC,#2561AE,#282968
-3,Gujarat Titans,GT,#1B2133,#DBBE6E
-4,Kolkata Knight Riders,KKR,#3A225D,#F7D54E
-5,Lucknow Super Giants,LSG,#0057E2,#F28B00
-6,Mumbai Indians,MI,#004B8D,#FFD141
-7,Punjab Kings,PBKS,#DD1F2D,#F2D1A0
-8,Rajasthan Royals,RR,#074EA2,#C3A11F
-9,Royal Challengers Bengaluru,RCB,#E5B582,#736736
-10,Sunrisers Hyderabad,SRH,#FCCB11,#EE7429
+1,Chennai Super Kings,CSK,#F9CD05,#0A1172
+2,Delhi Capitals,DC,#17479E,#ED1C24
+3,Gujarat Titans,GT,#1C2C43,#DBBE6E
+4,Kolkata Knight Riders,KKR,#3A225D,#B3A123
+5,Lucknow Super Giants,LSG,#BE0032,#00A2E0
+6,Mumbai Indians,MI,#004BA0,#B49759
+7,Punjab Kings,PBKS,#DD1F2D,#B49759
+8,Rajasthan Royals,RR,#EA1A85,#004BA0
+9,Royal Challengers Bengaluru,RCB,#EC1C24,#000000
+10,Sunrisers Hyderabad,SRH,#FBA81A,#000000

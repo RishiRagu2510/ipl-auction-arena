@@ -1,7 +1,7 @@
-// A match of the season in 3D (docs/adr/0110), over the whole page: the toss, then the match itself. The server has
+// A match of the season in 3D (docs/adr/0110), over the whole page: from the toss to the end. The server has
 // the match; here it is shown and played, ball by ball, and each ball is sent as it is done. The room shows it, not
 // the matchday's card, so that it stays when the card goes.
-import type { TimedMoveRequest } from '@arena/contracts';
+import type { TimedMoveRequest, TimedTossRequest } from '@arena/contracts';
 import type { Surface, TimedInput } from '@arena/cricket-physics';
 import { ApiFailure } from '@arena/sdk';
 import { Alert, Button } from '@arena/ui';
@@ -24,7 +24,6 @@ function Panel({ children, onClose }: { children: ReactNode; onClose: () => void
     <dialog
       ref={ref}
       aria-label="Match in 3D"
-      data-testid="timed-toss"
       onClose={onClose}
       className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-night-900 p-6 text-ink ring-1 ring-night-500 backdrop:bg-night-950/80"
     >
@@ -59,8 +58,6 @@ export function SeasonTimed({
         : false,
   });
   const teams = useFranchises();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const [night] = useState(() => matchNo % 2 === 0);
   /** The match is read anew from the server: another number, another go. */
   const [fresh, setFresh] = useState(0);
@@ -85,58 +82,32 @@ export function SeasonTimed({
   const both = v.humans.length === 2;
   const rival = (both ? ownerOf(them) : undefined) ?? name(them);
   const refresh = () => qc.invalidateQueries({ queryKey: key });
-  if (v.status === 'TOSS')
-    return (
-      <Panel onClose={onClose}>
-        <div>
-          <h2 className="text-xl font-bold">
-            {name(me)} v {name(them)}
-          </h2>
-          <p className="text-ink-muted">
-            {v.overs} overs a side, 10 wickets. The pitch: {SURFACE_WORDS[v.surface][0]}.{' '}
-            {SURFACE_WORDS[v.surface][1]}
-          </p>
-        </div>
-        {problem ? <Alert tone="error">{problem}</Alert> : null}
-        {v.myTurn === 'TOSS' ? (
-          <>
-            <p className="text-lg font-semibold">You won the toss. What do you want to do first?</p>
-            <div className="grid grid-cols-2 gap-2">
-              {(['BAT', 'BOWL'] as const).map((choseTo) => (
-                <Button
-                  key={choseTo}
-                  busy={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    setProblem(null);
-                    await api.timedToss(seasonId, matchNo, choseTo).catch((e) => {
-                      setProblem(
-                        e instanceof ApiFailure ? e.message : 'Please check your connection.',
-                      );
-                    });
-                    await refresh();
-                    setBusy(false);
-                  }}
-                >
-                  {choseTo === 'BAT' ? 'Bat' : 'Bowl'}
-                </Button>
-              ))}
-            </div>
-          </>
-        ) : (
-          <p role="status">{rival} won the toss and chooses…</p>
-        )}
-        <Button variant="ghost" onClick={onClose}>
-          Close
-        </Button>
-      </Panel>
+  const side = (id: number | null) => (id === null ? null : id === me ? 'YOU' : 'COMPUTER');
+  const act = async (x: TimedTossRequest): Promise<string | null> => {
+    const wrong = await api.timedToss(seasonId, matchNo, x).then(
+      () => null,
+      // Time was up, or it was sent from another device: on from where it is.
+      (e) =>
+        e instanceof ApiFailure
+          ? e.code === 'HAND_CLOSED'
+            ? null
+            : e.message
+          : 'Please check your connection.',
     );
+    await refresh();
+    return wrong;
+  };
   const batsFirst = (v.toss.choseTo === 'BAT') === (v.toss.winner === me) ? 'YOU' : 'COMPUTER';
   /** Until the server has it: a lost connection must not cost a ball. */
   const send = async (m: Move, asked: boolean): Promise<'OK' | 'GONE'> => {
     for (let tries = 0; tries < 90; tries++) {
       try {
-        await api.timedMove(seasonId, matchNo, { ...m, review: asked } as TimedMoveRequest);
+        const { impact, ...rest } = m;
+        await api.timedMove(seasonId, matchNo, {
+          ...rest,
+          ...(impact?.[0] ? { impact: impact[0] } : {}),
+          review: asked,
+        } as TimedMoveRequest);
         void refresh();
         return 'OK';
       } catch (e) {
@@ -171,6 +142,23 @@ export function SeasonTimed({
         played: v.played as TimedInput[],
         pending: v.pending as TimedInput | null,
         myTurn: v.myTurn,
+        toss: {
+          open: v.status === 'TOSS',
+          caller: side(v.toss.caller),
+          call: v.toss.call,
+          coin: v.toss.coin,
+          winner: side(v.toss.winner),
+          choseTo: v.toss.choseTo,
+          act,
+        },
+        about: `${name(me)} v ${name(them)}. ${v.overs} overs a side, 10 wickets. The pitch: ${SURFACE_WORDS[v.surface][0]}. ${SURFACE_WORDS[v.surface][1]}`,
+        noBalls: v.noBalls,
+        stopped: v.pause && { mine: v.pause.by === me, until: v.pause.until },
+        stop: (on) =>
+          api
+            .timedPause(seasonId, matchNo, on)
+            .catch(() => undefined)
+            .finally(refresh),
         deadline: v.deadline,
         away: v.computerFor.includes(me),
         resumed: fresh > 0,

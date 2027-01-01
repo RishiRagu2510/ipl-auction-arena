@@ -9,40 +9,58 @@ export interface TimedMan {
   star: boolean;
   style?: string;
   lefty?: true;
+  overseas?: true;
 }
 export interface TimedSide {
   franchiseId: number;
   /** The XI in batting order, and those of it who may bowl. */
   bat: TimedMan[];
   bowl: TimedMan[];
+  /** The substitutes named before the match, for the Impact Player. */
+  subs?: TimedMan[];
+  captain?: number;
 }
 export interface TimedRow<Ball = unknown> {
   matchNo: number;
   status: 'TOSS' | 'PLAYING' | 'DONE';
   /** The owners who play it. */
   humans: number[];
-  tossWinner: number;
+  /** Who calls the coin, and what; null in matches begun before there was a call. */
+  caller: number | null;
+  call: 'HEADS' | 'TAILS' | null;
+  /** Null until the coin has been called. */
+  tossWinner: number | null;
   choseTo: 'BAT' | 'BOWL' | null;
   surface: 'NORMAL' | 'FLAT' | 'GREEN' | 'DRY';
   sides: TimedSide[];
   balls: Ball[];
   /** Between two owners: what one of them has sent for the ball being played. */
-  pending: Partial<Record<'bowl' | 'bat' | 'next', unknown>>;
+  pending: Partial<Record<'bowl' | 'bat' | 'next' | 'comes' | 'impact' | 'openers', unknown>>;
   /** How many of his turns in a row an owner has let pass, by franchise. */
   missed: Record<string, number>;
   /** When the owner we wait for is late; null: nobody waits. */
   deadline: number | null;
   /** When an owner last did something. */
   touchedAt: number;
+  /** Paused by an owner, and until when at most. */
+  pausedBy: number | null;
+  pausedUntil: number | null;
+  /** The rules it was begun with. */
+  rules: number;
 }
 
 const COLUMNS = `match_no, status, humans, toss_winner, chose_to, surface, sides, balls, pending, missed,
-  deadline, touched_at`;
+  deadline, touched_at, caller, call, paused_by, paused_until, rules`;
 type Row = {
   match_no: number;
   status: TimedRow['status'];
   humans: number[];
-  toss_winner: number;
+  toss_winner: number | null;
+  caller: number | null;
+  call: TimedRow['call'];
+  paused_by: number | null;
+  paused_until: Date | null;
+  rules: number;
   chose_to: TimedRow['choseTo'];
   surface: TimedRow['surface'];
   sides: TimedSide[];
@@ -65,6 +83,11 @@ const rowOf = <Ball>(r: Row): TimedRow<Ball> => ({
   missed: r.missed,
   deadline: r.deadline ? r.deadline.getTime() : null,
   touchedAt: r.touched_at.getTime(),
+  caller: r.caller,
+  call: r.call,
+  pausedBy: r.paused_by,
+  pausedUntil: r.paused_until ? r.paused_until.getTime() : null,
+  rules: r.rules,
 });
 
 export async function timedMatches<Ball>(
@@ -99,12 +122,13 @@ export async function saveTimed<Ball>(
   await db.query(
     `INSERT INTO tournament.timed
        (tournament_id, match_no, status, humans, toss_winner, chose_to, surface, sides, balls, pending, missed,
-        deadline, touched_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        deadline, touched_at, caller, call, paused_by, paused_until, rules)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      ON CONFLICT (tournament_id, match_no) DO UPDATE SET
        status = EXCLUDED.status, chose_to = EXCLUDED.chose_to, balls = EXCLUDED.balls,
        pending = EXCLUDED.pending, missed = EXCLUDED.missed, deadline = EXCLUDED.deadline,
-       touched_at = EXCLUDED.touched_at`,
+       touched_at = EXCLUDED.touched_at, toss_winner = EXCLUDED.toss_winner, call = EXCLUDED.call,
+       paused_by = EXCLUDED.paused_by, paused_until = EXCLUDED.paused_until`,
     [
       tournamentId,
       m.matchNo,
@@ -119,6 +143,11 @@ export async function saveTimed<Ball>(
       JSON.stringify(m.missed),
       m.deadline === null ? null : new Date(m.deadline),
       new Date(m.touchedAt),
+      m.caller,
+      m.call,
+      m.pausedBy,
+      m.pausedUntil === null ? null : new Date(m.pausedUntil),
+      m.rules,
     ],
   );
 }

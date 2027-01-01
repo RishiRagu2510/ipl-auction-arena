@@ -130,11 +130,15 @@ export interface TimedPlayer {
   style?: BowlStyle;
   /** Bats left-handed. */
   lefty?: boolean;
+  /** Counts towards the overseas limit, for the Impact Player. */
+  overseas?: boolean;
 }
 /** Who bats, in order (4: two and one for each wicket but the last), and who may bowl (2 at least). */
 export interface TimedTeam {
   bat: readonly TimedPlayer[];
   bowl: readonly TimedPlayer[];
+  /** The Impact substitutes named before the match; without any there is no Impact Player. */
+  subs?: readonly TimedPlayer[];
 }
 export type TimedTeams = Record<Side, TimedTeam>;
 const ANY: readonly BallKind[] = [...BALL_KINDS, 'MEDIUM', 'INSWING', 'OUTSWING'];
@@ -195,6 +199,8 @@ export type BowlHalf =
       /** Within speedsOf and MUCH; left out, the usual. */
       kph?: number;
       much?: number;
+      /** His front foot was over the line: a no-ball. */
+      overstep?: true;
       /** His own field: nine men; one that is not allowed is not set. */
       field?: readonly { aim: number; far: number }[];
     }
@@ -207,8 +213,12 @@ export interface TimedInput {
   review?: true;
   /** With the innings' first ball: the two who open. Left out, or not two of the side: the first two in the order. */
   openers?: readonly number[];
-  /** Who comes in if this ball is a wicket; left out, the next in the order. */
+  /** Who comes in if this ball is a wicket; left out, the next in the order. Only in older matches. */
   next?: number;
+  /** On the first ball after a wicket: who came in. Not one of those waiting: the next in the order. */
+  comes?: number;
+  /** Impact Players brought on before this ball, at most one a side: a substitute for a man of the eleven. */
+  impact?: readonly { in: number; out: number }[];
   bat?: BatHalf;
   bowl?: BowlHalf;
 }
@@ -218,6 +228,8 @@ export interface TimedRules {
   wickets: number;
   /** Both sides are people: every ball has both halves. */
   both?: boolean;
+  /** The computer's bowlers overstep now and then too. */
+  noBalls?: boolean;
 }
 /** Nobody bowls more than a fifth of the overs, as in T20. */
 const mostOvers = (r: TimedRules) => Math.ceil(r.overs / 5);
@@ -253,6 +265,12 @@ export interface TimedBall {
   own?: true;
   /** Off the edge, behind the bat. */
   edge?: true;
+  /** The bowler overstepped: a run more, and not one of the over. `runs` are those off the bat. */
+  noball?: true;
+  /** The ball after a no-ball: he can only be run out. */
+  free?: true;
+  /** He would have been out, but for the no-ball or the free hit. */
+  saved?: 'BOWLED' | 'CAUGHT';
   /** It hit his pads, and they appealed. */
   lbw?: Lbw;
   /** Bowling: how near it came to its spot. */
@@ -268,6 +286,15 @@ export interface TimedInnings {
   wickets: number;
   /** Fair balls. */
   balls: number;
+}
+export interface TimedSwap {
+  side: Side;
+  in: number;
+  out: number;
+  innings: 1 | 2;
+  over: number;
+  /** In mid-over, after a wicket: how many balls the innings had had. */
+  ball?: number;
 }
 export interface TimedState {
   innings: TimedInnings[];
@@ -291,11 +318,23 @@ export interface TimedState {
     mayBowl?: readonly number[];
     /** The batters still to come, in order. */
     waiting?: readonly number[];
+    /** A wicket has just fallen: one of these comes in, and nobody has said who (TimedInput.comes). */
+    choose?: readonly number[];
+    /** This ball is a free hit. */
+    free?: true;
+    /** The computer's bowler will overstep. */
+    oversteps?: true;
+    /** Who may bring on his Impact Player now: each substitute, and whom he may replace. */
+    impact?: Partial<Record<Side, readonly { in: number; outs: readonly number[] }[]>>;
   } | null;
   result: Side | 'TIE' | null;
   /** How many of the inputs it took. */
   used: number;
   rules: TimedRules;
+  /** Both sides as they are now, with their Impact Players. */
+  teams?: TimedTeams;
+  /** The Impact Players brought on, and when: before which ball of the innings. */
+  swaps: readonly TimedSwap[];
 }
 
 /** Where a ball can be put: from a yorker to a bouncer, and as wide as the crease. */
@@ -708,10 +747,11 @@ function onField(
   let [striker, partner, next, fair] = [0, 1, 2, 0];
   for (const b of before) {
     if (b.out) striker = next++;
-    if (!b.wide) fair++;
+    if (!b.wide && !b.noball) fair++;
     // Run out going for the first, at the other end: his partner faces. Going for the second, the new man does.
     const crossed = !b.wide && b.runs % 2 === (b.out === 'RUN_OUT' ? 0 : 1);
-    if (crossed !== (!b.wide && fair % 6 === 0)) [striker, partner] = [partner, striker];
+    if (crossed !== (!b.wide && !b.noball && fair % 6 === 0))
+      [striker, partner] = [partner, striker];
   }
   const who = (i: number) => bat[Math.min(i, bat.length - 1)] as TimedPlayer;
   const bowledBy = (n: number) => before.find((b) => b.over === n)?.bowler;
@@ -726,6 +766,62 @@ function onField(
       (p) => over === 0 || (p.id !== bowledBy(over - 1) && has(p.id) < most),
     ),
   };
+}
+
+const bowls = (p: TimedPlayer): boolean =>
+  p.role === 'PACE' || p.role === 'SPIN' || p.role === 'AR';
+/** At most so many from overseas in an eleven, and one fewer if the substitute is to be one. */
+const OVERSEAS = 4;
+/**
+ * The Impact Player (README): once a match and side. Each substitute who may come on now, and for whom: nobody at the
+ * crease, nor the bowler in the middle of his over; and the overs still to come must be bowled by somebody.
+ */
+function mayReplace(
+  side: Side,
+  team: TimedTeam,
+  swaps: readonly TimedSwap[],
+  at: {
+    rules: TimedRules;
+    innings: 1 | 2;
+    batting: Side;
+    order: readonly TimedPlayer[];
+    mine: readonly TimedBall[];
+    overNo: number;
+    midOver: boolean;
+  },
+): { in: number; outs: number[] }[] {
+  if (!team.subs?.length || swaps.some((s) => s.side === side)) return [];
+  const last = at.mine.at(-1);
+  const most = mostOvers(at.rules);
+  const fields = side !== at.batting;
+  const busy = new Set(
+    fields
+      ? at.midOver && last?.bowler !== undefined
+        ? [last.bowler]
+        : []
+      : last
+        ? [last.batter, last.partner].filter((id) => !(last.out && id === last.batter))
+        : [],
+  );
+  const overs = (id: number) =>
+    new Set(at.mine.flatMap((b) => (b.bowler === id ? [b.over] : []))).size;
+  // Overs this side has still to bowl, this innings or the next.
+  const toBowl = fields
+    ? at.rules.overs - at.overNo - (at.midOver ? 1 : 0)
+    : at.innings === 1
+      ? at.rules.overs
+      : 0;
+  const abroad = team.bat.filter((p) => p.overseas).length;
+  return team.subs.flatMap((sub) => {
+    if (sub.overseas && abroad >= OVERSEAS) return [];
+    const outs = team.bat.filter((out) => {
+      if (busy.has(out.id)) return false;
+      const left = [...team.bowl.filter((p) => p.id !== out.id), ...(bowls(sub) ? [sub] : [])];
+      const can = left.reduce((n, p) => n + Math.max(0, most - (fields ? overs(p.id) : 0)), 0);
+      return can >= toBowl;
+    });
+    return outs.length ? [{ in: sub.id, outs: outs.map((p) => p.id) }] : [];
+  });
 }
 
 /** The order with these in front of place `at`, those before it where they are. */
@@ -752,13 +848,14 @@ export function timedCard(log: readonly TimedBall[], innings: 1 | 2) {
     const y = bowl.get(b.bowler) ?? { runs: 0, balls: 0, wickets: 0 };
     if (!b.wide) {
       x.runs += b.runs;
+      // A no-ball is faced, but is none of the bowler's six.
       x.balls++;
       if (b.runs === 4) x.fours++;
       if (b.runs === 6) x.sixes++;
-      y.balls++;
+      if (!b.noball) y.balls++;
     }
     x.out ||= b.out !== null;
-    y.runs += b.runs;
+    y.runs += b.runs + (b.noball ? 1 : 0);
     if (b.out && b.out !== 'RUN_OUT') y.wickets++;
     bat.set(b.batter, x);
     bowl.set(b.bowler, y);
@@ -857,6 +954,14 @@ function after(
   human: (side: Side) => boolean,
 ) {
   const { delivery: d, shot } = ball;
+  if (ball.noball || ball.free) {
+    // Nothing but a run out counts.
+    if (ball.out === 'BOWLED' || ball.out === 'CAUGHT') {
+      ball.saved = ball.out;
+      ball.out = null;
+    }
+    if (shot === null || ball.timing === 'MISSED') return;
+  }
   if (shot === null || ball.timing === 'MISSED') {
     const x = atBat(pickOf(d));
     if (ball.out || d.loose || d.length === 'SHORT' || x > 26 || x < -24 || roll(16) >= 88) return;
@@ -908,12 +1013,15 @@ export function playTimed(
   const other = (s: Side): Side => (s === 'YOU' ? 'COMPUTER' : 'YOU');
   const innings: TimedInnings[] = [{ batting: batsFirst, runs: 0, wickets: 0, balls: 0 }];
   const log: TimedBall[] = [];
+  const swaps: TimedSwap[] = [];
+  /** Both sides, as their Impact Players change them. */
+  const sides = teams ? { YOU: teams.YOU, COMPUTER: teams.COMPUTER } : undefined;
   const most = rules.overs * 6;
   let used = 0;
   /** The first ball of this innings, in `inputs`. */
   let from = 0;
   /** Of the side batting now, as its owner has changed it. */
-  let order = teams?.[batsFirst].bat ?? [];
+  let order = sides?.[batsFirst].bat ?? [];
   for (;;) {
     const now = innings.at(-1) as TimedInnings;
     const target = innings.length === 2 ? (innings[0] as TimedInnings).runs + 1 : null;
@@ -922,21 +1030,76 @@ export function playTimed(
       if (target === null) {
         innings.push({ batting: other(now.batting), runs: 0, wickets: 0, balls: 0 });
         from = used;
-        order = teams?.[other(now.batting)].bat ?? [];
+        order = sides?.[other(now.batting)].bat ?? [];
         continue;
       }
       const result =
         now.runs >= target ? now.batting : now.runs === target - 1 ? 'TIE' : other(now.batting);
-      return { innings, log, target, next: null, result, used, rules };
+      return {
+        innings,
+        log,
+        target,
+        next: null,
+        result,
+        used,
+        rules,
+        swaps,
+        ...(sides ? { teams: sides } : {}),
+      };
     }
     const no = innings.length as 1 | 2;
     const mine = log.filter((b) => b.innings === no);
     const batting = now.batting;
     const overNo = Math.floor(now.balls / 6);
     const input = inputs[used];
+    const before = mine.at(-1);
+    /** In the middle of an over: only after a wicket may anybody be brought on, and not for its bowler. */
+    const midOver = before !== undefined && before.over === overNo && now.balls < most;
+    const atBreak = !midOver || before.out !== null;
+    if (sides && input?.impact && atBreak)
+      for (const x of input.impact) {
+        const side = (['YOU', 'COMPUTER'] as const).find((s) =>
+          sides[s].subs?.some((p) => p.id === x.in),
+        );
+        const fits =
+          side &&
+          mayReplace(side, sides[side], swaps, {
+            rules,
+            innings: no,
+            batting,
+            order,
+            mine,
+            overNo,
+            midOver,
+          }).some((o) => o.in === x.in && o.outs.includes(x.out));
+        if (!side || !fits) continue;
+        const team = sides[side];
+        const man = team.subs?.find((p) => p.id === x.in) as TimedPlayer;
+        // In his place if he had yet to bat; else the last to go in.
+        const into = (list: readonly TimedPlayer[], gone: number) =>
+          list.findIndex((p) => p.id === x.out) < gone
+            ? [...list, man]
+            : list.map((p) => (p.id === x.out ? man : p));
+        sides[side] = {
+          ...team,
+          bat: into(team.bat, 0),
+          bowl: [...team.bowl.filter((p) => p.id !== x.out), ...(bowls(man) ? [man] : [])],
+        };
+        if (side === batting) order = into(order, mine.length ? now.wickets + 1 : 0);
+        swaps.push({
+          side,
+          ...x,
+          innings: no,
+          over: overNo,
+          ...(midOver ? { ball: mine.length } : {}),
+        });
+      }
     if (!mine.length && input?.openers?.length === 2) order = sooner(order, input.openers, 0);
-    const people = teams
-      ? onField(mine, order, teams[other(batting)], overNo, mostOvers(rules))
+    // After a wicket: the new man.
+    if (before?.out && input?.comes !== undefined)
+      order = sooner(order, [input.comes], now.wickets + 1);
+    const people = sides
+      ? onField(mine, order, sides[other(batting)], overNo, mostOvers(rules))
       : null;
     // Against the computer its half of a ball is its own; the player's is what he sent.
     const sends = !rules.both && batting === 'YOU' ? 'COMPUTER' : input?.bowl;
@@ -972,7 +1135,33 @@ export function playTimed(
     };
     // The computer has the yorker too.
     const all = kinds === FAST_BALLS ? [...kinds, 'YORKER' as const] : kinds;
+    /** After a no-ball, and still after a wide that followed it. */
+    const free = before !== undefined && (before.noball || (before.wide && before.free)) === true;
     const theirs = sends === 'COMPUTER' ? computerBall(seed, log.length, mine, all) : null;
+    const roll = (salt: number) => pct(seed, log.length, salt);
+    const mayNow = () =>
+      Object.fromEntries(
+        (['YOU', 'COMPUTER'] as const).flatMap((side) => {
+          const may = mayReplace(side, (sides as Record<Side, TimedTeam>)[side], swaps, {
+            rules,
+            innings: no,
+            batting,
+            order,
+            mine,
+            overNo,
+            midOver,
+          });
+          // The new man has come in: he stays.
+          const here =
+            side === batting && input?.comes !== undefined
+              ? [people?.striker.id, people?.partner.id]
+              : [];
+          const so = may
+            .map((o) => ({ ...o, outs: o.outs.filter((id) => !here.includes(id)) }))
+            .filter((o) => o.outs.length);
+          return so.length ? [[side, so]] : [];
+        }),
+      );
     if (input === undefined || sends === undefined || plays === undefined)
       return {
         innings,
@@ -992,15 +1181,22 @@ export function playTimed(
                 bowler: people.bowler?.id ?? null,
                 mayBowl: people.mayBowl.map((p) => p.id),
                 waiting: order.slice(now.wickets + 2).map((p) => p.id),
+                ...(before?.out && input?.comes === undefined && order.length > now.wickets + 2
+                  ? { choose: order.slice(now.wickets + 1).map((p) => p.id) }
+                  : {}),
               }
             : {}),
+          ...(free ? { free } : {}),
+          ...(theirs && rules.noBalls && roll(22) < 3 ? { oversteps: true as const } : {}),
+          ...(sides && atBreak ? { impact: mayNow() } : {}),
         },
         result: null,
         used,
         rules,
+        swaps,
+        ...(sides ? { teams: sides } : {}),
       };
     used++;
-    const roll = (salt: number) => pct(seed, log.length, salt);
     const star = {
       ms: (people?.striker.star ? STAR.batMs : 0) - (people?.bowler?.star ? STAR.bowlMs : 0),
       points: (people?.striker.star ? STAR.points : 0) - (people?.bowler?.star ? STAR.points : 0),
@@ -1041,9 +1237,19 @@ export function playTimed(
             roll(11),
             roll(21),
           );
-    const sent = { ...at, delivery, wide, ...(meter ? { meter } : {}) };
+    const noball =
+      sends === 'COMPUTER' ? rules.noBalls === true && roll(22) < 3 : sends.overstep === true;
+    const sent = {
+      ...at,
+      delivery,
+      // A no-ball is a no-ball, however wide.
+      wide: wide && !noball,
+      ...(meter ? { meter } : {}),
+      ...(noball ? { noball } : {}),
+      ...(free ? { free } : {}),
+    };
     let ball: TimedBall;
-    if (wide) ball = { ...sent, shot: null, way: null, timing: 'MISSED', runs: 1, out: null };
+    if (sent.wide) ball = { ...sent, shot: null, way: null, timing: 'MISSED', runs: 1, out: null };
     else if (plays !== 'COMPUTER') {
       const shot = plays?.shot ?? null;
       const way = plays?.way ?? null;
@@ -1078,7 +1284,7 @@ export function playTimed(
       // Now and then something cheeky, when the ball is right for it.
       const cheeky = roll(10) < 14 && !delivery.loose && canGoBehind(delivery, way);
       const swept = roll(10) > 74 && BALLS[delivery.kind].spin && canSweep(delivery);
-      const shot = cheeky ? 'BEHIND' : swept && !delivery.loose ? 'SWEEP' : plain;
+      const shot = free ? 'BIG' : cheeky ? 'BEHIND' : swept && !delivery.loose ? 'SWEEP' : plain;
       const aim = computerAim(shot, way, field, [roll(12), roll(13), roll(14)]);
       ball = {
         ...sent,
@@ -1105,8 +1311,8 @@ export function playTimed(
         (side) => (side === batting ? plays : sends) !== 'COMPUTER',
       );
     log.push(ball);
-    now.runs += ball.runs;
-    if (!ball.wide) now.balls++;
+    now.runs += ball.runs + (ball.noball ? 1 : 0);
+    if (!ball.wide && !ball.noball) now.balls++;
     if (ball.out) {
       now.wickets++;
       if (input.next !== undefined) order = sooner(order, [input.next], now.wickets + 1);
@@ -1135,6 +1341,10 @@ export interface TimedMatchState {
   coin: boolean;
 }
 const SUPER_OVERS = 3;
+const noSubs = (t: TimedTeams): TimedTeams => ({
+  YOU: { bat: t.YOU.bat, bowl: t.YOU.bowl },
+  COMPUTER: { bat: t.COMPUTER.bat, bowl: t.COMPUTER.bowl },
+});
 export function playTimedMatch(m: TimedMatchInput): TimedMatchState {
   const level = m.level ?? 'NORMAL';
   const main = playTimed(m.seed, m.batsFirst, m.inputs, level, m.teams, m.surface, m.rules);
@@ -1148,7 +1358,7 @@ export function playTimedMatch(m: TimedMatchInput): TimedMatchState {
       first,
       m.inputs.slice(used),
       level,
-      m.teams,
+      noSubs(main.teams ?? m.teams),
       m.surface,
       { ...m.rules, overs: 1, wickets: 2 },
     );

@@ -543,3 +543,151 @@ describe('who opens, and who comes in next (docs/adr/0111)', () => {
     expect(play(same).log).toEqual(play(plain).log);
   });
 });
+
+describe('no-balls, free hits, the new man and the Impact Player (docs/adr/0112)', () => {
+  const eleven = (from: number): TimedTeams['YOU'] => {
+    const bat = Array.from({ length: 11 }, (_, i) => ({
+      ...man(from + i, i < 5 ? 'BAT' : i < 8 ? 'SPIN' : 'PACE'),
+      ...(i < 3 ? { overseas: true } : {}),
+    }));
+    return {
+      bat,
+      bowl: bat.slice(5),
+      subs: [man(from + 20, 'PACE'), { ...man(from + 21, 'BAT'), overseas: true }],
+    };
+  };
+  const sides = { YOU: eleven(100), COMPUTER: eleven(200) };
+  const rules = { overs: 5, wickets: 10, noBalls: true };
+  const play = (inputs: TimedInput[], seed = 9, first: 'YOU' | 'COMPUTER' = 'COMPUTER') =>
+    playTimed(seed, first, inputs, 'NORMAL', sides, 'NORMAL', rules);
+  const ball = (over = {}): TimedInput => ({
+    bowl: { kind: 'FAST', length: 'GOOD', at: { x: 5, len: 600 }, kph: 140, ...over },
+  });
+  it('over the line: a run, the ball again, and the next one is a free hit', () => {
+    let saved = 0;
+    for (let seed = 1; seed < 300; seed++) {
+      const one = play([ball({ overstep: true })], seed);
+      const b = one.log[0] as TimedBall;
+      expect(b.noball).toBe(true);
+      expect(one.innings[0]).toMatchObject({ balls: 0, runs: b.runs + 1 });
+      expect(one.next?.free).toBe(true);
+      expect([null, 'RUN_OUT']).toContain(b.out);
+      const two = play([ball({ overstep: true }), ball()], seed);
+      const free = two.log[1] as TimedBall;
+      expect(free.free).toBe(true);
+      expect([null, 'RUN_OUT']).toContain(free.out);
+      if (free.saved) saved++;
+      // A wide does not use it up; a fair ball does.
+      expect(two.next?.free).toBe(free.wide ? true : undefined);
+      const card = timedCard(two.log, 1);
+      const sum = (xs: number[]) => xs.reduce((x, y) => x + y, 0);
+      expect(sum([...card.bowl.values()].map((x) => x.runs))).toBe(two.innings[0]?.runs);
+    }
+    expect(saved).toBeGreaterThan(20);
+  });
+  it('the computer oversteps now and then, if the match has it', () => {
+    const count = (noBalls: boolean) => {
+      let n = 0;
+      for (let seed = 1; seed < 80; seed++) {
+        const inputs: TimedInput[] = Array.from({ length: 25 }, () => ({ bat: null }));
+        const s = playTimed(seed, 'YOU', inputs, 'NORMAL', sides, 'NORMAL', { ...rules, noBalls });
+        n += s.log.filter((b) => b.noball).length;
+      }
+      return n;
+    };
+    expect(count(false)).toBe(0);
+    expect(count(true)).toBeGreaterThan(20);
+    expect(count(true)).toBeLessThan(110);
+  });
+  it('after a wicket, and only then, he who comes in is chosen', () => {
+    let wickets = 0;
+    for (let seed = 1; seed < 60; seed++) {
+      const inputs: TimedInput[] = [];
+      for (let n = 0; n < 30; n++) {
+        const s = play(inputs, seed, 'YOU');
+        if (s.next?.innings !== 1) break;
+        const last = s.log.at(-1);
+        expect(Boolean(s.next.choose)).toBe(Boolean(last?.out) && s.innings[0]?.wickets !== 9);
+        const comes = s.next.choose?.at(-1);
+        if (comes !== undefined) {
+          wickets++;
+          const now = play([...inputs, { comes }], seed, 'YOU').next;
+          expect([now?.striker, now?.partner]).toContain(comes);
+          expect(now?.choose).toBeUndefined();
+        }
+        inputs.push({ bat: null, ...(comes === undefined ? {} : { comes }) });
+      }
+    }
+    expect(wickets).toBeGreaterThan(100);
+    // Nobody of that name: the next in the order, and he is not asked again.
+    const upTo = Array.from({ length: 30 }, (_, n) => n).find(
+      (n) => play(Array(n).fill({ bat: null }), 3, 'YOU').next?.choose,
+    ) as number;
+    const so: TimedInput[] = Array(upTo).fill({ bat: null });
+    expect(play([...so, { comes: 0 }], 3, 'YOU').next?.choose).toBeUndefined();
+  });
+  it('the Impact Player: once a side, between overs or after a wicket, within the limits', () => {
+    const start = play([]);
+    expect(start.next?.impact?.YOU?.map((o) => o.in)).toEqual([120, 121]);
+    // Six bowlers for five overs: a batter for one bowler is right, for two it would not be.
+    const swap = { in: 121, out: 110 };
+    const now = play([{ impact: [swap] }]);
+    expect(now.teams?.YOU.bowl.map((p) => p.id)).toEqual([105, 106, 107, 108, 109]);
+    expect(now.teams?.YOU.bat.at(-1)?.id).toBe(121);
+    expect(now.swaps).toEqual([{ side: 'YOU', ...swap, innings: 1, over: 0 }]);
+    expect(now.next?.impact?.YOU).toBeUndefined();
+    expect(now.next?.impact?.COMPUTER).toBeDefined();
+    // In the middle of an over: nobody.
+    const mid = play([ball()], 9);
+    if (!mid.log[0]?.out) expect(mid.next?.impact).toBeUndefined();
+    const late = play([ball(), { ...ball(), impact: [swap] }], 9);
+    if (!mid.log[0]?.out) expect(late.swaps).toEqual([]);
+    // A fourth man from overseas is the last there may be.
+    const full = {
+      YOU: { ...sides.YOU, bat: sides.YOU.bat.map((p, i) => ({ ...p, overseas: i < 4 })) },
+      COMPUTER: sides.COMPUTER,
+    };
+    const next = playTimed(9, 'COMPUTER', [], 'NORMAL', full, 'NORMAL', rules).next;
+    expect(next?.impact?.YOU?.map((o) => o.in)).toEqual([120]);
+  });
+  it('whoever is replaced takes no part any more, and whole matches add up', () => {
+    let made = 0;
+    for (let seed = 1; seed < 120; seed++) {
+      const inputs: TimedInput[] = [];
+      const gone = new Map<number, number>();
+      for (let n = 0; n < 150; n++) {
+        const s = play(inputs, seed);
+        if (!s.next) break;
+        const mine = s.next.impact?.YOU;
+        const his = s.next.impact?.COMPUTER;
+        const impact = [mine, his].flatMap((o, i) => {
+          const pick = o?.[(seed + i) % o.length];
+          const out = pick?.outs[(seed * 7 + n) % pick.outs.length];
+          if (!pick || out === undefined || (seed + n + i) % 9) return [];
+          gone.set(out, n);
+          made++;
+          return [{ in: pick.in, out }];
+        });
+        inputs.push({
+          ...(impact.length ? { impact } : {}),
+          ...(s.next.batting === 'YOU'
+            ? { bat: { shot: 'BIG', way: 'RIGHT', deltaMs: ((n * 37) % 300) - 150 } }
+            : ball({ bowler: s.next.mayBowl?.at(-1), ...(n % 11 ? {} : { overstep: true }) })),
+        });
+      }
+      const s = play(inputs, seed);
+      expect(s.next).toBeNull();
+      expect(s.swaps).toHaveLength(gone.size);
+      for (const [i, b] of s.log.entries())
+        for (const id of [b.batter, b.partner, b.bowler])
+          expect(i).toBeLessThan(gone.get(id as number) ?? 999);
+      for (const no of [1, 2] as const) {
+        const over = new Map(
+          s.log.filter((b) => b.innings === no).map((b) => [b.over, b.bowler] as const),
+        );
+        expect(new Set(over.values()).size).toBe(over.size);
+      }
+    }
+    expect(made).toBeGreaterThan(100);
+  });
+});

@@ -73,6 +73,7 @@ describe('migrations', () => {
       'catalog/0001_catalog.sql',
       'catalog/0002_reserve_players.sql',
       'catalog/0003_imports.sql',
+      'catalog/0004_team_colours.sql',
       'league/0001_league.sql',
       'league/0002_lot_gap.sql',
       'league/0003_season_hold.sql',
@@ -102,6 +103,7 @@ describe('migrations', () => {
       'tournament/0010_hand_changes.sql',
       'tournament/0011_hand_stars.sql',
       'tournament/0012_timed.sql',
+      'tournament/0013_timed_toss_and_pause.sql',
     ]);
     const schemas = await db.query<{ n: string }>(
       `SELECT nspname AS n FROM pg_namespace WHERE nspname IN ('identity','catalog','league','auction','tournament') ORDER BY 1`,

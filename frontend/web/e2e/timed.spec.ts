@@ -1,5 +1,5 @@
 // The timing match on trial (docs/adr/0086): a whole match against the computer, on a phone and a wide
-// screen, bowling with the dials and batting with the keys and buttons. Throwaway example.test account.
+// screen, bowling with the speed meter and batting with the keys and buttons. Throwaway example.test account.
 import { expect, type Page, test } from '@playwright/test';
 import { audit, findings, report } from '../test/a11y';
 import { codes, openTab, signUp } from '../test/e2e-steps';
@@ -112,16 +112,22 @@ test('two overs a side, batting and bowling with timing', async ({ page }, info)
   await around.click();
   await expect(around).toHaveAttribute('aria-pressed', 'true');
   await box.getByRole('button', { name: 'Outswing' }).click();
-  await expect(box.getByTestId('dial-Swing')).toBeVisible();
   await page.waitForTimeout(900);
   await page.screenshot({ path: info.outputPath('around-phone.png') });
   await expect(box.getByTestId('bowl-pad')).toBeInViewport({ ratio: 1 });
-  await audit(page, 'dials and around the wicket');
+  await audit(page, 'around the wicket');
   await page.keyboard.press('o');
   await expect(around).toHaveAttribute('aria-pressed', 'false');
-  // A fast ball has only its speed to set.
   await box.getByRole('button', { name: 'Fast', exact: true }).click();
-  await expect(box.getByTestId('dial-Swing')).toHaveCount(0);
+
+  // Paused and on again, by the button and by the key.
+  const menu = page.getByTestId('pause-menu');
+  await box.getByRole('button', { name: 'Pause' }).click();
+  await expect(menu).toContainText('Paused');
+  await page.screenshot({ path: info.outputPath('paused.png') });
+  await audit(page, 'paused');
+  await page.keyboard.press('p');
+  await expect(menu).toBeHidden();
 
   // His own field: a ready-made one, a man moved by hand and one by the keys, and it stays.
   const editor = page.getByTestId('field-editor');
@@ -197,26 +203,16 @@ test('two overs a side, batting and bowling with timing', async ({ page }, info)
         if (down) send('pointerup', 44);
       }, press);
     if (balls % 3 === 1) await page.keyboard.press('o');
-    const moves = (await box.getByTestId(/^dial-S(wing|pin)$/).count()) > 0;
-    const set = async () => {
-      await page.waitForTimeout(450);
-      if (balls % 3 === 2) await page.keyboard.press('Space');
-      else await flick(balls % 3 === 0);
-    };
     await flick(true);
-    // First the swing or spin, if it has any; then the speed.
-    if (moves) {
-      await expect(go).toContainText(/set the (swing|spin)/);
-      if (!seen) await page.screenshot({ path: info.outputPath('dial-swing.png') });
-      await set();
-    }
-    await expect(go).toContainText('set the speed');
-    if (moves && !seen) {
+    await expect(go).toContainText('Stop');
+    if (!seen) {
       seen = true;
       await page.waitForTimeout(300);
-      await look('dial-speed');
+      await look('meter');
     }
-    await set();
+    await page.waitForTimeout(450);
+    if (balls % 3 === 2) await page.keyboard.press('Space');
+    else await flick(balls % 3 === 0);
     await expect(page.getByTestId('timed-line')).toContainText('km/h', { timeout: 60_000 });
     // Every other ball, on without waiting for the end of the picture.
     if (balls % 2) {
@@ -232,6 +228,9 @@ test('two overs a side, batting and bowling with timing', async ({ page }, info)
   const result = page.getByTestId('timed-result');
   await expect(box.getByTestId('swipe-hint')).toBeVisible();
   await expect(box.getByTestId('score-tab')).toHaveText(/^You need \d+ from \d+ balls?$/);
+  // A wicket: the next in the order.
+  const sent = cards.getByRole('button', { name: /^Send / });
+  await page.addLocatorHandler(sent, () => sent.click());
   for (let i = 0; i < 40 && !(await result.isVisible()); i++) {
     // The line is empty from the run-up to the bat: long, on a slow machine.
     await expect(page.getByTestId('timed-line').or(result).first()).toBeVisible({
@@ -361,19 +360,17 @@ test('batting with a swipe over the picture', async ({ page }, info) => {
       if (press) setTimeout(() => send('pointerup', 1), 70);
     }, 150);
   });
-  // Who comes in next: chosen while a ball is on its way, the cards come after it.
-  // At once: on a slow machine an innings is soon over.
-  await box.getByTestId('next-in').evaluate((el) => (el as HTMLElement).click());
-  await expect(cards).toContainText('Who comes in next?', { timeout: 70_000 });
-  await page.screenshot({ path: info.outputPath('next-in.png') });
-  await audit(page, 'who comes in next');
-  const his = ((await men.last().locator('span.font-black').first().textContent()) ?? '').replace(
-    '⭐',
-    '',
-  );
-  await men.last().click();
-  await expect(cards).toBeHidden();
-  await expect(box.getByTestId('next-in')).toContainText(his.replace('(star)', '').trim());
+  // Who comes in: asked only when a wicket has fallen.
+  const asks = cards.filter({ hasText: 'Who comes in?' });
+  let asked = 0;
+  const sendIn = async () => {
+    if (!(await asks.isVisible())) return;
+    if (!asked++) {
+      await page.screenshot({ path: info.outputPath('who-comes-in.png') });
+      await audit(page, 'who comes in');
+    }
+    await men.last().click();
+  };
   let hits = 0;
   for (const [n, way] of ways.entries()) {
     await page.evaluate((w) => {
@@ -385,11 +382,23 @@ test('batting with a swipe over the picture', async ({ page }, info) => {
     // Three out: his innings is over.
     const over = box.getByRole('button', { name: 'Start bowling' });
     await expect(async () => {
+      await sendIn();
       expect((await line.textContent()) === '' || (await over.isVisible())).toBe(true);
     }).toPass({ timeout: 70_000 });
     if (await over.isVisible()) break;
   }
   expect(hits).toBeGreaterThanOrEqual(2);
+  // On until somebody is out, or the innings is over.
+  const ended = box.getByRole('button', { name: 'Start bowling' });
+  for (let n = 0; n < 12 && !asked && !(await ended.isVisible()); n++) {
+    await expect(line).not.toBeEmpty({ timeout: 70_000 });
+    await expect(async () => {
+      await sendIn();
+      expect((await line.textContent()) === '' || (await ended.isVisible()) || asked > 0).toBe(
+        true,
+      );
+    }).toPass({ timeout: 70_000 });
+  }
   const told = await page.evaluate(() => (window as unknown as { told: string[] }).told);
   expect(told.length).toBeGreaterThanOrEqual(2);
   // The swipe up to the right.
@@ -410,9 +419,10 @@ test('an LBW decision against him: the review, asked for in time', async ({ page
   // He leaves every ball: sooner or later one hits his pads and he is given out.
   await page.evaluate(() => {
     setInterval(() => {
+      if ((window as unknown as { seen?: boolean }).seen) return;
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l' }));
       for (const b of document.querySelectorAll<HTMLButtonElement>('[data-testid="timed"] button'))
-        if (/^(Skip|Start batting|Bat first)/.test(b.textContent ?? '')) b.click();
+        if (/^(Skip|Start batting|Bat first|Send )/.test(b.textContent ?? '')) b.click();
         // The innings is over without one: again from the start.
         else if (b.textContent === 'Exit' && document.body.textContent?.includes('Start bowling'))
           b.click();
@@ -421,6 +431,7 @@ test('an LBW decision against him: the review, asked for in time', async ({ page
     }, 300);
   });
   await expect(ask).toBeVisible({ timeout: 800_000 });
+  await page.evaluate(() => Object.assign(window, { seen: true }));
   await expect(ask).toContainText('LBW');
   await page.screenshot({ path: info.outputPath('ask.png') });
   await page.keyboard.press('r');

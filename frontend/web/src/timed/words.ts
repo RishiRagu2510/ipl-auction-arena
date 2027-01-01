@@ -124,44 +124,50 @@ const TIMING = {
 } as const;
 const METER = { GREEN: 'Right on the spot.', YELLOW: 'A little off.', RED: 'It slipped!' } as const;
 
-const what = (b: TimedBall) =>
-  b.wide
-    ? 'Wide, 1 run.'
-    : b.out === 'BOWLED'
-      ? 'Bowled!'
-      : b.out === 'LBW'
-        ? b.lbw?.review
-          ? b.lbw.given
-            ? 'LBW! The review did not save him.'
-            : 'LBW! Given on review.'
-          : 'LBW!'
-        : b.out === 'RUN_OUT'
-          ? b.runs
-            ? 'Run out! One run first.'
-            : 'Run out!'
-          : b.lbw
-            ? b.lbw.review?.out === false && b.lbw.given
-              ? 'Not out! Saved by the review.'
-              : 'Not out.'
-            : b.out === 'CAUGHT'
-              ? behind(b)
-                ? 'Caught behind!'
-                : b.own
-                  ? 'Caught and bowled!'
-                  : b.edge
-                    ? 'Edged and caught!'
-                    : 'Caught!'
-              : b.runs === 6
-                ? 'SIX!'
-                : b.runs === 4
-                  ? b.edge
-                    ? 'FOUR! Off the edge.'
-                    : 'FOUR!'
-                  : b.runs
-                    ? `${b.runs} ${b.runs === 1 ? 'run' : 'runs'}${b.aim === undefined ? '' : ` ${zone(b.aim)}`}.`
-                    : b.shot === 'BLOCK' && b.timing !== 'MISSED'
-                      ? 'Blocked.'
-                      : 'No run.';
+const what = (b: TimedBall): string =>
+  b.noball
+    ? `No-ball, his foot was over the line: 1 run more. ${came(b)}`
+    : `${b.free ? 'Free hit. ' : ''}${came(b)}`;
+const came = (b: TimedBall) =>
+  b.saved
+    ? `${b.saved === 'BOWLED' ? 'Bowled' : 'Caught'}, but not out.`
+    : b.wide
+      ? 'Wide, 1 run.'
+      : b.out === 'BOWLED'
+        ? 'Bowled!'
+        : b.out === 'LBW'
+          ? b.lbw?.review
+            ? b.lbw.given
+              ? 'LBW! The review did not save him.'
+              : 'LBW! Given on review.'
+            : 'LBW!'
+          : b.out === 'RUN_OUT'
+            ? b.runs
+              ? 'Run out! One run first.'
+              : 'Run out!'
+            : b.lbw
+              ? b.lbw.review?.out === false && b.lbw.given
+                ? 'Not out! Saved by the review.'
+                : 'Not out.'
+              : b.out === 'CAUGHT'
+                ? behind(b)
+                  ? 'Caught behind!'
+                  : b.own
+                    ? 'Caught and bowled!'
+                    : b.edge
+                      ? 'Edged and caught!'
+                      : 'Caught!'
+                : b.runs === 6
+                  ? 'SIX!'
+                  : b.runs === 4
+                    ? b.edge
+                      ? 'FOUR! Off the edge.'
+                      : 'FOUR!'
+                    : b.runs
+                      ? `${b.runs} ${b.runs === 1 ? 'run' : 'runs'}${b.aim === undefined ? '' : ` ${zone(b.aim)}`}.`
+                      : b.shot === 'BLOCK' && b.timing !== 'MISSED'
+                        ? 'Blocked.'
+                        : 'No run.';
 
 /** The part of the ground a hit went to; the batter is right-handed. */
 export function zone(aim: number): string {
@@ -234,8 +240,16 @@ export function resultWords(
 }
 /** A ball in the row under the score. */
 export const ballMark = (b: TimedBall) =>
-  b.out ? `${(b.out === 'RUN_OUT' && b.runs) || ''}W` : b.wide ? 'wd' : String(b.runs);
-/** Where the needle of a dial is, 0 to 1: it runs from one end to the other and back. */
+  b.noball
+    ? `${b.runs || ''}nb${b.out ? ' W' : ''}`
+    : b.out
+      ? `${(b.out === 'RUN_OUT' && b.runs) || ''}W`
+      : b.wide
+        ? 'wd'
+        : String(b.runs);
+/** From here up the speed meter is a no-ball: his foot is over the line. */
+export const LINE_AT = 0.82;
+/** Where the marker of the speed meter is, 0 to 1: it runs from one end to the other and back. */
 export function dialAt(ms: number, sweepMs: number): number {
   const t = (((ms / sweepMs) % 2) + 2) % 2;
   return t < 1 ? t : 2 - t;

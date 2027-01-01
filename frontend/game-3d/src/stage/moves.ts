@@ -933,9 +933,9 @@ export function roundMove(s: number, no: number): Move {
 // ---- The umpire -------------------------------------------------------------------------------------------
 
 export const UMPIRE = { x: 1.05, z: -4.6 };
-export type Signal = 'FOUR' | 'SIX' | 'OUT' | 'WIDE' | 'NOT_OUT';
+export type Signal = 'FOUR' | 'SIX' | 'OUT' | 'WIDE' | 'NO_BALL' | 'NOT_OUT';
 /** An arm held out: straight, or with the forearm its own way. */
-function arm(f: Frame, side: 'L' | 'R', w: number, upper: Vector3, fore = upper) {
+export function arm(f: Frame, side: 'L' | 'R', w: number, upper: Vector3, fore = upper) {
   const [s, e, h] =
     side === 'L'
       ? [POINT.shoulderL, POINT.elbowL, POINT.wristL]
@@ -962,7 +962,8 @@ export function umpireMove(now: number, signal: Signal | null, s: number): Move 
   else if (signal === 'WIDE') {
     arm(frame, 'L', w, v(1, 0.02, 0.05));
     arm(frame, 'R', w, v(-1, 0.02, 0.05));
-  } else {
+  } else if (signal === 'NO_BALL') arm(frame, 'R', w, v(-1, 0.04, 0.05));
+  else {
     // To and fro in front of the chest.
     const k = Math.sin(s * 6.5);
     arm(frame, 'R', w, v(-0.35 + 0.35 * k, -0.25, 0.8), v(0.15 + 0.85 * k, 0.05, 0.6));
@@ -981,6 +982,10 @@ const BOUND = clip('over').key;
 const RUN_SPEED = 5.9;
 /** Where the hips are at the release, so that the front foot lands on the crease. */
 const RELEASE_Z = -0.42;
+/** So far too far he comes for a no-ball: his heel is down beyond the crease too. */
+export const OVERSTEP = 0.3;
+/** His front foot is down this long before the ball goes, seconds. */
+export const PLANTED = 0.08;
 const bowlRoot = (() => {
   const start = clip('over').at(0);
   return { startZ: RELEASE_Z + (start[2] ?? 0), startX: start[0] ?? 0 };

@@ -85,6 +85,7 @@ export function PickPlayer({
   chosen,
   count = 1,
   done = 'Close',
+  extra,
   onPick,
   onClose,
 }: {
@@ -98,6 +99,8 @@ export function PickPlayer({
   /** How many at once: the openers are two. */
   count?: number;
   done?: string;
+  /** Another way on, under the cards. */
+  extra?: { words: string; go: () => void } | null;
   onPick: (ids: number[]) => void;
   onClose: () => void;
 }) {
@@ -109,7 +112,7 @@ export function PickPlayer({
   const side = meeting.you;
   const list = meeting.teams.YOU;
   const lean = (id: number): TimedPlayer | undefined =>
-    [...list.bat, ...list.bowl].find((p) => p.id === id);
+    [...list.bat, ...list.bowl, ...(list.subs ?? [])].find((p) => p.id === id);
   const press = (id: number) => {
     if (count === 1) {
       onPick([id]);
@@ -221,6 +224,11 @@ export function PickPlayer({
         >
           {done}
         </Button>
+        {extra ? (
+          <Button variant="secondary" className="self-center px-8" onClick={extra.go}>
+            {extra.words}
+          </Button>
+        ) : null}
       </div>
     </section>
   );

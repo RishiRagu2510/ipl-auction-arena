@@ -8,7 +8,7 @@ export interface Replay {
   begins: number;
   /** The moment worth seeing. */
   moment: number;
-  pivot: 'batter' | 'stumps' | 'man' | 'keeper' | 'bowler' | 'crease';
+  pivot: 'batter' | 'stumps' | 'man' | 'keeper' | 'bowler' | 'crease' | 'foot';
 }
 const BEFORE = 260;
 const SLOW = 0.45;

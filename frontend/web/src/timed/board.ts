@@ -84,7 +84,7 @@ export function matchBoard(
       runs: inn?.runs ?? 0,
       wickets: inn?.wickets ?? 0,
       balls: inn?.balls ?? 0,
-      extras: balls.filter((b) => b.wide).length,
+      extras: balls.filter((b) => b.wide || b.noball).length,
       batting: [...mine.bat].map(([id, x]) => {
         const end = balls.find((b) => b.out && b.batter === id);
         return {
@@ -105,7 +105,7 @@ export function matchBoard(
             : null,
         };
       }),
-      didNotBat: (meeting.teams[batting].bat ?? [])
+      didNotBat: (s.teams ?? meeting.teams)[batting].bat
         .filter((p) => !mine.bat.has(p.id))
         .map((p) => last(p.id)),
       bowling: [...theirs.bowl].map(([id, x]) => ({

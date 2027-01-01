@@ -987,6 +987,8 @@ export const TimedBowl = z.strictObject({
   at: z.strictObject({ x: Cm, len: Cm }),
   kph: z.int().min(0).max(300),
   much: z.int().min(0).max(1000),
+  /** Over the line with his front foot: a no-ball. */
+  overstep: z.literal(true).optional(),
   round: z.literal(true).optional(),
   bowler: PlayerId.optional(),
   field: z
@@ -1002,6 +1004,7 @@ export const TimedBat = z.strictObject({
   aim: z.int().min(-180).max(180).optional(),
 });
 const Computer = z.literal('COMPUTER');
+const Impact = z.strictObject({ in: PlayerId, out: PlayerId });
 /** One ball as it was played: what the bowler sent, what the batter did, and whether somebody asked for a review. */
 export const TimedPlayed = z.strictObject({
   bowl: z.union([TimedBowl, Computer]).optional(),
@@ -1010,6 +1013,9 @@ export const TimedPlayed = z.strictObject({
   /** The two who open the innings, and who comes in if this ball is a wicket (docs/adr/0111). */
   openers: z.array(PlayerId).length(2).optional(),
   next: PlayerId.optional(),
+  /** Who came in after the wicket before it (0: the next in the order), and Impact Players (docs/adr/0112). */
+  comes: z.int().min(0).optional(),
+  impact: z.array(Impact).max(2).optional(),
 });
 /** My part of ball number `ball`. bat null: no shot. review: my answer to an LBW decision, asked for or not. */
 export const TimedMoveRequest = z.strictObject({
@@ -1020,9 +1026,19 @@ export const TimedMoveRequest = z.strictObject({
   /** With my bat: my openers (against the computer, on the first ball), and who comes in after a wicket. */
   openers: z.array(PlayerId).length(2).optional(),
   next: PlayerId.optional(),
+  /** After a wicket: who comes in. Against the computer with my bat, between two owners by itself. */
+  comes: PlayerId.optional(),
+  /** My Impact Player. Against the computer with my ball, between two owners by itself. */
+  impact: Impact.optional(),
 });
 export type TimedMoveRequest = z.infer<typeof TimedMoveRequest>;
-export const TimedTossRequest = z.strictObject({ choseTo: z.enum(['BAT', 'BOWL']) });
+/** My call, or, once I have won it, what we do first. */
+export const TimedTossRequest = z.union([
+  z.strictObject({ call: z.enum(['HEADS', 'TAILS']) }),
+  z.strictObject({ choseTo: z.enum(['BAT', 'BOWL']) }),
+]);
+export type TimedTossRequest = z.infer<typeof TimedTossRequest>;
+export const TimedPauseRequest = z.strictObject({ paused: z.boolean() });
 const TimedMan = z.strictObject({
   id: PlayerId,
   name: z.string(),
@@ -1032,6 +1048,7 @@ const TimedMan = z.strictObject({
     .enum(['PACE', 'LEFT_PACE', 'OFF', 'LEG', 'LEFT_ORTHODOX', 'LEFT_WRIST', 'SPIN'])
     .optional(),
   lefty: z.boolean().optional(),
+  overseas: z.boolean().optional(),
 });
 export const TimedView = z.strictObject({
   matchNo: z.int().min(1).max(44),
@@ -1045,8 +1062,20 @@ export const TimedView = z.strictObject({
   myFranchise: FranchiseId,
   /** The owners who play it: one (against the computer) or two. */
   humans: z.array(FranchiseId).min(1).max(2),
-  myTurn: z.enum(['TOSS', 'BAT', 'BOWL', 'REVIEW']).nullable(),
-  toss: z.strictObject({ winner: FranchiseId, choseTo: z.enum(['BAT', 'BOWL']).nullable() }),
+  /** CALL: heads or tails. TOSS: I won it. NEXT: who comes in after a wicket. */
+  myTurn: z.enum(['CALL', 'TOSS', 'NEXT', 'BAT', 'BOWL', 'REVIEW']).nullable(),
+  toss: z.strictObject({
+    /** Null in a match begun before there was a call. */
+    caller: FranchiseId.nullable(),
+    call: z.enum(['HEADS', 'TAILS']).nullable(),
+    coin: z.enum(['HEADS', 'TAILS']).nullable(),
+    winner: FranchiseId.nullable(),
+    choseTo: z.enum(['BAT', 'BOWL']).nullable(),
+  }),
+  /** An owner paused the match: who, and when it goes on by itself. */
+  pause: z.strictObject({ by: FranchiseId, until: EpochMs }).nullable(),
+  /** The computer's bowlers overstep now and then. */
+  noBalls: z.boolean(),
   surface: z.enum(['NORMAL', 'FLAT', 'GREEN', 'DRY']),
   seed: z.int().min(0),
   overs: z.int().min(1).max(20),
@@ -1056,6 +1085,8 @@ export const TimedView = z.strictObject({
         franchiseId: FranchiseId,
         bat: z.array(TimedMan).length(11),
         bowl: z.array(TimedMan).min(2).max(11),
+        subs: z.array(TimedMan).max(5).optional(),
+        captain: PlayerId.optional(),
       }),
     )
     .length(2),

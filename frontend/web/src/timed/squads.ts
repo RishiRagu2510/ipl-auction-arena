@@ -27,6 +27,8 @@ export interface TimedSide {
   name: string;
   code: string;
   colours: Colours | null;
+  /** Of a match of the season: who goes out for the toss. */
+  captain?: number;
 }
 export interface Meeting {
   teams: TimedTeams;
@@ -96,21 +98,31 @@ export function meetingOf(
   if (!mine || !theirs) return null;
   const people = new Map<number, Person>();
   const team = (s: TimedView['sides'][number]): TimedTeam => {
-    for (const p of s.bat) people.set(p.id, { ...p, playerId: p.id });
-    return { bat: s.bat as TimedPlayer[], bowl: s.bowl as TimedPlayer[] };
+    for (const p of [...s.bat, ...(s.subs ?? [])]) people.set(p.id, { ...p, playerId: p.id });
+    return {
+      bat: s.bat as TimedPlayer[],
+      bowl: s.bowl as TimedPlayer[],
+      ...(s.subs?.length ? { subs: s.subs as TimedPlayer[] } : {}),
+    };
   };
   const [a, b] = [mine, theirs].map((s) => franchises.find((f) => f.franchiseId === s.franchiseId));
   const colours = kitOf(a);
-  const side = (f: Franchise | undefined, kit: Colours | null, other: string): TimedSide => ({
+  const side = (
+    f: Franchise | undefined,
+    kit: Colours | null,
+    other: string,
+    captain: number | undefined,
+  ): TimedSide => ({
     name: f?.name ?? other,
     code: f?.shortCode ?? '',
     colours: kit,
+    ...(captain === undefined ? {} : { captain }),
   });
   return {
     teams: { YOU: team(mine), COMPUTER: team(theirs) },
     people,
-    you: side(a, colours, 'You'),
-    them: side(b, kitOf(b, colours?.shirt), 'Computer'),
+    you: side(a, colours, 'You', mine.captain),
+    them: side(b, kitOf(b, colours?.shirt), 'Computer', theirs.captain),
   };
 }
 

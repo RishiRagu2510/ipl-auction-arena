@@ -73,6 +73,7 @@ import {
   SessionView,
   SquadsResponse,
   TimedMoveRequest,
+  TimedPauseRequest,
   TimedTossRequest,
   TimedView,
   TradeAnswerRequest,
@@ -156,6 +157,7 @@ import {
   submitToss,
   timedBack,
   timedMove,
+  timedPause,
   timedToss,
   timedView,
 } from '../services/matches';
@@ -1417,7 +1419,7 @@ export function apiRoutes(
     {
       schema: {
         tags: ['matches'],
-        summary: '3D match: I won the toss, bat or bowl',
+        summary: '3D match: I call heads or tails; I won the toss, bat or bowl',
         params: LiveParams,
         body: TimedTossRequest,
         response: { 204: Empty, ...errors },
@@ -1425,7 +1427,7 @@ export function apiRoutes(
     },
     async (req, reply) => {
       const { id, matchNo } = req.params;
-      await timedToss(matches, id, matchNo, await player(auth, db, req), req.body.choseTo);
+      await timedToss(matches, id, matchNo, await player(auth, db, req), req.body);
       return reply.status(204).send(null);
     },
   );
@@ -1444,6 +1446,23 @@ export function apiRoutes(
     async (req, reply) => {
       const { id, matchNo } = req.params;
       await timedMove(matches, id, matchNo, await player(auth, db, req), req.body);
+      return reply.status(204).send(null);
+    },
+  );
+  app.post(
+    '/seasons/:id/timed/:matchNo/pause',
+    {
+      schema: {
+        tags: ['matches'],
+        summary: '3D match: I pause it, or let it go on',
+        params: LiveParams,
+        body: TimedPauseRequest,
+        response: { 204: Empty, ...errors },
+      },
+    },
+    async (req, reply) => {
+      const { id, matchNo } = req.params;
+      await timedPause(matches, id, matchNo, await player(auth, db, req), req.body.paused);
       return reply.status(204).send(null);
     },
   );

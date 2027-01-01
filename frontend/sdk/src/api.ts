@@ -78,6 +78,7 @@ import {
   SessionView,
   SquadsResponse,
   TimedMoveRequest,
+  TimedPauseRequest,
   TimedTossRequest,
   TimedView,
   TradeAnswerRequest,
@@ -225,12 +226,14 @@ export function createApi(o: ApiOptions = {}) {
     // A tournament match in 3D (docs/adr/0110)
     timed: (seasonId: string, matchNo: number) =>
       call('GET', `/seasons/${seasonId}/timed/${matchNo}`, TimedView),
-    timedToss: (seasonId: string, matchNo: number, choseTo: 'BAT' | 'BOWL') =>
+    timedToss: (seasonId: string, matchNo: number, b: z.infer<typeof TimedTossRequest>) =>
+      call('POST', `/seasons/${seasonId}/timed/${matchNo}/toss`, null, TimedTossRequest.parse(b)),
+    timedPause: (seasonId: string, matchNo: number, paused: boolean) =>
       call(
         'POST',
-        `/seasons/${seasonId}/timed/${matchNo}/toss`,
+        `/seasons/${seasonId}/timed/${matchNo}/pause`,
         null,
-        TimedTossRequest.parse({ choseTo }),
+        TimedPauseRequest.parse({ paused }),
       ),
     timedMove: (seasonId: string, matchNo: number, b: z.infer<typeof TimedMoveRequest>) =>
       call('POST', `/seasons/${seasonId}/timed/${matchNo}/move`, null, TimedMoveRequest.parse(b)),

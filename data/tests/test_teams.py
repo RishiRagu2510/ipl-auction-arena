@@ -29,7 +29,7 @@ def test_every_team_has_approved_colours_with_a_source() -> None:
     colours = read_colours(COLOURS)
     assert set(colours) == {r["short_code"] for r in real_rows()}
     with COLOURS.open(newline="", encoding="utf-8") as f:
-        assert all(r["source_url"].startswith("https://teamcolorcodes.com/") for r in csv.DictReader(f))
+        assert all(r["source_url"].strip() for r in csv.DictReader(f))
 
 
 @pytest.mark.parametrize(

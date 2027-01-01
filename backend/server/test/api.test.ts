@@ -457,6 +457,7 @@ describe('API documentation', () => {
       '/api/seasons/{id}/timed/{matchNo}',
       '/api/seasons/{id}/timed/{matchNo}/back',
       '/api/seasons/{id}/timed/{matchNo}/move',
+      '/api/seasons/{id}/timed/{matchNo}/pause',
       '/api/seasons/{id}/timed/{matchNo}/toss',
       '/api/seasons/{id}/trades',
       '/api/seasons/{id}/trades/close',
