@@ -454,7 +454,8 @@ export class Cricketer {
       this.swing(`fore${side}`, upperQ, armRest(s), elbow, hand);
 
       const hip = hips.clone().addScaledVector(hipL, REST.hipX * s);
-      hip.y += REST.hipY - REST.hips;
+      const hipUp = new Vector3(0, 1, 0).applyQuaternion(hipQ);
+      hip.addScaledVector(hipUp, REST.hipY - REST.hips);
       const ankle = P(`ankle${side}`);
       const toe = P(`toe${side}`).sub(ankle).normalize();
       const bend = P(`knee${side}`).sub(hip).addScaledVector(toe, 0.05);
@@ -477,7 +478,7 @@ export class Cricketer {
       this.m.makeBasis(new Vector3().crossVectors(handle, face), handle, face);
       const q = new Quaternion().setFromRotationMatrix(this.m);
       // Never a sudden twist in the hands.
-      if (this.held) this.bat.quaternion.slerp(q, 0.45);
+      if (this.held) this.bat.quaternion.slerp(q, 0.65);
       else this.bat.quaternion.copy(q);
       this.held = true;
       // The blade itself is where it must be, however the twist lags.

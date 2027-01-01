@@ -140,9 +140,9 @@ function field() {
     c.fillRect(0, 0, size, size);
     const band = 5.5 * px;
     for (let i = 0; i * band < size; i++) {
-      c.fillStyle = i % 2 ? 'rgba(24,66,14,0.34)' : 'rgba(158,196,84,0.2)';
+      c.fillStyle = i % 2 ? 'rgba(20,62,12,0.40)' : 'rgba(164,204,88,0.24)';
       c.fillRect(0, i * band, size, band);
-      c.fillStyle = i % 2 ? 'rgba(24,66,14,0.12)' : 'rgba(158,196,84,0.08)';
+      c.fillStyle = i % 2 ? 'rgba(20,62,12,0.14)' : 'rgba(164,204,88,0.10)';
       c.fillRect(i * band, 0, band, size);
     }
     const roll = dice(17);
@@ -1371,7 +1371,7 @@ export function buildStadium(
     dim(cushions(), 0.9),
     discs(),
     boards(),
-    dim(stands(), 0.44),
+    dim(stands(), 0.56),
     dim(canopy(), 0.3),
     dim(pavilion(night), 0.5),
     lights(night),

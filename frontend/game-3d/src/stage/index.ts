@@ -1515,7 +1515,7 @@ export function createStage(
     ball.visible = blob.visible = third === null && inside === null;
     ball.position.copy(at);
     // Never smaller than the eye can follow.
-    ball.scale.setScalar(Math.max(1.15, camera.position.distanceTo(at) * (flying ? 0.095 : 0.05)));
+    ball.scale.setScalar(Math.min(1.6, Math.max(1.0, camera.position.distanceTo(at) * (flying ? 0.032 : 0.02))));
     blob.visible = flying && third === null && inside === null;
     blob.position.set(at.x, 0.026, at.z);
     blob.scale.setScalar(1 + at.y * 0.12);
