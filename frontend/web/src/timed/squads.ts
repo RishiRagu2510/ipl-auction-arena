@@ -31,7 +31,7 @@ const lean = (p: Person): TimedPlayer => ({
   role: p.role,
   star: p.star,
   ...(p.style ? { style: p.style } : {}),
-  ...(isLefty(p.playerId) ? { lefty: true } : {}),
+  ...(isLefty(p.name) ? { lefty: true } : {}),
 });
 
 /** The dearest bat first: batters and keepers, then all-rounders. The dearest five who bowl may bowl. */
@@ -90,7 +90,7 @@ export function meet(
     const all = squad.map((p) => ({
       ...p,
       star: stars.has(p.playerId),
-      style: styleOf(p.playerId, p.role),
+      style: styleOf(p.name, p.role),
     }));
     for (const p of all) people.set(p.playerId, p);
     return sideOf(all);

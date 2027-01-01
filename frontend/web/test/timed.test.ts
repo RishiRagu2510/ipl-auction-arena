@@ -98,13 +98,13 @@ describe('the ball put on a spot (docs/adr/0099)', () => {
     for (const row of rows) {
       const [id, name, type] = row.split(',');
       expect(names.get(id)).toBe(name);
-      expect(styleOf(Number(id), 'AR')).toBe(type);
+      expect(styleOf(name as string, 'AR')).toBe(type);
       expect(row).toMatch(/,https:\/\/\S+$/);
     }
     // Real ones: an off spinner and a leg spinner.
     const ball = (name: string) => {
       const c = csv('players').find((x) => x[1] === name);
-      const style = styleOf(Number(c?.[0]), c?.[5] as string) as BowlStyle;
+      const style = styleOf(name, c?.[5] as string) as BowlStyle;
       return kindsOf({ id: 1, role: 'SPIN', style }).map((k) => KIND_WORDS[k][0]);
     };
     expect(ball('Sunil Narine')).toEqual(['Off break', 'Carrom ball', 'Arm ball']);
@@ -114,7 +114,7 @@ describe('the ball put on a spot (docs/adr/0099)', () => {
     const sourced = new Set(['OFF', 'LEG', 'LEFT_ORTHODOX', 'LEFT_WRIST']);
     for (const c of csv('players')) {
       if (c[5] !== 'PACE' && c[5] !== 'SPIN' && c[5] !== 'AR') continue;
-      const style = styleOf(Number(c[0]), c[5]);
+      const style = styleOf(c[1] as string, c[5]);
       if (c[6])
         expect(style === 'LEFT_PACE' ? 'PACE' : style && sourced.has(style) ? 'SPIN' : style).toBe(
           c[6],
@@ -341,14 +341,31 @@ describe('two squads meet (docs/adr/0098)', () => {
     expect([...(m?.people.values() ?? [])].filter((p) => p.star)).toHaveLength(6);
   });
   it('left-handers bat left-handed, as the player list says; no two builds are far apart', () => {
-    const hand = new Map(real.map((c) => [Number(c[0]), c[7]]));
-    for (const [id, h] of hand) expect(isLefty(id)).toBe(h === 'L');
+    const hand = new Map(real.map((c) => [c[1] as string, c[7]]));
+    for (const [name, h] of hand) expect(isLefty(name)).toBe(h === 'L');
     expect([...hand.values()].filter((h) => h === 'L').length).toBeGreaterThan(100);
     for (const c of real) {
       const [tall, broad] = buildOf({ playerId: Number(c[0]), role: c[5] as string });
       expect(Math.abs(tall - 1)).toBeLessThan(0.04);
       expect(Math.abs(broad - 1)).toBeLessThan(0.08);
     }
+  });
+  it('a room made with the older numbers has the right bowlers all the same', () => {
+    // Kyle Jamieson was number 168 before the list was numbered anew; 168 is a spinner now.
+    const all = squads(25, 25);
+    const first = all.franchises[0];
+    const jamieson = real.find((c) => c[1] === 'Kyle Jamieson');
+    expect(jamieson?.[5]).toBe('PACE');
+    first?.players.push({
+      ...(first.players[0] as (typeof first.players)[number]),
+      playerId: 168,
+      name: 'Kyle Jamieson',
+      role: 'PACE',
+      price: 2500,
+    });
+    const man = meet(all, [], 1, 2)?.teams.YOU.bowl.find((p) => p.id === 168);
+    expect(man?.style).toBe('PACE');
+    expect(kindsOf(man)).toContain('OUTSWING');
   });
   it('is nothing while a squad is too small', () => {
     expect(meet(squads(25, 0), [], 1, 2)).toBeNull();

@@ -305,3 +305,4 @@ Server match room with scheduled releases and timestamped inputs; tactics and fi
 | 2026-12-31 | More ways to be out, a review, four pitches, your own field, the pavilion | Owner's list of seven. `cricket-physics`, `game-3d` and the web app only. `wickets.test.ts`, `pavilion.test.ts`, `timed.test.ts`, browser test; ADR 0106 |
 | 2026-12-31 | The bowler sets speed, swing and spin | Owner request. Two sliders; more is harder to hit and harder to bowl. `cricket-physics` and the web app. `wickets.test.ts`, browser test; ADR 0107 |
 | 2026-12-31 | Swing dial, speed dial, around the wicket | Owner request. Replaces the sliders and the green marker. `cricket-physics`, `game-3d`, the web app. `wickets.test.ts`, `moves.test.ts`, browser test; ADR 0108 |
+| 2027-01-01 | Bowlers' types by name | Fix: in a room made with the older player numbers the 3D match mixed up bowling types and batting hands. `timed.test.ts`; ADR 0109 |
