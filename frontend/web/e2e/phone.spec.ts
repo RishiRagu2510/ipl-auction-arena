@@ -79,7 +79,7 @@ test('every screen fits a phone', async ({ page }, info) => {
   // A quick match, to its end.
   const quick = page.getByTestId('quick');
   await openTab(page, 'Quick match');
-  await quick.getByRole('button', { name: 'Play now' }).click();
+  await quick.getByRole('button', { name: 'Play hand cricket' }).click();
   const press = (name: string) => quick.getByRole('button', { name, exact: true });
   const close = press('Close');
   for (let i = 0; i < 600 && !(await close.isVisible()); i++) {
@@ -102,7 +102,7 @@ test('every screen fits a phone', async ({ page }, info) => {
   await expect(quick.getByTestId('player-of-match')).toBeVisible();
   await look('quick match over');
   await close.click();
-  await expect(quick.getByRole('button', { name: 'Play now' })).toBeVisible();
+  await expect(quick.getByRole('button', { name: 'Play hand cricket' })).toBeVisible();
   await openTab(page, 'Trades');
   await page.getByRole('button', { name: 'Start the season' }).click();
   await page.getByRole('button', { name: 'Yes, start the season' }).click();

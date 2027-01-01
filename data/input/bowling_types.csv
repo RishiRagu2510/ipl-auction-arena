@@ -1,0 +1,138 @@
+player_id,player_name,bowling_type,as_written,source_url
+6,Ruturaj Gaikwad,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+7,Dewald Brevis,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+8,Sarfaraz Khan,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+9,David Miller,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Delhi_Capitals
+10,Prithvi Shaw,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Delhi_Capitals
+11,Shubman Gill,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Gujarat_Titans
+12,Sai Sudharsan,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Gujarat_Titans
+14,Glenn Phillips,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Gujarat_Titans
+15,Rinku Singh,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+18,Aiden Markram,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+19,Suryakumar Yadav,OFF,"Right-arm off break,medium",https://en.wikipedia.org/wiki/Mumbai_Indians
+20,Rohit Sharma,OFF,Right-arm off-break,https://en.wikipedia.org/wiki/Mumbai_Indians
+22,Shreyas Iyer,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Punjab_Kings
+23,Vaibhav Sooryavanshi,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Rajasthan_Royals
+26,Rajat Patidar,OFF,Right-arm off-break,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+27,Devdutt Padikkal,OFF,Right-arm off-break,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+29,Deepak Hooda,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Deepak_Hooda
+31,Duan Jansen,LEFT_PACE,Left-arm Fast,https://en.wikipedia.org/wiki/Duan_Jansen
+33,Rachin Ravindra,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+39,Axar Patel,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Delhi_Capitals
+43,Washington Sundar,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Gujarat_Titans
+44,Sai Kishore,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Gujarat_Titans
+45,Jayant Yadav,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Gujarat_Titans
+47,Dan Lawrence,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+49,Shahbaz Ahmed,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+50,Sam Curran,LEFT_PACE,Left-arm medium-fast,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+51,Tilak Varma,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Mumbai_Indians
+52,Will Jacks,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Mumbai_Indians
+53,Mitchell Santner,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Mumbai_Indians
+58,Ben Dwarshuis,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Punjab_Kings
+59,Cooper Connolly,LEFT_ORTHODOX,Slow left-arm orthodox,https://en.wikipedia.org/wiki/Punjab_Kings
+61,Nikhil Chaudhary,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Punjab_Kings
+62,Yashasvi Jaiswal,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Rajasthan_Royals
+63,Riyan Parag,LEG,"Right-arm leg break,off break",https://en.wikipedia.org/wiki/Rajasthan_Royals
+64,Ravindra Jadeja,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Rajasthan_Royals
+65,James Coles,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Rajasthan_Royals
+68,Krunal Pandya,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+69,Tim David,OFF,Right-arm off-break,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+73,Abhishek Sharma,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+84,Tristan Stubbs,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Delhi_Capitals
+86,Finn Allen,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+88,Nicholas Pooran,OFF,Right arm off break,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+93,Donovan Ferreira,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Rajasthan_Royals
+97,Heinrich Klaasen,OFF,Right-arm off spin,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+103,Jaydev Unadkat,LEFT_PACE,Left arm medium,https://en.wikipedia.org/wiki/Delhi_Capitals
+105,Trent Boult,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Punjab_Kings
+107,Noor Ahmad,LEFT_WRIST,Left-arm wrist-spin,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+108,Rahul Chahar,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+109,Akeal Hosein,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+115,Rashid Khan,LEG,Right-arm leg break googly,https://en.wikipedia.org/wiki/Gujarat_Titans
+119,Varun Chakravarthy,LEG,Right-arm leg break googly,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+120,Sunil Narine,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+123,Kuldeep Yadav,LEFT_WRIST,Left-arm wrist-spin,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+125,Spencer Johnson,LEFT_PACE,Left-arm fast,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+127,Arshdeep Singh,LEFT_PACE,Left-arm medium-fast,https://en.wikipedia.org/wiki/Mumbai_Indians
+129,Yuzvendra Chahal,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Punjab_Kings
+135,Ravi Bishnoi,LEG,Right-arm leg break googly,https://en.wikipedia.org/wiki/Rajasthan_Royals
+137,Nandre Burger,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Rajasthan_Royals
+142,T Natarajan,LEFT_PACE,Left-arm medium,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+143,Khaleel Ahmed,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+146,Allah Mohammad Ghazanfar,OFF,Right arm off spin,https://en.wikipedia.org/wiki/Allah_Mohammad_Ghazanfar
+148,Maheesh Theekshana,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Maheesh_Theekshana
+151,Nitish Rana,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+152,Pukhraj Mann,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Rajasthan_Royals
+153,Sahil Parakh,LEG,Right arm leg break,https://en.wikipedia.org/wiki/Delhi_Capitals
+154,Shahrukh Khan,OFF,Right-arm off-break,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+155,Uday Saharan,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+157,Ayush Mhatre,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+159,Angkrish Raghuvanshi,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+160,Akshat Raghuwanshi,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+161,Rahul Kumar,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Mumbai_Indians
+162,Priyansh Arya,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Punjab_Kings
+163,Harnoor Singh,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Punjab_Kings
+164,Shubham Dubey,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Rajasthan_Royals
+167,Ravichandran Smaran,OFF,Right arm off-break,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+172,Nehal Wadhera,LEG,Right-arm legbreak,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+173,Prashant Veer,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+177,Sameer Rizvi,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Delhi_Capitals
+178,Vipraj Nigam,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Delhi_Capitals
+180,Tripurana Vijay,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Delhi_Capitals
+181,Rahul Tewatia,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Gujarat_Titans
+182,Arshad Khan,LEFT_PACE,Left-arm medium,https://en.wikipedia.org/wiki/Gujarat_Titans
+184,Nishant Sindhu,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Gujarat_Titans
+185,Yash Rathod,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Gujarat_Titans
+186,Anukul Roy,LEFT_ORTHODOX,Left-arm slow orthodox,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+188,Abdul Samad,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+189,Ayush Badoni,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+190,Naman Dhir,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Mumbai_Indians
+193,Harpreet Brar,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Punjab_Kings
+194,Musheer Khan,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Punjab_Kings
+195,Kanishk Chouhan,OFF,Right-arm off-break,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+196,Vicky Ostwal,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+197,Shivang Kumar,LEFT_WRIST,Left-arm unorthodox,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+198,Krains Fuletra,LEFT_WRIST,Left arm unorthodox,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+199,Harsh Dubey,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+213,Abhilash Shetty,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+220,Gurjapneet Singh,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+221,Mukesh Choudhary,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+224,Saurabh Dubey,LEFT_PACE,Left-arm medium fast,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+226,Mohsin Khan,LEFT_PACE,Left-arm medium-fast,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+229,Akash Singh,LEFT_PACE,Left-arm medium-fast,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+230,Arjun Tendulkar,LEFT_PACE,Left-arm medium-fast,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+231,Ashwani Kumar,LEFT_PACE,Left-arm medium,https://en.wikipedia.org/wiki/Mumbai_Indians
+235,Sushant Mishra,LEFT_PACE,Left-arm medium-fast,https://en.wikipedia.org/wiki/Rajasthan_Royals
+238,Yash Dayal,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+242,Badal Rawat,LEFT_WRIST,Left-arm wrist-spin,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+243,Bailapudi Yeswanth,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Sunrisers_Hyderabad
+245,Kartik Chadha,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Punjab_Kings
+246,Kumar Kartikeya,LEFT_ORTHODOX,"Slow Left arm Orthodox, Left arm Wrist spin",https://en.wikipedia.org/wiki/Kumar_Kartikeya
+247,Mayank Markande,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Mayank_Markande
+249,Shreyas Gopal,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Chennai_Super_Kings
+250,Zeeshan Ansari,LEG,Right-arm leg break googly,https://en.wikipedia.org/wiki/Delhi_Capitals
+251,Manav Suthar,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Gujarat_Titans
+252,Prashant Solanki,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Kolkata_Knight_Riders
+253,Digvesh Rathi,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+254,Raghu Sharma,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Mumbai_Indians
+255,Manimaran Siddharth,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Rajasthan_Royals
+256,Yash Raj Punja,LEG,Right-arm leg break googly,https://en.wikipedia.org/wiki/Rajasthan_Royals
+257,Suyash Sharma,LEG,Right-arm leg-break,https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru
+266,Kodimela Himateja,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Rajasthan_Royals
+269,Emanjot Singh Chahal,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Lucknow_Super_Giants
+272,Md Kounain Quraishi,OFF,Right-arm off break,https://en.wikipedia.org/wiki/Gujarat_Titans
+284,Chetan Sakariya,LEFT_PACE,Left-arm medium-fast,https://en.wikipedia.org/wiki/Chetan_Sakariya
+293,Jhathavedh Subramanyan,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Mumbai_Indians
+298,Vignesh Puthur,LEFT_WRIST,Left-arm wrist spin,https://en.wikipedia.org/wiki/Vignesh_Puthur
+300,Daniel Sams,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Daniel_Sams
+302,Mohammad Nabi,OFF,Right-arm off spin,https://en.wikipedia.org/wiki/Mohammad_Nabi
+306,Dilshan Madushanka,LEFT_PACE,Left-arm fast-medium,https://en.wikipedia.org/wiki/Dilshan_Madushanka
+307,Fazalhaq Farooqi,LEFT_PACE,Left-arm fast,https://en.wikipedia.org/wiki/Fazalhaq_Farooqi
+321,Kartik Yadav,LEFT_ORTHODOX,Slow left-arm orthodox,https://en.wikipedia.org/wiki/Mumbai_Indians
+347,Dunith Wellalage,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Dunith_Wellalage
+351,George Linde,LEFT_ORTHODOX,Slow left-arm orthodox,https://en.wikipedia.org/wiki/George_Linde
+353,Kwena Maphaka,LEFT_PACE,Left-arm Fast,https://en.wikipedia.org/wiki/Kwena_Maphaka
+364,Aryaman Singh,LEFT_ORTHODOX,Left-arm orthodox,https://en.wikipedia.org/wiki/Delhi_Capitals
+373,JJ Basson,LEFT_PACE,Left-arm medium,https://en.wikipedia.org/wiki/Rajasthan_Royals
+379,Reece Topley,LEFT_PACE,Left-arm Fast-medium,https://en.wikipedia.org/wiki/Reece_Topley
+386,Daksh Kamra,LEG,Right-arm leg break,https://en.wikipedia.org/wiki/Chennai_Super_Kings

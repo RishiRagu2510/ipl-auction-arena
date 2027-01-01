@@ -1,7 +1,7 @@
 // How everyone moves (docs/adr/0089): which recording plays when, and what is laid over it: the hands on the
 // bat, the bat on the ball, the bowler's straight arm. Times in seconds, places in metres.
 import { STUMPS_Z, type TimedShot } from '@arena/cricket-physics';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import {
   aimAt,
   Clip,
@@ -40,6 +40,8 @@ export interface Bat {
   dir: Vector3;
   /** Carried in the right hand alone. */
   one?: boolean;
+  /** A left-hander's: the hands the other way round. */
+  left?: boolean;
 }
 
 /** From the wrist to the middle of a closed hand. */
@@ -66,6 +68,8 @@ const PULL_AT = new Vector3(-0.52, 0, 17.84);
 /** His front foot as he waits. */
 const FRONT_Z = DRIVE_AT.z - 0.12;
 const BACK_Z = DRIVE_AT.z + 0.3;
+
+const COVER_AT = new Vector3(-0.45, 0, 17.85);
 
 /** Which way the bat points, from the hands to its toe, by the clips' own seconds. */
 const PUSH_AT = new Vector3(-0.42, 0, 17.95);
@@ -97,6 +101,18 @@ const DRIVE_BAT = [
   [0.6, -0.12, 0.9, -0.4],
   [0.8, -0.35, 0.62, 0.7],
   [1.03, -0.35, 0.3, 0.88],
+] as const;
+/** The cover drive: down straight past the pad, on through the line, and up high with the front elbow. */
+const COVER_BAT = [
+  [0, -0.1, 0.92, 0.42],
+  [0.08, 0, 0.55, 0.85],
+  [0.15, 0.08, -0.35, 0.93],
+  [0.222, 0.1, -0.97, 0.06],
+  [0.28, 0.14, -0.76, -0.62],
+  [0.36, 0.22, -0.12, -0.96],
+  [0.48, 0.16, 0.6, -0.78],
+  [0.64, 0, 0.93, -0.34],
+  [0.85, -0.08, 0.97, 0.18],
 ] as const;
 const PULL_BAT = [
   [0, -0.1, 0.85, 0.5],
@@ -134,11 +150,34 @@ const SCOOP_BAT = [
   [0.72, -0.3, 0.62, 0.72],
   [0.93, -0.3, 0.5, 0.8],
 ] as const;
+/** Up under a short ball, the face open, and on over the slips. */
+const UPPER_BAT = [
+  [0, -0.1, 0.85, 0.5],
+  [0.1, 0.25, 0.5, 0.83],
+  [0.17, 0.75, 0.05, 0.66],
+  [0.233, 0.97, -0.1, 0.2],
+  [0.3, 0.8, 0.45, 0.35],
+  [0.4, 0.45, 0.85, 0.25],
+  [0.6, 0.1, 0.9, 0.45],
+  [1.06, 0, 0.7, 0.7],
+] as const;
+/** Down straight, and the wrists turn it round to the leg side. */
+const FLICK_BAT = [
+  [0, 0, 0.75, 0.66],
+  [0.12, 0.08, -0.15, 0.98],
+  [0.24, 0.15, -0.92, 0.36],
+  [0.35, 0.12, -0.96, -0.12],
+  [0.45, -0.3, -0.62, -0.72],
+  [0.57, -0.8, -0.05, -0.6],
+  [0.75, -0.75, 0.55, 0.1],
+  [0.93, -0.45, 0.6, 0.66],
+] as const;
 /** The sweep the other way: from the leg side round to the off. */
 const REVERSE_BAT = [
   [0, 0, 0.75, 0.66],
-  [0.12, -0.5, 0.45, 0.74],
-  [0.24, -0.88, -0.1, 0.46],
+  [0.09, -0.6, 0.45, 0.66],
+  [0.18, -0.93, -0.05, 0.36],
+  [0.27, -0.62, -0.28, -0.73],
   [0.35, 0.35, -0.3, -0.88],
   [0.45, 0.97, -0.12, -0.2],
   [0.57, 0.8, 0.2, 0.55],
@@ -173,11 +212,42 @@ const ALONG = 0.7;
 const STILL: Read = { length: 'GOOD', x: 0, z: 0 };
 
 export type ShotKind =
-  'drive' | 'loft' | 'cut' | 'pull' | 'sweep' | 'push' | 'punch' | 'scoop' | 'glide' | 'reverse';
+  | 'drive'
+  | 'loft'
+  | 'cut'
+  | 'pull'
+  | 'sweep'
+  | 'push'
+  | 'punch'
+  | 'scoop'
+  | 'glide'
+  | 'reverse'
+  | 'upper'
+  | 'inside'
+  | 'flick'
+  | 'block';
 /** The shot for the ball: across the line to a short one, straight to a full one. */
-export const shotFor = (way: 'LEFT' | 'RIGHT', how: TimedShot, length: Length): ShotKind => {
+export const shotFor = (
+  way: 'LEFT' | 'RIGHT',
+  how: TimedShot,
+  length: Length,
+  /** Where to, degrees from straight, if he has said so: straight ones are driven, square ones cut. */
+  aim?: number,
+): ShotKind => {
+  if (aim !== undefined && length !== 'SHORT') {
+    const wide = Math.abs(aim);
+    if (how === 'BIG' && way === 'LEFT' && wide < 42) return length === 'FULL' ? 'loft' : 'drive';
+    if (how === 'BIG' && way === 'RIGHT' && wide > 60) return 'cut';
+    if (how === 'GROUND' && wide > 55) return way === 'LEFT' ? 'flick' : 'cut';
+  }
   // Behind: over the shoulder, or run down late, or swept the other way.
-  if (how === 'BEHIND') return way === 'LEFT' ? 'scoop' : length === 'FULL' ? 'reverse' : 'glide';
+  if (how === 'BEHIND')
+    return way === 'LEFT'
+      ? 'scoop'
+      : ({ SHORT: 'upper', GOOD: 'glide', FULL: 'reverse' } as const)[length];
+  if (how === 'BLOCK') return 'block';
+  if (how === 'SWEEP') return way === 'LEFT' ? 'sweep' : 'reverse';
+  if (how === 'ACROSS') return way === 'LEFT' ? 'flick' : 'inside';
   if (how === 'GROUND') return length === 'SHORT' ? 'punch' : 'push';
   if (way === 'RIGHT') return ({ SHORT: 'cut', GOOD: 'drive', FULL: 'loft' } as const)[length];
   return length === 'FULL' ? 'sweep' : 'pull';
@@ -226,7 +296,9 @@ export interface Shot {
   /** When bat meets ball; without a hit, when it would have. */
   contact: number;
   way: 'LEFT' | 'RIGHT';
-  how: TimedShot;
+  /** LEAVE: he lets it go by. */
+  how: TimedShot | 'LEAVE';
+  aim?: number | undefined;
   /** Where the ball is met; null: he misses, and only swings there. */
   ball: Vector3;
   hits: boolean;
@@ -237,7 +309,7 @@ export interface Shot {
 const SHOTS: Record<
   ShotKind,
   {
-    clip: 'drive' | 'drive2' | 'pull' | 'push';
+    clip: 'drive' | 'drive2' | 'pull' | 'push' | 'cover';
     bat: readonly (readonly [number, number, number, number])[];
     home: Vector3;
     /** The whole body turned: for a cut, the front shoulder to the off side. */
@@ -252,27 +324,26 @@ const SHOTS: Record<
     over?: readonly [number, number];
     /** The chest opened to the bowler, so that the bottom hand gets there. */
     open?: number;
+    /** The bat's own way turned round, towards the off side (negative). */
+    turn?: number;
     /** Hands to the ball: across, up and back from it, metres. */
     grip?: readonly [number, number, number];
   }
 > = {
   drive: {
-    clip: 'drive',
-    bat: DRIVE_BAT,
-    home: DRIVE_AT,
-    knee: 145,
-    over: [9, -27],
-    open: 0.25,
-    grip: [-0.15, 0.57, 0.03],
+    clip: 'cover',
+    bat: COVER_BAT,
+    home: COVER_AT,
+    knee: 132,
+    over: [0, -3],
+    grip: [-0.07, 0.58, -0.03],
   },
   loft: {
-    clip: 'drive2',
-    bat: DRIVE_BAT,
-    home: new Vector3(-0.38, 0, 17.85),
-    knee: 143,
-    over: [7, -20],
-    open: 0.5,
-    grip: [-0.17, 0.55, 0.06],
+    clip: 'cover',
+    bat: COVER_BAT,
+    home: COVER_AT,
+    knee: 132,
+    grip: [-0.08, 0.56, 0.02],
   },
   cut: { clip: 'pull', bat: PULL_BAT, home: new Vector3(-0.5, 0, 17.62), yaw: -0.8, knee: 150 },
   pull: {
@@ -291,7 +362,15 @@ const SHOTS: Record<
     down: 0.27,
     twist: 0.95,
   },
-  push: { clip: 'push', bat: PUSH_BAT, home: PUSH_AT, knee: 153 },
+  // The same drive, checked.
+  push: {
+    clip: 'cover',
+    bat: COVER_BAT,
+    home: COVER_AT,
+    knee: 158,
+    stop: 0.11,
+    grip: [-0.11, 0.58, -0.07],
+  },
   punch: {
     clip: 'drive',
     bat: DRIVE_BAT,
@@ -310,6 +389,34 @@ const SHOTS: Record<
     down: 0.27,
     twist: -0.45,
   },
+  // Leaning back under it.
+  upper: {
+    clip: 'pull',
+    bat: UPPER_BAT,
+    home: new Vector3(-0.5, 0, 17.62),
+    yaw: -0.8,
+    knee: 156,
+    over: [0, 9],
+  },
+  // He has stepped away to the leg side, and hits through the off side.
+  inside: {
+    clip: 'cover',
+    bat: COVER_BAT,
+    home: new Vector3(-0.56, 0, 17.8),
+    knee: 132,
+    grip: [-0.1, 0.56, -0.02],
+    turn: -0.42,
+  },
+  flick: { clip: 'push', bat: FLICK_BAT, home: PUSH_AT, knee: 150, twist: 0.4 },
+  // Soft hands: the bat stops with the ball.
+  block: {
+    clip: 'cover',
+    bat: COVER_BAT,
+    home: COVER_AT,
+    knee: 146,
+    stop: 0.05,
+    grip: [-0.05, 0.57, -0.12],
+  },
   // Later than a cut: the ball is beside him, and the bat comes down on it.
   glide: {
     clip: 'pull',
@@ -318,6 +425,21 @@ const SHOTS: Record<
     knee: 150,
     yaw: -1.3,
     stop: 0.17,
+  },
+};
+
+/** The same off the back foot, for a short ball. */
+const BACK: Partial<Record<ShotKind, (typeof SHOTS)[ShotKind]>> = {
+  block: { clip: 'push', bat: PUSH_BAT, home: PUSH_AT, stop: 0.05, knee: 150 },
+  inside: {
+    clip: 'drive2',
+    bat: DRIVE_BAT,
+    home: new Vector3(-0.5, 0, 17.87),
+    knee: 147,
+    over: [6, -14],
+    open: 0.62,
+    grip: [-0.18, 0.54, 0.05],
+    turn: -0.42,
   },
 };
 
@@ -353,27 +475,68 @@ function leanTo(f: Frame, bat: Bat): Frame {
   return f;
 }
 
-function play(now: number, shot: Shot, see: Read): Move {
-  const kind = shotFor(shot.way, shot.how, see.length);
-  const how = SHOTS[kind];
-  const name =
-    shot.second && kind === 'drive'
-      ? 'drive2'
-      : shot.second && kind === 'pull'
-        ? 'pull2'
-        : how.clip;
+/** How long he stays in the finish of his shot before he stands up and watches. */
+const HOLD_S = 1.5;
+/** Seconds the pace of the downswing takes to die away after the ball. */
+const EASE_S = 0.13;
+
+/** The shot is over: up out of it, the bat in one hand, he turns and watches the ball go. */
+function watch(now: number, shot: Shot, see: Read): Move {
+  const s = shot.way === 'LEFT' ? -1 : 1;
+  const heading = shot.hits ? Math.atan2(0.75 * s, -0.7) : Math.PI - 0.3;
+  const frame = place(
+    centre(clip('stand').sway(now * 0.5)),
+    DRIVE_AT.x + see.x,
+    0,
+    DRIVE_AT.z + see.z * ALONG,
+    heading,
+  );
+  return { state: 'watch', fade: 0.7, frame, bat: carry(frame, heading, false) };
+}
+
+/** Left alone: across to cover his stumps, the hands high, the bat out of the way until it is past. */
+function leave(now: number, shot: Shot, see: Read): Move {
+  const lift = clip('lift');
+  const up = ease(clamp((now - shot.pressed) / Math.max(0.12, shot.contact - shot.pressed - 0.03)));
+  const down = ease(clamp((now - shot.contact - 0.7) / 0.7));
+  const k = up * (1 - down);
+  const at = lift.length * (0.55 + 0.45 * k - 0.4 * down);
+  const frame = ready(place(lift.at(at), DRIVE_AT.x, 0, DRIVE_AT.z));
+  moveFoot(frame, 'R', 0.12 * k, 0, 0.04 * k);
+  moveFoot(frame, 'L', 0.14 * k, 0, -0.16 * k);
+  carryBody(frame, 0.11 * k, 0, -0.05 * k);
+  if (see.length === 'SHORT') crouch(frame, 0.12 * k);
+  lean(frame, 5 * k, -6 * k);
+  const grip = palm(frame, 'L').add(new Vector3(-0.04 * k, 0.2 * k, 0.06 * k));
+  const dir = aimAt(LIFT_BAT, at)
+    .lerp(new Vector3(-0.3, 0.72, 0.62), k)
+    .normalize();
+  leanTo(frame, { grip, dir });
+  reachable(frame);
+  return { state: 'leave', fade: 0.16, frame, bat: { grip, dir } };
+}
+
+/** On towards the end, slower and slower: nothing stops dead. */
+const settle = (on: number, end: number) => end * (1 - Math.exp(-on / end - (on / end) ** 3));
+const UP = new Vector3(0, 1, 0);
+
+/** The swing as recorded and set right, without the last bit of steering to the ball. */
+function swing(now: number, shot: Shot & { how: TimedShot }, see: Read) {
+  const kind = shotFor(shot.way, shot.how, see.length, shot.aim);
+  const how = (see.length === 'SHORT' && BACK[kind]) || SHOTS[kind];
+  const name = shot.second && kind === 'pull' ? 'pull2' : how.clip;
   const c = clip(name);
   const into = (now - shot.pressed) / Math.max(0.05, shot.contact - shot.pressed);
-  const on = (now - shot.contact) * 0.92;
+  // Through the ball at the pace it came down with, which then dies away: no brake at the ball.
+  const s = Math.max(0, now - shot.contact);
+  const pace = Math.min(2.1, c.key / Math.max(0.05, shot.contact - shot.pressed));
+  const on = 0.92 * s + (pace - 0.92) * EASE_S * (1 - Math.exp(-s / EASE_S));
   // From the top of the lift down to the ball in the time there is, then on at its own pace.
-  const at =
-    into < 1
-      ? c.key * into
-      : c.key + Math.min(how.stop ?? c.length - c.key, Math.min(on, c.length - c.key));
+  const at = into < 1 ? c.key * into : c.key + settle(on, how.stop ?? c.length - c.key);
   const frame = place(c.at(at), 0, 0, 0, how.yaw ?? 0);
   // For a shot behind he lets it come on to him.
   const forward = shot.how === 'BEHIND' ? 0 : see.z;
-  const strides = (kind === 'drive' || kind === 'loft') && forward < 0;
+  const strides = how.clip === 'cover' && forward < 0;
   place(frame, how.home.x + see.x, 0, how.home.z + forward * (strides || forward > 0 ? 1 : 0.62));
   if (strides) {
     // The front foot out to the ball, the back one where he stood, the weight between them.
@@ -391,7 +554,7 @@ function play(now: number, shot: Shot, see: Read): Move {
   // The second recordings have their own pace: the bat's way goes by the first one's.
   const first = clip(name === 'drive2' ? 'drive' : name === 'pull2' ? 'pull' : name);
   const dir = aimAt(how.bat, at < c.key ? (at / c.key) * first.key : first.key + at - c.key);
-  if (how.yaw) dir.applyAxisAngle(new Vector3(0, 1, 0), how.yaw);
+  if (how.yaw || how.turn) dir.applyAxisAngle(UP, (how.yaw ?? 0) + (how.turn ?? 0));
   // Low for a low ball; for a high one he stays up.
   const high = clamp((shot.ball.y - 0.4) / 0.4);
   if (how.down) crouch(frame, how.down * (1 - 0.75 * high) * ease(clamp(into * 1.1)));
@@ -401,6 +564,13 @@ function play(now: number, shot: Shot, see: Read): Move {
   }
   if (how.twist) twist(frame, how.twist * ease(clamp((at - 0.2) / 0.4)));
   const grip = palm(frame, 'L');
+  // No bat was in the recording: between his hands.
+  if (how.clip === 'cover') {
+    grip.add(palm(frame, 'R')).multiplyScalar(0.5);
+    // The arms go out after the ball, and fold a little as the bat comes up.
+    const out = ease(clamp(on / 0.14)) * (1 - 0.45 * ease(clamp((on - 0.22) / 0.4)));
+    grip.add(new Vector3(0.1, 0.07, -0.2).multiplyScalar(out));
+  }
   const near = clamp(into);
   if (how.grip) {
     // The hands come down over the ball, and go on from there by the recording.
@@ -408,6 +578,8 @@ function play(now: number, shot: Shot, see: Read): Move {
     // A pull at a low ball: the bat hangs down to it.
     const hang = kind === 'pull' ? 0.28 * clamp((0.95 - shot.ball.y) / 0.42) : 0;
     const to = shot.ball.clone().add(new Vector3(gx + hang * 0.35, gy + hang, gz));
+    // A full one he meets low on the bat, not on his knees; a push the more so.
+    if (how.clip === 'cover' && see.length === 'FULL') to.y += shot.how === 'BIG' ? 0.07 : 0.13;
     to.y = Math.min(1.3, to.y);
     grip.lerp(to, ease(near) * (1 - ease(clamp(on / 0.16))));
   }
@@ -423,6 +595,10 @@ function play(now: number, shot: Shot, see: Read): Move {
       grip.x = mix(grip.x, shot.ball.x - 0.32, 0.8 * near) + 0.22 * done;
       grip.y = mix(grip.y, shot.ball.y + 0.2, near) + 0.4 * done;
       grip.z = mix(grip.z, shot.ball.z + 0.42, 0.8 * near);
+    } else if (kind === 'flick') {
+      grip.x = mix(grip.x, shot.ball.x - 0.1, 0.7 * near) - 0.2 * done;
+      grip.z = mix(grip.z, shot.ball.z - 0.02, 0.85 * near);
+      grip.y = Math.max(grip.y, shot.ball.y + 0.5) + 0.12 * done;
     } else if (kind === 'sweep') {
       grip.x = mix(grip.x, shot.ball.x - 0.5, 0.7 * near) - 0.18 * done;
       grip.y = mix(grip.y, shot.ball.y + 0.2, near) + 0.42 * done;
@@ -434,23 +610,35 @@ function play(now: number, shot: Shot, see: Read): Move {
       grip.y = Math.max(grip.y, shot.ball.y + 0.5);
     }
   }
-  const w = Math.exp(-(((now - shot.contact) / 0.05) ** 2));
-  // The middle of the blade to the ball; past it, when he misses.
-  const to = shot.ball.clone();
-  if (!shot.hits) to.y += 0.17;
-  const line = to.clone().sub(grip);
-  const reach = Math.min(0.68, Math.max(0.5, line.length()));
-  line.normalize();
-  dir.lerp(line, w).normalize();
-  grip.lerp(to.addScaledVector(line, -reach), w);
+  return { kind, clip: how.clip, frame, grip, dir };
+}
+
+function play(now: number, shot: Shot, see: Read): Move {
+  if (now > shot.contact + HOLD_S) return watch(now, shot, see);
+  const { how } = shot;
+  if (how === 'LEAVE') return leave(now, shot, see);
+  const { kind, clip: of, frame, grip, dir } = swing(now, { ...shot, how }, see);
+  // Steered so that the middle of the blade is at the ball at that very moment (past it, when he misses). It
+  // is the whole way that is moved over: the bat keeps its own pace through the ball.
+  const w = Math.exp(-(((now - shot.contact) / 0.075) ** 2));
+  if (w > 0.002) {
+    const then = swing(shot.contact, { ...shot, how }, see);
+    const to = shot.ball.clone();
+    // Beaten: over the ball, or with a straight bat past its edge.
+    if (!shot.hits && of === 'cover') to.x -= 0.14;
+    else if (!shot.hits) to.y += 0.17;
+    const line = to.clone().sub(then.grip);
+    const reach = Math.min(0.68, Math.max(0.5, line.length()));
+    line.normalize();
+    grip.addScaledVector(to.addScaledVector(line, -reach).sub(then.grip), w);
+    const turn = new Quaternion().setFromUnitVectors(then.dir, line);
+    dir.applyQuaternion(new Quaternion().slerp(turn, w)).normalize();
+  }
   leanTo(frame, { grip, dir });
   reachable(frame);
-  return {
-    state: kind,
-    fade: how.clip === 'push' ? 0.12 : 0.08,
-    frame,
-    bat: { grip, dir },
-  };
+  // Blended in before the ball is there, or the bat would be late for it.
+  const fade = Math.min(of === 'push' ? 0.12 : 0.08, (shot.contact - shot.pressed) * 0.7);
+  return { state: kind, fade, frame, bat: { grip, dir } };
 }
 
 /** Ready for the ball: knees soft, weight on the balls of his feet, head over his toes. */
@@ -533,6 +721,10 @@ const ENDS = {
   striker: { from: { x: -0.5, z: 17.7 }, to: { x: -1.75, z: 0.2 } },
   partner: { from: { x: 1.35, z: -0.55 }, to: { x: 1.45, z: 17.6 } },
 } as const;
+const ENDS_LEFT = {
+  striker: { from: ENDS.striker.from, to: { x: 1.75, z: 0.2 } },
+  partner: { from: { x: -1.35, z: -0.55 }, to: { x: -1.45, z: 17.6 } },
+} as const;
 /** Seconds for one length, and for the turn. */
 export const LENGTH_S = 2.75;
 const TURN_S = 0.35;
@@ -543,8 +735,10 @@ export function runnerMove(
   now: number,
   since: number | null,
   runs: number,
+  /** A left-arm bowler, or one from around the wicket, comes past on the other side: they keep away from him. */
+  left = false,
 ): Move | null {
-  const { from, to } = ENDS[who];
+  const { from, to } = (left ? ENDS_LEFT : ENDS)[who];
   const go = since === null ? -1 : since - (who === 'striker' ? 0.42 : 0.25);
   if (runs < 1 || runs > 2 || go < 0) {
     if (who === 'striker') return null;
@@ -573,9 +767,15 @@ export function runnerMove(
 // ---- What it means to them --------------------------------------------------------------------------------
 
 /** Out: a look at the ground, and the long walk; `s` seconds since he knew. */
-export function sadMove(now: number, s: number, see: Read = STILL): Move {
+export function sadMove(
+  now: number,
+  s: number,
+  see: Read = STILL,
+  /** Where it was, if not at the crease. */
+  at?: { x: number; z: number },
+): Move {
   const c = clip('sad');
-  const [x, z] = [DRIVE_AT.x + see.x, DRIVE_AT.z + see.z * ALONG];
+  const [x, z] = at ? [at.x, at.z] : [DRIVE_AT.x + see.x, DRIVE_AT.z + see.z * ALONG];
   const heading = 1.75;
   const far = Math.max(0, s - 0.5) * 1.05;
   const frame =
@@ -594,6 +794,99 @@ export function sadMove(now: number, s: number, see: Read = STILL): Move {
     frame,
     bat: carry(frame, heading, false),
   };
+}
+
+/** To the pavilion and out of it (docs/adr/0106), on its own ground: x across, z out towards the middle. */
+export const DECK = { high: 1.4, from: 0.2, foot: 2.6 } as const;
+export const deckAt = (z: number) =>
+  DECK.high * (1 - clamp((z - DECK.from) / (DECK.foot - DECK.from)));
+/** When the new man starts out, and how long all of it takes: with one to come, and without. */
+export const CHANGE = { next: 2.3, whole: 7.2, last: 4.2 } as const;
+/** The man who is out goes up the steps, head down; the next one comes down them. `s`: seconds since the cut. */
+export function changeMove(
+  who: 'GONE' | 'NEXT',
+  now: number,
+  s: number,
+): { move: Move; x: number; z: number } {
+  const goes = who === 'GONE';
+  const on = goes ? s : Math.max(0, s - CHANGE.next);
+  const [pace, x] = goes ? [1.32, 0.62] : [1.72, -0.62];
+  const z = goes ? Math.max(-3, 5.2 - pace * s) : -1.3 + pace * on;
+  const heading = goes ? Math.PI : 0;
+  const c = clip(goes ? 'sad' : 'walk');
+  const moving = goes ? z > -3 : on > 0;
+  const frame = moving
+    ? centre(c.at(c.key + ((goes ? pace * s : pace * on) / (c.stride * 1.08)) * c.length, true))
+    : centre(clip('stand').sway(now * 0.5));
+  place(frame, x, deckAt(z), z, heading);
+  // Up a stair the feet come a little higher.
+  const bat = carry(frame, heading, false);
+  if (!goes && moving) bat.dir.set(0.12, -0.9 + 0.25 * Math.sin(on * 5), 0.42).normalize();
+  return { move: { state: `${who}${moving}`, fade: 0.3, frame, bat }, x, z };
+}
+/** In his chair, watching: forward or back in it, and clapping when there is something to clap. */
+export function sitMove(now: number, no: number, claps: boolean): Frame {
+  const f = new Float32Array(48);
+  const k = Math.sin(now * 0.35 + no * 2.1);
+  const over = [0.34, 0.05, 0.42, 0.16, 0.28][no % 5] ?? 0.2;
+  const tilt = over + 0.05 * k;
+  const put = (i: number, x: number, y: number, z: number) => setPoint(f, i, new Vector3(x, y, z));
+  const up = (l: number, x: number, ahead = 0) =>
+    [x, 0.53 + l * Math.cos(tilt), l * Math.sin(tilt) + ahead] as const;
+  put(POINT.hips, 0, 0.53, 0);
+  put(POINT.neck, ...up(0.6, 0));
+  const wide = 0.12 + 0.05 * ((no * 7) % 3);
+  for (const [s, hip, knee, ankle, toe, shoulder, elbow, wrist] of [
+    [
+      1,
+      POINT.hipL,
+      POINT.kneeL,
+      POINT.ankleL,
+      POINT.toeL,
+      POINT.shoulderL,
+      POINT.elbowL,
+      POINT.wristL,
+    ],
+    [
+      -1,
+      POINT.hipR,
+      POINT.kneeR,
+      POINT.ankleR,
+      POINT.toeR,
+      POINT.shoulderR,
+      POINT.elbowR,
+      POINT.wristR,
+    ],
+  ] as const) {
+    put(hip, 0.095 * s, 0.53, 0);
+    put(knee, wide * s, 0.54, 0.43);
+    const out = no % 2 ? 0.42 : 0.5;
+    put(ankle, wide * s, 0.09, out);
+    put(toe, (wide + 0.03) * s, 0.06, out + 0.15);
+    put(shoulder, ...up(0.47, 0.185 * s));
+    if (claps) {
+      const beat = 0.03 + 0.07 * Math.abs(Math.sin(now * 7.5 + no));
+      put(elbow, 0.25 * s, 0.84, 0.22 + tilt * 0.4);
+      put(wrist, beat * s, 0.98, 0.4 + tilt * 0.4);
+    } else {
+      put(elbow, 0.23 * s, 0.78, 0.18 + tilt * 0.45);
+      put(wrist, (wide - 0.05) * s, 0.62, 0.36);
+    }
+  }
+  return f;
+}
+
+/** "How's that?": both arms up to the umpire, down in the knees; `s` seconds since the ball hit the pads. */
+export function appealMove(now: number, s: number, x: number, z: number, no = 0): Move {
+  const yaw = Math.atan2(UMPIRE.x - x, UMPIRE.z - z);
+  const frame = centre(clip('ready').sway(now * 0.8 + no));
+  const w = ease(clamp((s - no * 0.06) / 0.3));
+  crouch(frame, 0.08 + 0.05 * Math.sin(now * 6 + no));
+  const v = (a: number, b: number, c: number) => new Vector3(a, b, c);
+  const wave = 0.08 * Math.sin(now * 8 + no);
+  arm(frame, 'L', w, v(0.42, 0.75, 0.55 + wave), v(0.18, 1, 0.25));
+  arm(frame, 'R', w, v(-0.42, 0.75, 0.55 - wave), v(-0.18, 1, 0.25));
+  return { state: 'appeal', fade: 0.22, frame: place(frame, x, 0, z, yaw) };
 }
 
 /** A six: the bat raised to the stands, `s` seconds since he began. */
@@ -640,7 +933,7 @@ export function roundMove(s: number, no: number): Move {
 // ---- The umpire -------------------------------------------------------------------------------------------
 
 export const UMPIRE = { x: 1.05, z: -4.6 };
-export type Signal = 'FOUR' | 'SIX' | 'OUT' | 'WIDE';
+export type Signal = 'FOUR' | 'SIX' | 'OUT' | 'WIDE' | 'NOT_OUT';
 /** An arm held out: straight, or with the forearm its own way. */
 function arm(f: Frame, side: 'L' | 'R', w: number, upper: Vector3, fore = upper) {
   const [s, e, h] =
@@ -658,7 +951,8 @@ function arm(f: Frame, side: 'L' | 'R', w: number, upper: Vector3, fore = upper)
 /** `s` seconds since he began to signal. */
 export function umpireMove(now: number, signal: Signal | null, s: number): Move {
   const frame = place(centre(clip('stand').sway(now * 0.4)), UMPIRE.x, 0, UMPIRE.z);
-  if (!signal || s <= 0) return { state: 'stand', fade: 0.3, frame };
+  // Not out: he only shakes his head.
+  if (!signal || s <= 0 || signal === 'NOT_OUT') return { state: 'stand', fade: 0.3, frame };
   const w = ease(clamp(s / 0.4));
   const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
   if (signal === 'SIX') {
@@ -679,49 +973,40 @@ export function umpireMove(now: number, signal: Signal | null, s: number): Move 
 // ---- The bowler -------------------------------------------------------------------------------------------
 
 export const BOWLER_X = -0.62;
-/** The delivery clip begins this long before the ball leaves his hand. */
-const BOUND = 0.475;
+/** So far to the other side when he comes from around the wicket. */
+export const ROUND_X = 1.28;
+/** The delivery begins this long before the ball leaves his hand: as he leaps into it. */
+const BOUND = clip('over').key;
 /** Metres a second as he comes to the crease: a fast bowler's. */
 const RUN_SPEED = 5.9;
 /** Where the hips are at the release, so that the front foot lands on the crease. */
 const RELEASE_Z = -0.42;
-/** How much longer his last stride is than the recording's. */
-const LONGER = 0.21;
 const bowlRoot = (() => {
-  const c = clip('bowl');
-  const start = c.at(c.key - BOUND);
-  return { startZ: RELEASE_Z + (start[2] ?? 0) - LONGER, startX: start[0] ?? 0 };
+  const start = clip('over').at(0);
+  return { startZ: RELEASE_Z + (start[2] ?? 0), startX: start[0] ?? 0 };
 })();
 const RUN_FROM = -14.2;
 /** A spinner: a few steps, and all of it slower. */
-const STROLL_FROM = -4.4;
-const SPIN_PACE = 0.78;
+const STROLL_FROM = -7;
+const SPIN_PACE = 0.86;
 
 const DEG = Math.PI / 180;
 /** The last stride: long, over a front leg that stays firm, the trunk going over it to the left. */
 function deliverOver(f: Frame, t: number, how: { knee: number; left: number; on: number }) {
-  // The back foot is down further back; the body comes on from there and the front foot lands on the crease.
-  const come = LONGER * (1 - ease(clamp((t + BOUND) / 0.4)));
-  const drag = LONGER * (1 - ease(clamp((t + 0.16) / 0.24)));
-  const over = 0.17 * ease(clamp((t + 0.16) / 0.16)) * (1 - ease(clamp((t - 0.1) / 0.3)));
-  carryBody(f, 0, 0, over - come);
-  moveFoot(f, 'L', 0, 0, -come);
-  moveFoot(f, 'R', 0, 0, -drag);
   const w = ease(clamp((t + 0.2) / 0.18)) * (1 - ease(clamp((t - 0.08) / 0.3)));
   lean(f, how.left * w, how.on * w);
   brace(f, 'L', how.knee, ease(clamp((t + 0.2) / 0.12)) * (1 - ease(clamp((t - 0.06) / 0.3))));
   reachable(f);
 }
-const FAST = { knee: 164, left: 12, on: 10 } as const;
-const SPINNER = { knee: 158, left: 4, on: 6 } as const;
+const FAST = { knee: 164, left: 12, on: 6 } as const;
+const SPINNER = { knee: 160, left: 5, on: 2 } as const;
 /** The bowling arm, straight all the way over: turned about the shoulder, laid over the recording. */
 function straightArm(f: Frame, t: number) {
-  const w = ease(clamp((t + 0.4) / 0.12)) * (1 - ease(clamp((t - 0.07) / 0.14)));
+  const w = ease(clamp((t + 0.27) / 0.1)) * (1 - ease(clamp((t - 0.06) / 0.17)));
   if (w <= 0) return;
+  // From behind him at the height of the shoulder, faster and faster, to the top.
   const a =
-    t < 0
-      ? mix(-205, 4, clamp((t + 0.34) / 0.34) ** 1.35) * DEG
-      : mix(4, 120, clamp(t / 0.17)) * DEG;
+    t < 0 ? mix(-112, 4, clamp((t + 0.24) / 0.24) ** 1.7) * DEG : mix(4, 130, clamp(t / 0.2)) * DEG;
   const s = point(f, POINT.shoulderR);
   const dir = new Vector3(
     -0.1 - 0.12 * Math.sin(Math.abs(a)),
@@ -739,6 +1024,35 @@ function straightArm(f: Frame, t: number) {
   }
 }
 
+/** The other way round, across the middle of the pitch: left hand for right. */
+export function mirror(f: Frame): Frame {
+  const out = Float32Array.from(f);
+  for (let i = 0; i < 16; i++) {
+    const right = i % 2 === (i < POINT.neck ? 0 : 1);
+    const from = i === POINT.hips || i === POINT.neck ? i : right ? i - 1 : i + 1;
+    out[i * 3] = -(f[from * 3] ?? 0);
+    out[i * 3 + 1] = f[from * 3 + 1] ?? 0;
+    out[i * 3 + 2] = f[from * 3 + 2] ?? 0;
+  }
+  return out;
+}
+
+/** A left-handed batter: the right-hander's movement in the mirror, bat and all. */
+export const leftHanded = (m: Move): Move => ({
+  ...m,
+  frame: mirror(m.frame),
+  ...(m.bat
+    ? {
+        bat: {
+          ...m.bat,
+          left: true,
+          grip: m.bat.grip.clone().setX(-m.bat.grip.x),
+          dir: m.bat.dir.clone().setX(-m.bat.dir.x),
+        },
+      }
+    : {}),
+});
+
 /** `t` seconds from the release: negative before it, null while he waits; `runS` the length of the run-up. */
 export function bowlerMove(
   now: number,
@@ -748,11 +1062,42 @@ export function bowlerMove(
   /** A throw to him: when it comes, and from which way. */
   gets: { at: number; yaw: number } | null = null,
   spin = false,
+  left = false,
+  /** From around the wicket: past the other side of the stumps. */
+  round = false,
 ): Move {
+  if (left) {
+    const m = bowlerMove(
+      now,
+      t,
+      runS,
+      out,
+      gets && { ...gets, yaw: -gets.yaw },
+      spin,
+      false,
+      round,
+    );
+    return { ...m, frame: mirror(m.frame) };
+  }
+  if (round) {
+    const m = bowlerMove(now, t, runS, out, gets, spin);
+    // The same movement beside it, and then off the pitch to his own side.
+    const off =
+      m.state === 'bowl' || m.state === 'watch'
+        ? slows(t ?? 0)
+        : m.state === 'cheer'
+          ? slows(1.4)
+          : m.state === 'catch'
+            ? RESTS
+            : 0;
+    const by = ROUND_X + off * 0.9;
+    for (let i = 0; i < m.frame.length; i += 3) m.frame[i] = (m.frame[i] ?? 0) + by;
+    return { ...m, state: `${m.state} round` };
+  }
   if (spin && t !== null && t > -runS && t < 0.75) return spinMove(t);
   const markZ = spin ? STROLL_FROM : RUN_FROM;
   const run = clip('run');
-  const deliver = clip('bowl');
+  const deliver = clip('over');
   if (t === null || t < -runS) {
     const frame = place(centre(clip('wait').sway(now * 0.5)), BOWLER_X, 0, markZ);
     return { state: 'wait', fade: 0.4, frame };
@@ -766,14 +1111,13 @@ export function bowlerMove(
     const slow = Math.min(1, far / (RUN_SPEED * whole));
     const share = slow >= 1 ? gone : gone ** (1 + (1 - slow));
     const z = RUN_FROM + far * share;
-    // The right foot lands as the delivery begins.
-    const round = (z - bowlRoot.startZ) / (run.stride * 1.12);
+    // The left foot pushes off as the leap begins.
+    const round = (z - bowlRoot.startZ) / (run.stride * 1.12) + 0.5;
     // Longer strides the faster he goes.
     const frame = place(
       run.at(run.key + round * run.length, true),
       BOWLER_X + bowlRoot.startX,
-      // The leap into his delivery.
-      0.2 * Math.sin(Math.PI * clamp(1 - left / 0.3)),
+      0,
       z,
     );
     return { state: 'run', fade: 0.3, frame };
@@ -789,7 +1133,7 @@ export function bowlerMove(
     place(frame, x, 0, z);
     deliverOver(frame, t, FAST);
     straightArm(frame, t);
-    return { state: 'bowl', fade: 0.1, frame };
+    return { state: 'bowl', fade: 0.16, frame };
   }
   if (gets && now > gets.at - 0.35) {
     const c = clip('catch');
@@ -809,13 +1153,13 @@ export function bowlerMove(
 }
 /** The spinner's stroll, his turn at the crease and the arm coming over slowly. */
 function spinMove(t: number): Move {
-  const c = clip('bowl');
+  const c = clip('over');
   const begins = -BOUND / SPIN_PACE;
   if (t < begins) {
     const walk = clip('walk');
     const far = bowlRoot.startZ - STROLL_FROM;
-    // About 2.3 metres a second at the end; he waits until it is time.
-    const whole = 2.1;
+    // About 2.5 metres a second; he waits until it is time.
+    const whole = 1.5;
     const gone = clamp(1 - (begins - t) / whole);
     const z = STROLL_FROM + far * gone ** 1.35;
     if (gone <= 0)
@@ -824,7 +1168,7 @@ function spinMove(t: number): Move {
         fade: 0.4,
         frame: place(centre(clip('wait').sway(t * 0.5 + 9)), BOWLER_X, 0, STROLL_FROM),
       };
-    const round = (z - bowlRoot.startZ) / (walk.stride * 1.12);
+    const round = (z - bowlRoot.startZ) / (walk.stride * 1.12) + 0.5;
     const x = BOWLER_X + bowlRoot.startX;
     return {
       state: 'stroll',
@@ -835,7 +1179,9 @@ function spinMove(t: number): Move {
   const slow = t * SPIN_PACE;
   const frame = c.at(c.key + slow);
   const { x, z } = after(Math.min(slow, 0.1));
-  place(frame, x, 0, z + Math.max(0, slow - 0.1) * 0.35);
+  // Half the leap: he has no run to take it from.
+  const low = Math.min(frame[POINT.ankleL * 3 + 1] ?? 0, frame[POINT.ankleR * 3 + 1] ?? 0) - 0.1;
+  place(frame, x, -0.55 * Math.max(0, low), z + Math.max(0, slow - 0.1) * 0.35);
   // Side on, his shoulder to the batter, and then all the way round on his front foot.
   twist(
     frame,
@@ -849,13 +1195,20 @@ function spinMove(t: number): Move {
 /** Where he has come to rest by then. */
 const BASE = { x: -1.08, z: 0.9 };
 /** The bowler's hands as he takes a throw. */
-export const thrownTo = (yaw: number) => hands('CATCH', BASE.x, BASE.z, yaw);
+export const thrownTo = (yaw: number, left = false, round = false) => {
+  const h = hands('CATCH', baseX(false, round), BASE.z, left ? -yaw : yaw);
+  return left ? h.setX(-h.x) : h;
+};
 export const BOWLER_BASE = BASE;
+/** Across: with this arm, from this side of the stumps. */
+export const baseX = (left: boolean, round: boolean): number =>
+  (left ? -1 : 1) * (BASE.x + (round ? ROUND_X + RESTS * 0.9 : 0));
 /** The delivery's place: the pace of the run dies away. */
+const RESTS = 0.7;
+const slows = (t: number) => (t > 0.1 ? RESTS * (1 - Math.exp(-(t - 0.1) * 1.6)) : 0);
 function after(t: number) {
-  const carry = 0.3 * (1 - Math.exp(-(t + BOUND) * 6)) - 0.3 * (1 - Math.exp(-BOUND * 6));
-  const on = t > 0.1 ? 0.9 * (1 - Math.exp(-(t - 0.1) * 1.6)) : 0;
-  return { x: BOWLER_X - on * 0.45, z: RELEASE_Z + carry + on };
+  const on = slows(t);
+  return { x: BOWLER_X - on * 0.45, z: RELEASE_Z + on };
 }
 /** Off the ground for joy, twice. */
 const leap = (s: number) => (s < 1.3 ? 0.32 * Math.max(0, Math.sin(s * Math.PI * 1.55)) : 0);

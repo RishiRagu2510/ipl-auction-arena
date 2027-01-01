@@ -64,6 +64,66 @@ function crowd(ms: number, gain: number) {
   }
 }
 
+/** Noise through a filter, gone in `ms`: a knock of wood, a rattle. */
+function knock(ms: number, gain: number, freq: number, q: number) {
+  try {
+    ctx ??= new AudioContext();
+    const n = Math.ceil((ctx.sampleRate * ms) / 1000);
+    const buffer = ctx.createBuffer(1, n, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+    const src = ctx.createBufferSource();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    src.buffer = buffer;
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    g.gain.value = gain;
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start();
+  } catch {
+    // No audio on this device: stay silent.
+  }
+}
+
+/** The ground's murmur for as long as a match is on; returns how to end it. */
+export function murmur(): () => void {
+  try {
+    ctx ??= new AudioContext();
+    const c = ctx;
+    const n = c.sampleRate * 4;
+    const buffer = c.createBuffer(1, n, c.sampleRate);
+    const data = buffer.getChannelData(0);
+    let low = 0;
+    for (let i = 0; i < n; i++) {
+      low += (Math.random() * 2 - 1 - low) * 0.12;
+      // The two ends are the same, so that the round is not heard.
+      data[i] = low * Math.min(1, i / 4000, (n - i) / 4000);
+    }
+    const src = c.createBufferSource();
+    const f = c.createBiquadFilter();
+    const g = c.createGain();
+    src.buffer = buffer;
+    src.loop = true;
+    f.type = 'bandpass';
+    f.frequency.value = 520;
+    f.Q.value = 0.5;
+    g.gain.setValueAtTime(0.0001, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.09, c.currentTime + 1.5);
+    src.connect(f).connect(g).connect(c.destination);
+    src.start();
+    return () => {
+      g.gain.cancelScheduledValues(c.currentTime);
+      g.gain.setValueAtTime(0.06, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.4);
+      src.stop(c.currentTime + 0.45);
+    };
+  } catch {
+    return () => {};
+  }
+}
+
 /** Notes one after another: [frequency, starts after ms, lasts ms]. */
 const tune = (notes: [number, number, number][], type: OscillatorType = 'triangle') => {
   for (const [freq, at, ms] of notes) setTimeout(() => tone(freq, ms, 0.14, type), at);
@@ -89,6 +149,27 @@ export function countdownCue(secondsLeft: number): 'tick' | 'last' | null {
 }
 
 export const sounds = {
+  // The timing match in 3D: bat on ball (cleaner the better it is timed), the stumps, and the crowd.
+  bat: (clean: boolean) => {
+    knock(clean ? 90 : 60, clean ? 1.6 : 0.8, clean ? 1500 : 800, 1.6);
+    tone(clean ? 420 : 230, clean ? 70 : 50, clean ? 0.16 : 0.08, 'triangle');
+  },
+  stumps: () => {
+    for (const [i, f] of [2100, 1700, 2500, 1900].entries())
+      setTimeout(() => knock(80, 1.1, f, 4), i * 45);
+  },
+  roar: () => crowd(3200, 0.34),
+  cheer: () => crowd(2000, 0.22),
+  groan: () => {
+    crowd(1500, 0.1);
+    tune(
+      [
+        [196, 0, 500],
+        [165, 260, 700],
+      ],
+      'sine',
+    );
+  },
   bid: () => {
     tone(990, 70, 0.06, 'sine');
     setTimeout(() => tone(1320, 80, 0.05, 'sine'), 60);

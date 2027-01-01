@@ -71,8 +71,8 @@ const PARTS: Array<{ id: string; title: string; points: ReactNode[] }> = [
     id: 'quick',
     title: 'Want to practise?',
     points: [
-      'Once the auction is over, start a Quick match in the room: 5 overs a side against the computer or a friend. It does not count in the table.',
-      'On the same tab you can try a 2-over match with timing: hit left, right or behind you as the ball reaches the gold line, and stop the meter on green to bowl. It is a trial, against the computer only.',
+      'Once the auction is over, open Quick match in the room and choose a game. Neither counts in the table. Hand cricket is 5 overs a side, against the computer or a friend.',
+      'The match in 3D is 2 overs a side with the players you bought, against the computer: swipe as the ball reaches the gold line to wherever in the ground you want to hit it (tap to block), look for the gaps on the small map; with a mouse, flick it; to bowl, drag the cursor to where the ball is to pitch, choose the ball (swing for fast bowlers, a spinner’s own kinds for spinners) and swipe up: stop the swing or spin dial first, then the speed dial, and he bowls. More of either is harder to hit, but misses its spot more often; change your pace to surprise the batter. “Over” and “Around” choose the side of the stumps he bowls from. Choose the pitch before you start: flat helps batters, green fast bowlers, dry spinners. While you bowl, “Set field” puts your nine men where you want them. If an LBW decision goes against you, you have one review in each innings. Star batters have a little more time to hit; star bowlers leave a little less.',
     ],
   },
 ];

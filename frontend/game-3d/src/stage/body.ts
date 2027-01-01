@@ -140,15 +140,20 @@ export interface Kit {
   bare?: boolean;
   /** 0 clean shaven, 1 a full beard. */
   beard?: number;
+  /** White sun cream on his cheeks. */
+  zinc?: boolean;
 }
 
 /** The front of the shirt on the left half, the back on the right; white where the trim's colour goes. */
-function print(number: string) {
-  const el = document.createElement('canvas');
-  el.width = 1024;
-  el.height = 512;
+function draw(el: HTMLCanvasElement, name: string, big: string) {
   const c = el.getContext('2d');
   if (c) {
+    const fit = (text: string, size: number, most: number) => {
+      c.font = `900 ${size}px Inter, system-ui, sans-serif`;
+      const wide = c.measureText(text).width;
+      if (wide > most)
+        c.font = `900 ${Math.floor((size * most) / wide)}px Inter, system-ui, sans-serif`;
+    };
     c.fillStyle = '#000';
     c.fillRect(0, 0, 1024, 512);
     c.fillStyle = '#fff';
@@ -156,11 +161,17 @@ function print(number: string) {
     c.textBaseline = 'middle';
     c.font = '900 74px Inter, system-ui, sans-serif';
     c.fillText('ARENA', 256, 200);
-    c.font = '900 52px Inter, system-ui, sans-serif';
-    c.fillText('ARENA', 768, 92);
-    c.font = '900 270px Inter, system-ui, sans-serif';
-    c.fillText(number, 768, 290);
+    fit(name, 74, 400);
+    c.fillText(name, 768, 92);
+    fit(big, 270, 285);
+    c.fillText(big, 768, 290);
   }
+}
+function print(number: string) {
+  const el = document.createElement('canvas');
+  el.width = 1024;
+  el.height = 512;
+  draw(el, 'ARENA', number);
   const t = new CanvasTexture(el);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
@@ -168,8 +179,8 @@ function print(number: string) {
 }
 
 const PAINT = /* glsl */ `
-uniform vec3 uShirt, uTrim, uTrousers, uSkin;
-uniform float uHat, uBeard;
+uniform vec3 uShirt, uTrim, uTrousers, uSkin, uInk;
+uniform float uHat, uBeard, uZinc;
 uniform sampler2D uPrint;
 varying vec3 vRest;
 varying float vShade;
@@ -193,6 +204,17 @@ vec3 face(vec3 p, out float rough) {
   c = mix(c, uSkin * vec3(1.1, 0.88, 0.84), 0.45 * warm);
   vec3 hair = vec3(0.012, 0.009, 0.008) * (0.7 + 0.9 * noise3(vec3(p.x * 160.0, p.y * 40.0, p.z * 60.0)));
   float grain = noise3(p * 420.0);
+  float front = smoothstep(0.045, 0.075, p.z);
+  // Freckled and uneven from years in the sun; darker in the hollows of the eyes, beside the nose, under the lip.
+  c *= 1.0 - 0.1 * smoothstep(0.62, 0.8, noise3(p * 240.0)) * front;
+  float hollow = exp(-pow(length(vec2((ax - 0.031) / 0.022, (p.y - 1.7145) / 0.0125)), 2.0));
+  float crease = exp(-pow((ax - 0.0225 - (1.655 - p.y) * 0.55) / 0.0036, 2.0)) * smoothstep(1.628, 1.64, p.y) * (1.0 - smoothstep(1.652, 1.664, p.y));
+  float under = exp(-pow((p.y - 1.611) / 0.0045, 2.0)) * (1.0 - smoothstep(0.012, 0.024, ax));
+  float wing = exp(-pow(length(vec2((ax - 0.0155) / 0.0036, (p.y - 1.657) / 0.008)), 2.0));
+  c *= 1.0 - front * (0.3 * hollow + 0.2 * crease + 0.24 * under + 0.3 * wing);
+  c = mix(c, uSkin * vec3(0.72, 0.52, 0.47), 0.18 * front * exp(-pow(length(vec2((ax - 0.0343) / 0.017, (p.y - 1.6985) / 0.0055)), 2.0)));
+  // Nostrils.
+  c *= 1.0 - 0.7 * (1.0 - smoothstep(0.7, 1.2, length(vec2((ax - 0.0075) / 0.0042, (p.y - 1.6525) / 0.0024)))) * step(0.1, p.z);
   // Beard and moustache, cut close.
   float edge = 1.603 + 1.5 * max(0.0, ax - 0.027);
   float jaw = (1.0 - smoothstep(edge - 0.006, edge + 0.004, p.y)) * smoothstep(-0.012, 0.012, p.z) * smoothstep(1.562, 1.58, p.y);
@@ -206,12 +228,17 @@ vec3 face(vec3 p, out float rough) {
   float arch = 1.7325 + 0.0035 * sin((ax - 0.014) * 70.0) - 0.1 * max(0.0, ax - 0.046);
   float brow = (1.0 - smoothstep(0.0024, 0.0046, abs(p.y - arch))) * smoothstep(0.012, 0.017, ax) * (1.0 - smoothstep(0.052, 0.058, ax)) * step(0.05, p.z);
   c = mix(c, hair, brow * (0.7 + 0.3 * grain));
+  // White cream across the cheekbones against the sun.
+  float cream = (1.0 - smoothstep(0.0042, 0.0062, abs(p.y - 1.6865 - (ax - 0.045) * 0.22))) * smoothstep(0.029, 0.033, ax) * (1.0 - smoothstep(0.056, 0.061, ax)) * front;
+  c = mix(c, vec3(0.86, 0.87, 0.86), uZinc * cream * (0.72 + 0.28 * grain));
   float lid = length(vec2((ax - 0.0343) / 0.0165, (p.y - 1.7092) / 0.0082)) * step(0.05, p.z);
   c = mix(c, uSkin * 0.3, (1.0 - smoothstep(0.86, 1.12, lid)) * step(0.01, lid) * 0.85);
   float ear = smoothstep(0.074, 0.08, ax) * smoothstep(1.65, 1.66, p.y) * (1.0 - smoothstep(1.738, 1.75, p.y));
   float line = 1.695 + 0.092 * smoothstep(-0.015, 0.07, p.z) - 0.045 * smoothstep(0.01, -0.07, p.z);
   float top = cut(line + 0.004 * noise3(p * 300.0), p.y) * (1.0 - ear);
   c = mix(c, uHat > 0.5 ? mix(hair, uTrim, step(1.785, p.y)) : hair, top);
+  // Damp on the forehead and the nose.
+  rough = mix(0.5, 0.34, front * (smoothstep(1.735, 1.76, p.y) + exp(-pow(ax / 0.012, 2.0)) * step(1.65, p.y)) * (0.6 + 0.4 * grain));
   rough = mix(rough, 0.8, max(top, uBeard * jaw));
   return c;
 }
@@ -222,7 +249,7 @@ vec3 dress(vec3 p, out float rough) {
   if (is(0.0)) {
     cloth = 0.0;
     if (ax < 0.13 && p.y > 1.45) return face(p, rough);
-    rough = 0.55;
+    rough = 0.44 + 0.2 * noise3(p * 40.0);
     // Knuckles and the palm's lines are a little darker.
     return uSkin * (0.93 + 0.14 * noise3(p * 60.0)) * (1.0 - 0.14 * step(0.62, t) * noise3(p * 130.0));
   }
@@ -234,8 +261,15 @@ vec3 dress(vec3 p, out float rough) {
     c = mix(c, vec3(0.06, 0.03, 0.014) * (0.7 + 0.8 * smoothstep(0.001, 0.0055, r)), 1.0 - smoothstep(0.0055, 0.0063, r));
     c = mix(c, vec3(0.002), 1.0 - smoothstep(0.0024, 0.003, r));
     c = mix(c, vec3(1.0), 1.0 - smoothstep(0.0008, 0.0015, length(vec2(p.x - sign(p.x) * 0.0343 - 0.002, p.y - 1.7115))));
-    // In the shade of the lid.
-    return c * (1.0 - 0.45 * smoothstep(1.7105, 1.716, p.y));
+    // Between the lids; the upper one covers the top of the iris.
+    float open = 1.0 - pow(abs(q.x) / 0.0165, 2.0);
+    float upper = cut(1.7086 + 0.0044 * open, p.y);
+    float lower = 1.0 - cut(1.7086 - 0.0042 * open, p.y);
+    c *= 1.0 - 0.55 * smoothstep(1.7086 + 0.0012 * open, 1.7086 + 0.0046 * open, p.y);
+    float skinned = max(upper, lower);
+    rough = mix(rough, 0.5, skinned);
+    vec3 flesh = uSkin * (0.78 + 0.1 * noise3(p * 200.0)) * (1.0 - 0.72 * (1.0 - smoothstep(0.0, 0.0013, abs(p.y - 1.7086 - 0.0044 * open))));
+    return mix(c * 0.86, flesh, skinned);
   }
   if (is(6.0)) {
     cloth = 0.0; rough = 0.6;
@@ -262,7 +296,11 @@ vec3 dress(vec3 p, out float rough) {
   }
   // The collar: a band of its own round the neck.
   float neck = length(vec2(ax / 0.1, (p.z + 0.006) / 0.072));
-  if (neck < 1.26 && p.y > 1.45) return mix(uTrim, uTrim * 0.6, 1.0 - cut(0.016, abs(neck - 1.24)));
+  if (neck < 1.26 && p.y > 1.45) {
+    // Inside it is dark; its edge is stitched, with a thin line of the shirt.
+    vec3 s = mix(uTrim * 0.35, uTrim, cut(1.12, neck));
+    return mix(s, mix(uTrim, uShirt, 0.8), 1.0 - cut(0.008, abs(neck - 1.215)));
+  }
   if (ax > 0.2 && t > 0.1) {
     vec3 s = mix(uShirt, uTrim, cut(0.172, t));
     s = mix(s, uShirt, cut(0.179, t) * (1.0 - cut(0.184, t)));
@@ -277,10 +315,18 @@ vec3 dress(vec3 p, out float rough) {
   s = mix(s, mix(uTrim, vec3(0.9), 0.75), (1.0 - cut(0.0035, abs(panel))) * body);
   float yoke = p.y - (1.452 + 0.1 * ax);
   s = mix(s, mix(uShirt, uTrim, 0.1), cut(0.0, yoke));
+  // Buttons down from the collar.
+  if (p.z > 0.0 && ax < 0.02 && p.y > 1.34) {
+    float strip = 1.0 - cut(0.0125, ax);
+    s = mix(s, uTrim, strip * cut(1.352, p.y));
+    s *= 1.0 - 0.35 * (1.0 - cut(0.0009, abs(ax - 0.0112))) * cut(1.352, p.y);
+    float knob = length(vec2(p.x, fract((p.y - 1.352) / 0.034 - 0.1) * 0.034 - 0.017));
+    s = mix(s, vec3(0.86), (1.0 - cut(0.0042, knob)) * step(1.352, p.y));
+  }
   vec2 uv = vec2(p.x * (p.z > 0.0 ? 1.0 : -1.0) / 0.36 + 0.5, (p.y - 1.05) / 0.42);
   if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 && ax < 0.15) {
     float ink = texture2D(uPrint, vec2(uv.x * 0.5 + (p.z > 0.0 ? 0.0 : 0.5), uv.y)).r;
-    s = mix(s, uTrim, ink);
+    s = mix(s, uInk, ink);
   }
   return s;
 }
@@ -289,24 +335,41 @@ float rolls(vec3 p) {
   float t = down(p);
   return t > 0.6 ? 0.0032 * abs(sin((t - 0.6) * 142.0)) : 0.0;
 }
-/** Creases, in metres. */
+/** Creases, in metres: long ones pulled down from the armpits and round the waist, small ones where he bends. */
 float folds(vec3 p) {
-  float at = exp(-pow((p.y - 1.06) / 0.09, 2.0)) + 0.8 * exp(-pow((p.y - 0.5) / 0.1, 2.0)) + 0.7 * exp(-pow((p.y - 0.17) / 0.07, 2.0)) + 0.6 * exp(-pow((p.y - 0.88) / 0.07, 2.0));
-  float n = noise3(vec3(p.x * 13.0, p.y * 42.0 + p.x * 14.0, p.z * 13.0));
-  float m = noise3(vec3(p.x * 26.0, p.y * 17.0, p.z * 26.0) + 9.0);
-  return (abs(n - 0.5) * 0.013 * (0.35 + at) + m * 0.0035);
+  float ax = abs(p.x);
+  float waist = exp(-pow((p.y - 1.03) / 0.08, 2.0));
+  float bends = 0.9 * exp(-pow((p.y - 0.5) / 0.09, 2.0)) + 0.9 * exp(-pow((p.y - 0.17) / 0.06, 2.0)) + 0.6 * exp(-pow((p.y - 0.88) / 0.06, 2.0));
+  float pit = exp(-pow(length(vec2(ax - 0.17, p.y - 1.33)) / 0.13, 2.0));
+  float warp = noise3(p * 7.0) * 1.6;
+  float slant = noise3(vec3(ax * 30.0 + p.y * 24.0 + warp, p.y * 5.0 - ax * 6.0, p.z * 11.0 + sign(p.x) * 5.0));
+  float round = noise3(vec3(p.x * 7.0 + warp, p.y * 34.0 + ax * 9.0, p.z * 7.0));
+  float big = noise3(vec3(p.x * 9.0, p.y * 6.0, p.z * 9.0) + 4.0);
+  float a = pow(1.0 - abs(2.0 * slant - 1.0), 1.9);
+  float b = pow(1.0 - abs(2.0 * round - 1.0), 1.9);
+  return a * 0.0075 * (0.12 + pit + 0.35 * bends) + b * 0.0065 * (0.06 + waist + bends) + big * 0.006;
 }
+/** The knit of the cloth from close by. */
+float knit(vec3 p) { return sin((p.x + p.z) * 2600.0) * sin(p.y * 2600.0); }
 `;
+
+const inkOn = (shirt: string) => {
+  const c = new Color(shirt);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.4 ? '#141c38' : '#ffffff';
+};
 
 export function kitMaterial(kit: Kit, hat: boolean): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 0.85 });
   const uniforms = {
     uShirt: { value: new Color(kit.shirt) },
     uTrim: { value: new Color(kit.trim) },
+    // Letters that can be read on the shirt.
+    uInk: { value: new Color(inkOn(kit.shirt)) },
     uTrousers: { value: new Color(kit.trousers) },
     uSkin: { value: new Color(kit.skin) },
     uHat: { value: hat ? 1 : 0 },
     uBeard: { value: kit.beard ?? 0.8 },
+    uZinc: { value: kit.zinc ? 1 : 0 },
     uPrint: { value: print(kit.number) },
   };
   m.onBeforeCompile = (s) => {
@@ -320,7 +383,17 @@ export function kitMaterial(kit: Kit, hat: boolean): MeshStandardMaterial {
       .replace('#include <common>', `#include <common>\n${PAINT}`)
       .replace(
         '#include <color_fragment>',
-        '#include <color_fragment>\nfloat kitRough;\ndiffuseColor.rgb = dress(vRest, kitRough);',
+        `#include <color_fragment>
+float kitRough;
+diffuseColor.rgb = dress(vRest, kitRough);
+if (cloth > 0.5) {
+  // Deep in a crease it is darker; the knit shows only from near.
+  float crease = folds(vRest);
+  float wide = length(fwidth(vRest));
+  diffuseColor.rgb *= mix(0.86 + 0.14 * smoothstep(0.001, 0.007, crease), 0.95, smoothstep(0.0015, 0.005, wide));
+  float fine = 1.0 - smoothstep(0.0003, 0.0011, wide);
+  diffuseColor.rgb *= 1.0 + 0.07 * fine * knit(vRest);
+}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -342,6 +415,10 @@ export function kitMaterial(kit: Kit, hat: boolean): MeshStandardMaterial {
         '#include <aomap_fragment>',
         '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vShade;\nreflectedLight.indirectSpecular *= vShade;\nreflectedLight.directDiffuse *= mix(0.6, 1.0, vShade);',
       );
+  };
+  m.userData.print = (name: string, big: string) => {
+    draw(uniforms.uPrint.value.image as HTMLCanvasElement, name, big);
+    uniforms.uPrint.value.needsUpdate = true;
   };
   m.addEventListener('dispose', () => uniforms.uPrint.value.dispose());
   return m;

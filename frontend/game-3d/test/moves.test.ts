@@ -4,7 +4,7 @@ import { ballPath, pickOf } from '@arena/cricket-physics';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bodyMesh } from '../src/stage/body';
-import { type Frame, Melt, POINT, point } from '../src/stage/clip';
+import { BatMelt, type Frame, Melt, POINT, point } from '../src/stage/clip';
 import { Cricketer } from '../src/stage/figure';
 import {
   batterMove,
@@ -18,6 +18,7 @@ import {
   hands,
   holding,
   keeperMove,
+  leftHanded,
   palm,
   RELEASE,
   raiseMove,
@@ -25,6 +26,7 @@ import {
   runnerMove,
   SPIN_RELEASE,
   sadMove,
+  UMPIRE,
   umpireMove,
 } from '../src/stage/moves';
 
@@ -36,6 +38,15 @@ const furthest = (a: Frame, b: Frame) => {
   let most = 0;
   for (let i = 0; i < 16; i++) most = Math.max(most, point(a, i).distanceTo(point(b, i)));
   return most;
+};
+
+import { hipOf } from '../src/stage/posture';
+
+/** Between thigh and shin, degrees. */
+const kneeAngle = (f: Parameters<typeof point>[0], side: 'L' | 'R') => {
+  const [k, a] = side === 'L' ? [POINT.kneeL, POINT.ankleL] : [POINT.kneeR, POINT.ankleR];
+  const knee = point(f, k);
+  return (hipOf(f, side).sub(knee).angleTo(point(f, a).sub(knee)) * 180) / Math.PI;
 };
 
 describe('the players', () => {
@@ -51,6 +62,30 @@ describe('the players', () => {
           if (hits) expect(off).toBeLessThan(0.05);
           else expect(off).toBeGreaterThan(0.05);
         }
+  });
+
+  it('a drive: a stride out, down on the front knee, his head over the ball; then the bat high', () => {
+    const ball = new Vector3(0.1, 0.5, 17.1);
+    const shot = {
+      pressed: 2.55,
+      contact: 2.75,
+      way: 'RIGHT',
+      how: 'BIG',
+      ball,
+      hits: true,
+    } as const;
+    const at = (t: number) =>
+      batterMove(t, { ...BALL, see: { length: 'GOOD', x: 0.1, z: -0.4 } }, shot);
+    const { state, frame } = at(2.75);
+    expect(state).toBe('drive');
+    const [front, back] = [point(frame, POINT.ankleL), point(frame, POINT.ankleR)];
+    expect(back.z - front.z).toBeGreaterThan(0.7);
+    expect(kneeAngle(frame, 'L')).toBeLessThan(140);
+    const head = point(frame, POINT.neck);
+    expect(Math.abs(head.x - ball.x)).toBeLessThan(0.3);
+    const done = at(3.3);
+    expect(done.bat?.dir.y).toBeGreaterThan(0.8);
+    expect(done.bat?.grip.y).toBeGreaterThan(1.1);
   });
 
   it('a push along the ground meets the ball with a straight bat, either way', () => {
@@ -80,6 +115,19 @@ describe('the players', () => {
     expect(at('striker', 7, 2)?.z).toBeGreaterThan(17);
   });
 
+  it('nobody is in the way of a left-arm bowler, waiting or running', () => {
+    const spot = (f: Frame | undefined) => (f ? point(f, POINT.hips).setY(0) : null);
+    for (let t = -2; t < 6; t += 0.05) {
+      const bowler = spot(bowlerMove(5 + t, t, 2.3, null, null, false, true).frame) as Vector3;
+      const since = t > 0.5 ? t - 0.5 : null;
+      const partner = spot(runnerMove('partner', 5 + t, since, 1, true)?.frame) as Vector3;
+      expect(partner.distanceTo(bowler)).toBeGreaterThan(0.9);
+      const striker = spot(runnerMove('striker', 5 + t, since, 1, true)?.frame);
+      if (striker) expect(striker.distanceTo(partner)).toBeGreaterThan(0.9);
+      expect(bowler.distanceTo(new Vector3(-UMPIRE.x, 0, UMPIRE.z))).toBeGreaterThan(0.9);
+    }
+  });
+
   it('the umpire: both arms up for a six, one for out, level for a wide', () => {
     const wrists = (s: 'SIX' | 'OUT' | 'WIDE') => {
       const { frame } = umpireMove(0, s, 1);
@@ -99,38 +147,43 @@ describe('the players', () => {
     const misses: string[] = [];
     for (const [length, z] of Object.entries(lengths) as ['SHORT' | 'GOOD' | 'FULL', number][])
       for (const way of ['LEFT', 'RIGHT'] as const)
-        for (const how of ['BIG', 'GROUND', 'BEHIND'] as const) {
+        for (const how of ['BIG', 'GROUND', 'BEHIND', 'SWEEP', 'ACROSS', 'BLOCK'] as const) {
           const ball = new Vector3(
             way === 'LEFT' ? -0.27 : 0.38,
             length === 'SHORT' ? 1 : 0.5,
             17.4,
           );
           const see = { length, x: way === 'LEFT' ? -0.2 : 0.2, z };
-          const shot = { pressed: 2.6, contact: 2.75, way, how, ball, hits: true };
-          const { bat, state, frame } = batterMove(2.75, { ...BALL, see }, shot);
-          if (!bat) throw new Error('no bat');
-          played.add(state);
-          const along = ball.clone().sub(bat.grip).dot(bat.dir);
-          expect(bat.grip.clone().addScaledVector(bat.dir, along).distanceTo(ball)).toBeLessThan(
-            0.05,
-          );
-          // His arms are long enough for it.
-          for (const [k, down] of [
-            ['shoulderL', 0],
-            ['shoulderR', 0.105],
-          ] as const) {
-            const hand = bat.grip.clone().addScaledVector(bat.dir, down);
-            const far = point(frame, POINT[k]).distanceTo(hand);
-            if (far > 0.6) misses.push(`${state} ${length} ${way} ${k} ${far.toFixed(2)}`);
+          for (const aim of [undefined, 10, 50, 90]) {
+            const shot = { pressed: 2.6, contact: 2.75, way, how, ball, hits: true, aim };
+            const { bat, state, frame } = batterMove(2.75, { ...BALL, see }, shot);
+            if (!bat) throw new Error('no bat');
+            played.add(state);
+            const along = ball.clone().sub(bat.grip).dot(bat.dir);
+            expect(bat.grip.clone().addScaledVector(bat.dir, along).distanceTo(ball)).toBeLessThan(
+              0.05,
+            );
+            // His arms are long enough for it.
+            for (const [k, down] of [
+              ['shoulderL', 0],
+              ['shoulderR', 0.105],
+            ] as const) {
+              const hand = bat.grip.clone().addScaledVector(bat.dir, down);
+              const far = point(frame, POINT[k]).distanceTo(hand);
+              if (far > 0.6) misses.push(`${state} ${length} ${way} ${k} ${far.toFixed(2)}`);
+            }
+            expect(along).toBeGreaterThan(0.45);
+            expect(along).toBeLessThan(0.75);
           }
-          expect(along).toBeGreaterThan(0.45);
-          expect(along).toBeLessThan(0.75);
         }
     expect(misses).toEqual([]);
     expect([...played].sort()).toEqual([
+      'block',
       'cut',
       'drive',
+      'flick',
       'glide',
+      'inside',
       'loft',
       'pull',
       'punch',
@@ -138,6 +191,7 @@ describe('the players', () => {
       'reverse',
       'scoop',
       'sweep',
+      'upper',
     ]);
   });
 
@@ -199,6 +253,154 @@ describe('the players', () => {
         last.f = f;
       }
     }
+  });
+
+  it('the bat goes on through the ball, and never jumps from one movement to the next', () => {
+    const step = 1 / 240;
+    for (const how of ['BIG', 'GROUND', 'BEHIND', 'SWEEP', 'ACROSS', 'BLOCK', 'LEAVE'] as const)
+      for (const way of ['LEFT', 'RIGHT'] as const)
+        for (const pressed of [2.45, 2.6]) {
+          const [body, blade] = [new Melt(), new BatMelt()];
+          const ball = new Vector3(0.1, 0.7, 17.4);
+          const hits = how !== 'LEAVE';
+          const shot = { pressed, contact: pressed + 0.1, way, how, ball, hits };
+          let last: { toe: Vector3; body: Frame } | null = null;
+          const pace: number[] = [];
+          for (let t = 1; t < 6; t += step) {
+            const m = batterMove(t, BALL, t >= pressed ? shot : null);
+            if (!m.bat) throw new Error('no bat');
+            const f = Float32Array.from(body.step(m.state, m.frame, t, m.fade));
+            const b = blade.step(m.state, m.bat, t, m.fade);
+            const toe = b.grip.clone().addScaledVector(b.dir, 0.8);
+            if (last) {
+              // Metres a second, at the toe of the bat: a hard hit is about 30.
+              const v = toe.distanceTo(last.toe) / step;
+              expect(v).toBeLessThan(85);
+              expect(furthest(f, last.body)).toBeLessThan(0.13);
+              if (Math.abs(t - shot.contact - 0.02) < 0.02) pace.push(v);
+              if (hits && Math.abs(t - shot.contact) < step / 2) {
+                // Where it is drawn, not only where it is meant to be.
+                const along = ball.clone().sub(b.grip).dot(b.dir);
+                const off = b.grip.clone().addScaledVector(b.dir, along).distanceTo(ball);
+                expect(off).toBeLessThan(0.09);
+              }
+            }
+            last = { toe, body: f };
+          }
+          if (how === 'BIG') expect(Math.min(...pace)).toBeGreaterThan(5);
+        }
+  });
+
+  it('he does not freeze at the end of a shot: he stands up and watches it go', () => {
+    const ball = new Vector3(0.2, 0.7, 17.4);
+    const shot = {
+      pressed: 2.6,
+      contact: 2.75,
+      way: 'RIGHT',
+      how: 'BIG',
+      ball,
+      hits: true,
+    } as const;
+    const m = batterMove(5, BALL, shot);
+    expect(m.state).toBe('watch');
+    expect(m.bat?.one).toBe(true);
+    // Up on his feet, his face to the field on that side.
+    const chest = point(m.frame, POINT.shoulderL).sub(point(m.frame, POINT.shoulderR));
+    expect(point(m.frame, POINT.neck).y).toBeGreaterThan(1.3);
+    expect(chest.x * -0.7 - chest.z * 0.75).toBeGreaterThan(0.2 - 1);
+  });
+
+  it('left alone: hands high, the bat over the ball', () => {
+    const ball = new Vector3(0.35, 0.8, 17.4);
+    const shot = {
+      pressed: 2.4,
+      contact: 2.75,
+      way: 'RIGHT',
+      how: 'LEAVE',
+      ball,
+      hits: false,
+    } as const;
+    const { bat } = batterMove(2.75, BALL, shot);
+    expect(bat?.grip.y).toBeGreaterThan(1.35);
+    expect(bat?.dir.y).toBeGreaterThan(0.5);
+  });
+
+  it('a left-hander is the other one in the mirror, his right hand on top, and meets the ball', () => {
+    const ball = new Vector3(0.3, 0.7, 17.4);
+    const shot = {
+      pressed: 2.6,
+      contact: 2.75,
+      way: 'RIGHT',
+      how: 'BIG',
+      ball,
+      hits: true,
+    } as const;
+    const m = leftHanded(batterMove(2.75, BALL, shot));
+    if (!m.bat) throw new Error('no bat');
+    expect(m.bat.left).toBe(true);
+    const there = ball.clone().setX(-ball.x);
+    const along = there.clone().sub(m.bat.grip).dot(m.bat.dir);
+    expect(m.bat.grip.clone().addScaledVector(m.bat.dir, along).distanceTo(there)).toBeLessThan(
+      0.05,
+    );
+    // He stands on the other side of the line.
+    expect(point(m.frame, POINT.hips).x).toBeGreaterThan(0);
+  });
+
+  it('the bowler leaps, lands and lets go over a firm front leg, high up', () => {
+    const y = (t: number, k: keyof typeof POINT) =>
+      point(bowlerMove(5, t, 3, null).frame, POINT[k]).y;
+    // In the air, both feet, before the last stride.
+    const air = Math.max(
+      ...Array.from({ length: 40 }, (_, i) => -0.65 + i * 0.01).map((t) =>
+        Math.min(y(t, 'ankleL'), y(t, 'ankleR')),
+      ),
+    );
+    expect(air).toBeGreaterThan(0.25);
+    expect(y(0, 'ankleL')).toBeLessThan(0.16);
+    // Bent well forward soon after it.
+    const { frame } = bowlerMove(5, 0.2, 3, null);
+    const spine = point(frame, POINT.neck).sub(point(frame, POINT.hips)).normalize();
+    expect(spine.z).toBeGreaterThan(0.6);
+  });
+
+  it('a left-arm bowler is the other one in the mirror, and lets go with his left hand', () => {
+    for (const spin of [false, true])
+      for (const t of [-1.5, -0.2, 0, 0.3]) {
+        const right = bowlerMove(5, t, 2.3, null, null, spin).frame;
+        const left = bowlerMove(5, t, 2.3, null, null, spin, true).frame;
+        const [r, l] = [palm(right, 'R'), palm(left, 'L')];
+        expect(l.x).toBeCloseTo(-r.x, 5);
+        expect(l.y).toBeCloseTo(r.y, 5);
+        expect(point(left, POINT.toeR).x).toBeCloseTo(-point(right, POINT.toeL).x, 5);
+      }
+  });
+
+  it('around the wicket he comes past the other side, and nobody is in his way', () => {
+    const hips = (f: Frame) => point(f, POINT.hips).setY(0);
+    for (const spin of [false, true])
+      for (const left of [false, true]) {
+        const s = left ? -1 : 1;
+        const hand = palm(
+          bowlerMove(5, 0, 2.3, null, null, spin, left, true).frame,
+          left ? 'L' : 'R',
+        );
+        expect(hand.x * s).toBeGreaterThan(0.5);
+        expect(hand.x * s).toBeLessThan(0.8);
+        for (let t = -2.2; t < 5; t += 0.05) {
+          const { frame } = bowlerMove(5 + t, t, 2.3, null, null, spin, left, true);
+          const bowler = hips(frame);
+          // The others go by the side he comes past.
+          const other = runnerMove('partner', 5 + t, t > 0.5 ? t - 0.5 : null, 1, !left)?.frame;
+          expect(hips(other as Frame).distanceTo(bowler)).toBeGreaterThan(0.85);
+          expect(
+            bowler.distanceTo(new Vector3((left ? 1 : -1) * UMPIRE.x, 0, UMPIRE.z)),
+          ).toBeGreaterThan(0.9);
+          // His feet do not go through the stumps, 1.2 m behind the release.
+          for (const i of [POINT.ankleL, POINT.ankleR])
+            expect(Math.hypot(point(frame, i).x, point(frame, i).z + 1.2)).toBeGreaterThan(0.2);
+        }
+      }
   });
 
   it('a running foot stays where it lands', () => {

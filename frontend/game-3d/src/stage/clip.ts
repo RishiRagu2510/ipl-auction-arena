@@ -139,19 +139,83 @@ export class Melt {
   }
 }
 
-/** Directions at moments, turned smoothly from one to the next. */
+/** The bat between two movements: it goes on from where it was, as the body does. */
+export class BatMelt {
+  private state = '';
+  private began = 0;
+  private fade = 0;
+  private readonly last = { grip: new Vector3(), dir: new Vector3(0, -1, 0) };
+  private readonly from = { grip: new Vector3(), dir: new Vector3(0, -1, 0) };
+  private fresh = true;
+  cut() {
+    this.fresh = true;
+  }
+  step<B extends { grip: Vector3; dir: Vector3 }>(
+    state: string,
+    bat: B,
+    now: number,
+    fade: number,
+  ) {
+    if (this.fresh) {
+      this.fresh = false;
+      this.fade = 0;
+    } else if (state !== this.state) {
+      this.from.grip.copy(this.last.grip);
+      this.from.dir.copy(this.last.dir);
+      this.began = now;
+      this.fade = fade;
+    }
+    this.state = state;
+    const t = this.fade > 0 ? (now - this.began) / this.fade : 1;
+    const out = { ...bat, grip: bat.grip.clone(), dir: bat.dir.clone() };
+    if (t < 1) {
+      const w = ease(Math.max(0, t));
+      out.grip.lerpVectors(this.from.grip, bat.grip, w);
+      const q = new Quaternion().setFromUnitVectors(this.from.dir, bat.dir);
+      out.dir.copy(this.from.dir).applyQuaternion(new Quaternion().slerp(q, w));
+    }
+    this.last.grip.copy(out.grip);
+    this.last.dir.copy(out.dir);
+    return out;
+  }
+}
+
+/**
+ * Directions at moments, on a smooth way through them: it does not slow down at each, so that a bat flows
+ * from the lift through the ball into the finish.
+ */
 export function aimAt(
   keys: readonly (readonly [number, number, number, number])[],
   t: number,
   out = new Vector3(),
 ): Vector3 {
-  const i = keys.findIndex((k) => k[0] > t);
-  const b = keys[i < 0 ? keys.length - 1 : i] as (typeof keys)[number];
-  const a = keys[Math.max(0, i < 0 ? keys.length - 1 : i - 1)] as (typeof keys)[number];
-  out.set(a[1], a[2], a[3]).normalize();
-  if (a === b) return out;
-  const to = new Vector3(b[1], b[2], b[3]).normalize();
-  const u = ease(Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))));
-  const q = new Quaternion().setFromUnitVectors(out, to);
-  return out.applyQuaternion(new Quaternion().slerp(q, u));
+  const last = keys.length - 1;
+  const at = (i: number) => {
+    const k = keys[Math.min(last, Math.max(0, i))] as (typeof keys)[number];
+    return { t: k[0], v: new Vector3(k[1], k[2], k[3]).normalize() };
+  };
+  const next = keys.findIndex((k) => k[0] > t);
+  if (next === 0) return out.copy(at(0).v);
+  if (next < 0) return out.copy(at(last).v);
+  const [a, b] = [at(next - 1), at(next)];
+  const [before, after] = [at(next - 2), at(next + 1)];
+  const long = b.t - a.t;
+  const u = (t - a.t) / long;
+  // At rest at both ends of it; between, at the pace from the one before to the one after.
+  const pace = (p: typeof a, q: typeof a, rests: boolean) =>
+    rests
+      ? new Vector3()
+      : q.v
+          .clone()
+          .sub(p.v)
+          .multiplyScalar(long / (q.t - p.t));
+  const [from, to] = [pace(before, b, next === 1), pace(a, after, next === last)];
+  const [u2, u3] = [u * u, u * u * u];
+  return out
+    .copy(a.v)
+    .multiplyScalar(2 * u3 - 3 * u2 + 1)
+    .addScaledVector(from, u3 - 2 * u2 + u)
+    .addScaledVector(b.v, 3 * u2 - 2 * u3)
+    .addScaledVector(to, u3 - u2)
+    .normalize();
 }

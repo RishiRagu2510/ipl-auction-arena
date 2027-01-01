@@ -14,6 +14,10 @@ export interface Pick {
   paceKph: number;
   /** Sideways movement off the pitch (seam or spin), cm, positive toward the off side. */
   movementCm: number;
+  /** Swing in the air, cm, positive toward the off side: it curves, and goes on a little after the bounce. */
+  swingCm?: number;
+  /** Bowled with the left arm: from the other side of the stumps. */
+  left?: boolean;
 }
 
 export const PICK_LIMITS = Object.freeze({
@@ -31,6 +35,7 @@ export const CONTACT_Z = 17.4;
 export const PRESS_Z = 15;
 const RELEASE_Y = 2.2;
 const RELEASE_X = -0.3;
+const fromX = (left?: boolean) => (left ? -RELEASE_X : RELEASE_X);
 const G = 9.81;
 /** Speed kept after the bounce, and the bounce's vertical restitution. */
 const AFTER_BOUNCE = 0.88;
@@ -51,6 +56,30 @@ export function pickProblem(p: Pick): string | null {
     }
   }
   return null;
+}
+
+/** How much of the swing is still to come after the bounce: it goes on in the direction it had. */
+const swingOn = (zb: number) => Math.max(0, CONTACT_Z - zb) / zb;
+const sideways = (p: Omit<Pick, 'lineCm'>) => {
+  const zb = bounceZ({ ...p, lineCm: 0 });
+  return zb === null ? 0 : p.movementCm + (p.swingCm ?? 0) * swingOn(zb);
+};
+/** The line that brings a ball to `cm` across as it reaches the bat, whatever it does on its way. */
+export function lineTo(cm: number, p: Omit<Pick, 'lineCm'>): number {
+  return Math.round(
+    ((cm - sideways(p) - fromX(p.left) * 100) * STUMPS_Z) / CONTACT_Z + fromX(p.left) * 100,
+  );
+}
+/** The line of a ball that pitches `cm` across. */
+export function lineThrough(cm: number, lengthM: number, left?: boolean): number {
+  const from = fromX(left) * 100;
+  return Math.round(((cm - from) * STUMPS_Z) / (STUMPS_Z - lengthM) + from);
+}
+/** How far across it is as it reaches the bat, cm. */
+export function atBat(p: Pick): number {
+  const from = fromX(p.left) * 100;
+  const on = ((p.lineCm - from) * CONTACT_Z) / STUMPS_Z + from;
+  return on + sideways(p);
 }
 
 const speed = (p: Pick) => p.paceKph / 3.6;
@@ -89,23 +118,48 @@ export function ballPath(p: Pick): Array<[number, number, number]> {
   const vy1 = -vyBounce * RESTITUTION;
   const lineX = p.lineCm / 100;
   // Lateral: straight toward the line at the stumps, then the movement off the pitch.
-  const slope = (lineX - RELEASE_X) / STUMPS_Z;
-  const xAt = (z: number) => RELEASE_X + slope * z;
+  const from = fromX(p.left);
+  const slope = (lineX - from) / STUMPS_Z;
+  const xAt = (z: number) => from + slope * z;
+  const swing = (p.swingCm ?? 0) / 100;
   const out: Array<[number, number, number]> = [];
   for (let i = 0; i < PATH_POINTS; i++) {
     const t = (total * i) / (PATH_POINTS - 1);
     if (t <= before) {
       const z = v * t;
-      out.push([r3(xAt(z)), r3(Math.max(0, RELEASE_Y + vy0 * t - (G / 2) * t * t)), r3(z)]);
+      const u = z / zb;
+      out.push([
+        r3(xAt(z) + swing * (u * u - u)),
+        r3(Math.max(0, RELEASE_Y + vy0 * t - (G / 2) * t * t)),
+        r3(z),
+      ]);
     } else {
       const s = t - before;
       const z = zb + v * AFTER_BOUNCE * s;
       const share = (z - zb) / (CONTACT_Z - zb);
-      const x = xAt(z) + (p.movementCm / 100) * share;
+      const x = xAt(z) + (p.movementCm / 100 + swing * swingOn(zb)) * share;
       out.push([r3(x), r3(Math.max(0, vy1 * s - (G / 2) * s * s)), r3(z)]);
     }
   }
   return out;
+}
+
+/** Where a ball that nothing stops goes past the stumps, or hits them: cm across and up. */
+export function atStumps(p: Pick): { x: number; y: number } {
+  const { before, after, zb } = legs(p);
+  const v = speed(p) * (after ? AFTER_BOUNCE : 1);
+  const on = (STUMPS_Z - CONTACT_Z) / v;
+  // As it goes past the bat: how high, and how fast up or down.
+  const landY = after ? 0 : 0.9;
+  const vy0 = (landY - RELEASE_Y + (G / 2) * before * before) / before;
+  const up = after ? -(vy0 - G * before) * RESTITUTION - G * after : vy0 - G * before;
+  const y = after ? -(vy0 - G * before) * RESTITUTION * after - (G / 2) * after * after : 0.9;
+  const line = p.lineCm - fromX(p.left) * 100;
+  const turn = after ? (p.movementCm + (p.swingCm ?? 0) * swingOn(zb)) / (CONTACT_Z - zb) : 0;
+  return {
+    x: Math.round(atBat(p) + (line / STUMPS_Z + turn) * (STUMPS_Z - CONTACT_Z)),
+    y: Math.round(100 * Math.max(0, y + up * on - (G / 2) * on * on)),
+  };
 }
 
 /** When the ball reaches the gold line, ms after the release, for a path that takes `ms` to the bat. */

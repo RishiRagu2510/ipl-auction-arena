@@ -2,4 +2,4 @@
 // match's ground (docs/adr/0087); the 3D feasibility test's page (ROADMAP P6-01; docs/adr/0054) is a
 // chunk of its own.
 export const loadTestPage = async () => (await import('./page')).default;
-export { createStage, type Stage, type StageBall } from './stage/index';
+export { type Colours, createStage, type Stage, type StageBall } from './stage/index';

@@ -34,6 +34,12 @@ SHA-256 of `robot-expressive.glb`: `047f5e5fb3bb6d378bd1df16ca6137f2a596c99b3a1b
 | `111_17.bvh` | pick up | fielding the ball | `8bf6c89eb86b2fd38843fa7c523cd15a3bc0b181cca315416070003593e00755` |
 | `79_69.bvh` | very happy | celebration | `35c5a46c0d1042b4eb4c0c0d5e71319abb39b50b4587b10202127ee1cb1ef579` |
 
+### The bowling action
+
+One more movement in the same file (`over`) is from Cosindra's MotionSmith library, "Cricket bowl", take 5, downloaded by the owner on 31 December 2026 (https://cosindra.ai/motionsmith/motions/cricket-bowl). It was made there by a generator from a description, not recorded from a person. **Licence:** Cosindra Library License (https://cosindra.ai/terms, section 6.2, of 30 December 2026): free for commercial use in games and apps, changes allowed, no credit required; the file itself may not be passed on alone or in a pack, and it must not be used to train other generators. Only the part used, fitted to our skeleton, is in the repository; the downloaded file is not. `cosindra_bowl.bvh`, SHA-256 `d55cf54c0d9d33ca046cf38927bac4dfdf83a8cc19c2f1e182dd9c06241defe9`. Animations by Cosindra (cosindra.ai).
+
+The drive (`cover`) is from the same library under the same licence: "Cricket cover drive", take 4, downloaded by the owner on 31 December 2026. `cosindra_drive.bvh`, SHA-256 `12725587ed7ba56d7bfa5694811f42b858471219b0286a71ee2b5601a197d37e`.
+
 The stadium, pitch, stumps, ball and floodlights are built in code from simple shapes; there are no image textures.
 
 ## The players' body (`frontend/game-3d/src/stage/man.ts`)

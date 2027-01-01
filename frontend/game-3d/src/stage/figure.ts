@@ -91,6 +91,9 @@ const cap = () => {
   ]) as BufferGeometry;
 };
 
+/** Gold, for the badge of a cap or a helmet. */
+const badge = () => mat('#f0b93a', 0.35, 0.5);
+
 export class Cricketer {
   readonly group = new Group();
   private readonly bones = {} as Record<Bone, BoneNode>;
@@ -98,6 +101,20 @@ export class Cricketer {
   private readonly bat = new Group();
   private readonly m = new Matrix4();
   private held = false;
+  private tall = 1;
+
+  /** How tall and how broad he is, 1 as the figure was made. A general build: nobody's own. */
+  build(tall: number, broad: number) {
+    this.tall = tall;
+    this.group.scale.setScalar(tall);
+    for (const name of ['hips', 'chest', 'upperL', 'upperR', 'thighL', 'thighR'] as const)
+      this.bones[name].scale.set(broad, 1, broad);
+  }
+  /** Where a point of his frame is drawn: he grows from the ground under him. */
+  grown(f: Frame, p: Vector3): Vector3 {
+    const [x, z, k] = [f[0] ?? 0, f[2] ?? 0, this.tall];
+    return p.set(x + (p.x - x) * k, p.y * k, z + (p.z - z) * k);
+  }
 
   /** `share`: a figure whose cloth this one wears too. */
   constructor(kit: Kit, shape: BufferGeometry, share?: Cricketer) {
@@ -129,10 +146,20 @@ export class Cricketer {
     };
     const trim = mat(kit.trim, 0.65);
     if (!kit.batter) {
-      if (!kit.bare) wear('head', cap(), trim);
+      if (!kit.bare) {
+        wear('head', cap(), trim);
+        // The badge on the front of it.
+        wear(
+          'head',
+          new CylinderGeometry(0.0165, 0.0165, 0.004, 20)
+            .rotateX(Math.PI / 2 - 0.42)
+            .translate(0, HEAD[1] + 0.045, HEAD[2] + 0.1235),
+          badge(),
+        );
+      }
       if (!kit.keeper) return;
     }
-    const shell = mat(kit.shirt, 0.3);
+    const shell = mat(kit.shirt, 0.24);
     const steel = mat('#3a4156', 0.35, 0.7);
     const white = mat('#eef0f3', 0.6);
     const soft = mat('#d5d9e0', 0.75);
@@ -170,6 +197,13 @@ export class Cricketer {
           ),
         ]) as BufferGeometry,
         trim,
+      );
+      wear(
+        'head',
+        new CylinderGeometry(0.0155, 0.0155, 0.005, 20)
+          .rotateX(Math.PI / 2 - 0.5)
+          .translate(hx, hy + 0.066, hz + 0.1165),
+        badge(),
       );
       const bars = [-0.035, -0.062, -0.09].map((y, i) =>
         new TorusGeometry(0.108 - i * 0.004, 0.0032, 6, 26, Math.PI)
@@ -321,6 +355,12 @@ export class Cricketer {
     this.group.add(this.bat);
   }
 
+  /** What is on the back of his shirt: his name, and below it something short. */
+  print(name: string, big: string) {
+    const m = this.body.material as MeshStandardMaterial;
+    (m.userData.print as (name: string, big: string) => void)(name.toUpperCase(), big);
+  }
+
   private turn(bone: Bone, x: Vector3, y: Vector3, z: Vector3) {
     this.m.makeBasis(x, y, z);
     return this.bones[bone].quaternion.setFromRotationMatrix(this.m);
@@ -352,6 +392,7 @@ export class Cricketer {
   pose(f: Frame, look: Vector3, bat?: Bat) {
     const P = (k: keyof typeof POINT) => point(f, POINT[k]);
     const hips = P('hips');
+    this.group.position.set(hips.x * (1 - this.tall), 0, hips.z * (1 - this.tall));
     const spine = P('neck').sub(hips).normalize();
     const left = P('shoulderL').sub(P('shoulderR'));
     left.addScaledVector(spine, -left.dot(spine)).normalize();
@@ -397,8 +438,10 @@ export class Cricketer {
         .addScaledVector(left, SX * s);
       let elbow = P(`elbow${side}`);
       let hand = P(`wrist${side}`);
-      if (bat && !(bat.one && s === 1)) {
-        hand = bat.grip.clone().addScaledVector(bat.dir, s === 1 || bat.one ? 0 : 0.105);
+      // The top hand: the left one, or a left-hander's right one.
+      const top = bat?.left ? -s : s;
+      if (bat && !(bat.one && top === 1)) {
+        hand = bat.grip.clone().addScaledVector(bat.dir, top === 1 || bat.one ? 0 : 0.105);
         elbow = this.joint(
           shoulder,
           hand,
